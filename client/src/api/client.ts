@@ -22,8 +22,12 @@ export const api = {
   gapStats: (w: WindowSize) =>
     get<GapStatsRow[]>(`/api/gap-stats?window=${w}`),
 
-  yearMonthCoverage: (w: WindowSize) =>
-    get<YearMonthCoverageRow[]>(`/api/year-month-coverage?window=${w}`),
+  yearMonthCoverage: (w: WindowSize, symbols?: string[]) =>
+    get<YearMonthCoverageRow[]>(
+      `/api/year-month-coverage?window=${w}${
+        symbols ? `&symbols=${symbols.join(',')}` : ''
+      }`,
+    ),
 
   presence: (w: WindowSize, symbols: string[]) =>
     get<PresenceRow[]>(

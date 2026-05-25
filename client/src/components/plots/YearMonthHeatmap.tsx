@@ -3,8 +3,8 @@ import { useYearMonthCoverage } from '../../hooks/useYearMonthCoverage';
 import { buildYearMonthMatrix } from '../../utils/heatmap';
 import { useFilterStore } from '../../store/filterStore';
 
-export function YearMonthHeatmap() {
-  const { data } = useYearMonthCoverage();
+export function YearMonthHeatmap({ symbols }: { symbols?: string[] } = {}) {
+  const { data } = useYearMonthCoverage(symbols);
   const setDateRange = useFilterStore((s) => s.setDateRange);
   const matrix = buildYearMonthMatrix(data ?? []);
   return (
@@ -19,6 +19,7 @@ export function YearMonthHeatmap() {
             zmin: 0,
             zmax: 1,
             colorscale: 'YlGn',
+            colorbar: { title: { text: 'Proportion' } },
           },
         ]}
         layout={{

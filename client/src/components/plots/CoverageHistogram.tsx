@@ -20,8 +20,8 @@ export function CoverageHistogram({ rows }: { rows: SymbolSummaryRow[] }) {
           title: { text: 'Plot A — Coverage distribution' },
           height: 320,
           margin: { l: 50, r: 20, t: 40, b: 40 },
-          xaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
-          yaxis: { title: { text: 'symbol count' } },
+          xaxis: { title: { text: 'Coverage rate' }, range: [0, 1] },
+          yaxis: { title: { text: 'Symbol count' } },
         }}
         style={{ width: '100%' }}
         onClick={(e) => {

@@ -28,14 +28,22 @@ export function CoverageBandDonut({ rows }: { rows: SymbolSummaryRow[] }) {
           {
             type: 'pie',
             hole: 0.5,
-            labels: BANDS.map((b) => b.label),
+            labels: BANDS.map((b) => `${b.label} coverage`),
             values,
+            textinfo: 'percent',
+            hovertemplate:
+              '<b>%{label}</b><br>Symbols: %{value} (%{percent} of total)<extra></extra>',
           },
         ]}
         layout={{
-          title: { text: 'Plot B — Coverage bands' },
-          height: 320,
-          margin: { l: 20, r: 20, t: 40, b: 20 },
+          title: {
+            text:
+              'Plot B — Share of symbols by coverage band' +
+              '<br><sub>slice % = share of symbols · label = coverage band</sub>',
+          },
+          height: 360,
+          margin: { l: 20, r: 20, t: 70, b: 20 },
+          legend: { title: { text: 'Coverage band' } },
         }}
         style={{ width: '100%' }}
         onClick={(e) => {

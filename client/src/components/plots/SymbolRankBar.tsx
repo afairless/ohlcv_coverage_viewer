@@ -8,27 +8,31 @@ interface Props {
   gaps: GapStatsRow[];
 }
 
+type SortKey = 'coverage' | 'gap';
+type Mode = 'largest' | 'smallest';
+
 export function SymbolRankBar({ rows, gaps }: Props) {
-  const [sortKey, setSortKey] = useState<'coverage' | 'gap'>('coverage');
+  const [sortKey, setSortKey] = useState<SortKey>('coverage');
   const [n, setN] = useState(10);
-  const [mode, setMode] = useState<'best' | 'worst'>('worst');
+  const [mode, setMode] = useState<Mode>('largest');
   const toggleSymbol = useFilterStore((s) => s.toggleSymbol);
 
   const gapMap = new Map(gaps.map((g) => [g.symbol, g]));
 
-  const sorted = [...rows].sort((a, b) => {
-    if (sortKey === 'coverage') return a.coverage_rate - b.coverage_rate;
-    return (gapMap.get(a.symbol)?.longest_gap ?? 0) -
-      (gapMap.get(b.symbol)?.longest_gap ?? 0);
-  });
-  const slice = mode === 'worst' ? sorted.slice(0, n) : sorted.slice(-n).reverse();
-
-  const ys = slice.map((r) => r.symbol);
-  const xs = slice.map((r) =>
+  const value = (r: SymbolSummaryRow) =>
     sortKey === 'coverage'
       ? r.coverage_rate
-      : gapMap.get(r.symbol)?.longest_gap ?? 0,
-  );
+      : gapMap.get(r.symbol)?.longest_gap ?? 0;
+
+  // Ascending by chosen metric.
+  const sorted = [...rows].sort((a, b) => value(a) - value(b));
+  // 'largest' = N largest values; 'smallest' = N smallest values.
+  // Either way, keep the slice in ascending order so the horizontal bar chart
+  // renders the largest value at the top and the smallest at the bottom.
+  const slice = mode === 'largest' ? sorted.slice(-n) : sorted.slice(0, n);
+
+  const ys = slice.map((r) => r.symbol);
+  const xs = slice.map(value);
 
   return (
     <div data-testid="plot-d">
@@ -37,7 +41,7 @@ export function SymbolRankBar({ rows, gaps }: Props) {
           Sort by{' '}
           <select
             value={sortKey}
-            onChange={(e) => setSortKey(e.target.value as 'coverage' | 'gap')}
+            onChange={(e) => setSortKey(e.target.value as SortKey)}
           >
             <option value="coverage">coverage rate</option>
             <option value="gap">longest gap</option>
@@ -47,10 +51,10 @@ export function SymbolRankBar({ rows, gaps }: Props) {
           Show{' '}
           <select
             value={mode}
-            onChange={(e) => setMode(e.target.value as 'best' | 'worst')}
+            onChange={(e) => setMode(e.target.value as Mode)}
           >
-            <option value="worst">worst</option>
-            <option value="best">best</option>
+            <option value="largest">largest</option>
+            <option value="smallest">smallest</option>
           </select>
         </label>{' '}
         N:{' '}

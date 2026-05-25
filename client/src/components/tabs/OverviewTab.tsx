@@ -51,6 +51,15 @@ export function OverviewTab() {
     () => (gaps ?? []).filter((g) => gapSymbols.has(g.symbol)),
     [gaps, gapSymbols],
   );
+  // When no sidebar filter is active the filtered set equals the universe;
+  // in that case fall back to the cached, server-side aggregate by passing
+  // `undefined` (avoids putting all 7k tickers on the query string).
+  const ymSymbols = useMemo(() => {
+    if (!rows) return undefined;
+    if (filtered.length === rows.length) return undefined;
+    return filtered.map((r) => r.symbol);
+  }, [rows, filtered]);
+
   const symbolsByValue = useMemo(() => {
     const m = new Map<number, string[]>();
     for (const g of visibleGaps) {
@@ -73,7 +82,7 @@ export function OverviewTab() {
     >
       <CoverageHistogram rows={filtered} />
       <CoverageBandDonut rows={filtered} />
-      <YearMonthHeatmap />
+      <YearMonthHeatmap symbols={ymSymbols} />
       <SymbolRankBar rows={filtered} gaps={visibleGaps} />
       <div style={{ gridColumn: '1 / -1' }}>
         <GapHistogram
