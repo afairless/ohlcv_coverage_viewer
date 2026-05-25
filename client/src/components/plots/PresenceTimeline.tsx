@@ -3,26 +3,27 @@ import Plot from '../Plot';
 import { usePresenceData } from '../../hooks/usePresenceData';
 import { useOutsideWindow } from '../../hooks/useOutsideWindow';
 import { useFilterStore } from '../../store/filterStore';
+import { useOrderedSelectedSymbols } from '../../hooks/useOrderedSelectedSymbols';
 import { buildTimelineMatrix } from '../../utils/timeline';
 
 export function PresenceTimeline() {
-  const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
+  const { symbols: orderedSymbols } = useOrderedSelectedSymbols();
   const dateRange = useFilterStore((s) => s.dateRange);
   const setDateRange = useFilterStore((s) => s.setDateRange);
   const { data: presence } = usePresenceData();
-  const { data: outside } = useOutsideWindow(selectedSymbols);
+  const { data: outside } = useOutsideWindow(orderedSymbols);
   const [showOutside, setShowOutside] = useState(true);
 
-  if (selectedSymbols.length === 0) {
+  if (orderedSymbols.length === 0) {
     return (
       <div data-testid="plot-e">Select a symbol to render the timeline.</div>
     );
   }
   if (!presence) return <div data-testid="plot-e">Loading timeline...</div>;
-  if (selectedSymbols.length > 30) {
+  if (orderedSymbols.length > 30) {
     return (
       <div data-testid="plot-e">
-        Too many symbols selected ({selectedSymbols.length}). Switch to
+        Too many symbols selected ({orderedSymbols.length}). Switch to
         Plot G (multi-symbol heatmap).
       </div>
     );
@@ -31,7 +32,7 @@ export function PresenceTimeline() {
   const matrix = buildTimelineMatrix(
     presence,
     outside ?? [],
-    selectedSymbols,
+    orderedSymbols,
     showOutside,
   );
 
@@ -72,7 +73,10 @@ export function PresenceTimeline() {
         ]}
         layout={{
           title: { text: 'Plot E — Presence / absence timeline' },
-          height: Math.max(220, 30 * selectedSymbols.length + 80),
+          // Reverse the y-axis so the first symbol from the table sits at the
+          // top of the heatmap (Plotly draws y[0] at the bottom by default).
+          yaxis: { autorange: 'reversed' },
+          height: Math.max(220, 30 * orderedSymbols.length + 80),
           margin: { l: 80, r: 20, t: 40, b: 40 },
           shapes: dateRange
             ? [

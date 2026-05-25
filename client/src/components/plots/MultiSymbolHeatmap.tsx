@@ -1,6 +1,6 @@
 import Plot from '../Plot';
 import { usePresenceData } from '../../hooks/usePresenceData';
-import { useFilterStore } from '../../store/filterStore';
+import { useOrderedSelectedSymbols } from '../../hooks/useOrderedSelectedSymbols';
 import type { PresenceRow } from '@shared/types';
 
 function ym(d: string): string {
@@ -29,9 +29,9 @@ function aggregate(rows: PresenceRow[], symbols: string[]) {
 }
 
 export function MultiSymbolHeatmap() {
-  const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
+  const { symbols: orderedSymbols } = useOrderedSelectedSymbols();
   const { data } = usePresenceData();
-  if (selectedSymbols.length <= 5) {
+  if (orderedSymbols.length <= 5) {
     return (
       <div data-testid="plot-g">
         Multi-symbol heatmap activates with more than 5 selected symbols.
@@ -39,7 +39,7 @@ export function MultiSymbolHeatmap() {
     );
   }
   if (!data) return <div data-testid="plot-g">Loading...</div>;
-  const { months, z } = aggregate(data, selectedSymbols);
+  const { months, z } = aggregate(data, orderedSymbols);
   return (
     <div data-testid="plot-g">
       <Plot
@@ -47,7 +47,7 @@ export function MultiSymbolHeatmap() {
           {
             type: 'heatmap',
             x: months,
-            y: selectedSymbols,
+            y: orderedSymbols,
             z: z as (number | null)[][],
             zmin: 0,
             zmax: 1,
@@ -56,7 +56,10 @@ export function MultiSymbolHeatmap() {
         ]}
         layout={{
           title: { text: 'Plot G — Multi-symbol monthly coverage' },
-          height: Math.max(240, 18 * selectedSymbols.length + 80),
+          // Reverse the y-axis so the first symbol from the table sits at the
+          // top, matching the row order users see in the stats table above.
+          yaxis: { autorange: 'reversed' },
+          height: Math.max(240, 18 * orderedSymbols.length + 80),
           margin: { l: 80, r: 20, t: 40, b: 60 },
         }}
         style={{ width: '100%' }}

@@ -1,6 +1,24 @@
 import { create } from 'zustand';
 import type { WindowSize } from '@shared/types';
 
+export type SymbolSortColumn =
+  | 'symbol'
+  | 'category'
+  | 'total_days'
+  | 'covered_days'
+  | 'coverage_pct'
+  | 'missing_days'
+  | 'scan_intervals'
+  | 'trade_gap'
+  | 'calendar_gap'
+  | 'first_date'
+  | 'last_date';
+
+export interface SymbolSortSpec {
+  column: SymbolSortColumn;
+  direction: 'asc' | 'desc';
+}
+
 export interface FilterState {
   window: WindowSize;
   selectedSymbols: string[];
@@ -14,6 +32,7 @@ export interface FilterState {
   topN: number;
   symbolSearch: string;
   plotNScope: 'filtered' | 'selected';
+  symbolSort: SymbolSortSpec | null;
 
   setWindow: (w: WindowSize) => void;
   setSelectedSymbols: (s: string[]) => void;
@@ -28,6 +47,8 @@ export interface FilterState {
   setTopN: (n: number) => void;
   setSymbolSearch: (s: string) => void;
   setPlotNScope: (s: 'filtered' | 'selected') => void;
+  setSymbolSort: (s: SymbolSortSpec | null) => void;
+  toggleSymbolSort: (column: SymbolSortColumn) => void;
   resetAll: () => void;
 }
 
@@ -44,6 +65,7 @@ export const DEFAULTS = {
   topN: 20,
   symbolSearch: '',
   plotNScope: 'filtered' as 'filtered' | 'selected',
+  symbolSort: null as SymbolSortSpec | null,
 };
 
 export const useFilterStore = create<FilterState>((set) => ({
@@ -66,5 +88,18 @@ export const useFilterStore = create<FilterState>((set) => ({
   setTopN: (n) => set({ topN: n }),
   setSymbolSearch: (s) => set({ symbolSearch: s }),
   setPlotNScope: (s) => set({ plotNScope: s }),
+  setSymbolSort: (s) => set({ symbolSort: s }),
+  toggleSymbolSort: (column) =>
+    set((st) => {
+      const current = st.symbolSort;
+      if (!current || current.column !== column) {
+        return { symbolSort: { column, direction: 'asc' } };
+      }
+      // asc → desc → null (back to insertion order)
+      if (current.direction === 'asc') {
+        return { symbolSort: { column, direction: 'desc' } };
+      }
+      return { symbolSort: null };
+    }),
   resetAll: () => set({ ...DEFAULTS }),
 }));

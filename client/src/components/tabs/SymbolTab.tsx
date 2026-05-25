@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
-import { useFilterStore } from '../../store/filterStore';
-import { useSymbolSummary } from '../../hooks/useSymbolSummary';
-import { useGapStats } from '../../hooks/useGapStats';
-import { useCategories } from '../../hooks/useCategories';
+import { useMemo, useState } from 'react';
+import { useFilterStore, type SymbolSortColumn } from '../../store/filterStore';
+import {
+  useOrderedSelectedSymbols,
+  type SymbolRowData,
+} from '../../hooks/useOrderedSelectedSymbols';
 import { usePresenceData } from '../../hooks/usePresenceData';
 import { PresenceTimeline } from '../plots/PresenceTimeline';
 import { ScanIntervalBar } from '../plots/ScanIntervalBar';
@@ -11,152 +12,235 @@ import { GapHistogram } from '../plots/GapHistogram';
 import { computeGapRuns } from '../../utils/gaps';
 
 const DASH = '—';
+const ROW_HEIGHT = 28;
+const HEADER_HEIGHT = 36;
 
-function num(value: number | undefined | null): string {
-  return value == null ? DASH : value.toLocaleString();
+const COLUMNS: {
+  id: SymbolSortColumn;
+  label: string;
+  align: 'left' | 'right';
+  render: (r: SymbolRowData) => string;
+}[] = [
+  {
+    id: 'symbol',
+    label: 'Symbol',
+    align: 'left',
+    render: (r) => r.symbol,
+  },
+  {
+    id: 'category',
+    label: 'Category',
+    align: 'left',
+    render: (r) => (r.categories.length ? r.categories.join(', ') : 'Uncategorized'),
+  },
+  {
+    id: 'total_days',
+    label: '# Total Days',
+    align: 'right',
+    render: (r) =>
+      r.summary ? r.summary.total_dates.toLocaleString() : DASH,
+  },
+  {
+    id: 'covered_days',
+    label: '# Covered Days',
+    align: 'right',
+    render: (r) =>
+      r.summary ? r.summary.dates_present.toLocaleString() : DASH,
+  },
+  {
+    id: 'coverage_pct',
+    label: 'Coverage %',
+    align: 'right',
+    render: (r) =>
+      r.summary ? (r.summary.coverage_rate * 100).toFixed(1) : DASH,
+  },
+  {
+    id: 'missing_days',
+    label: '# Missing Days',
+    align: 'right',
+    render: (r) =>
+      r.summary
+        ? (r.summary.total_dates - r.summary.dates_present).toLocaleString()
+        : DASH,
+  },
+  {
+    id: 'scan_intervals',
+    label: '# Scan Intervals',
+    align: 'right',
+    render: (r) =>
+      r.summary ? r.summary.scan_count.toLocaleString() : DASH,
+  },
+  {
+    id: 'trade_gap',
+    label: 'Longest # Trade Days Gap',
+    align: 'right',
+    render: (r) => {
+      if (r.gap) return r.gap.longest_gap.toLocaleString();
+      if (r.summary?.all_ohlcv_dates_present) return '0';
+      return DASH;
+    },
+  },
+  {
+    id: 'calendar_gap',
+    label: 'Longest # Calendar Days Gap',
+    align: 'right',
+    render: (r) => {
+      if (r.gap) return r.gap.longest_gap_calendar_days.toLocaleString();
+      if (r.summary?.all_ohlcv_dates_present) return '0';
+      return DASH;
+    },
+  },
+  {
+    id: 'first_date',
+    label: 'First OHLCV Date',
+    align: 'left',
+    render: (r) => r.firstDate ?? DASH,
+  },
+  {
+    id: 'last_date',
+    label: 'Last OHLCV Date',
+    align: 'left',
+    render: (r) => r.lastDate ?? DASH,
+  },
+];
+
+function SortIndicator({ active }: { active: 'asc' | 'desc' | null }) {
+  if (active === 'asc') return <span style={{ marginLeft: 4 }}>▲</span>;
+  if (active === 'desc') return <span style={{ marginLeft: 4 }}>▼</span>;
+  return <span style={{ marginLeft: 4, color: '#bbb' }}>↕</span>;
 }
 
 function SymbolStatsTable() {
-  const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
-  const { data: summary } = useSymbolSummary();
-  const { data: gaps } = useGapStats();
-  const { data: cats } = useCategories();
-  const { data: presence } = usePresenceData();
+  const { rows } = useOrderedSelectedSymbols();
+  const sort = useFilterStore((s) => s.symbolSort);
+  const toggleSymbolSort = useFilterStore((s) => s.toggleSymbolSort);
+  const setSymbolSort = useFilterStore((s) => s.setSymbolSort);
 
-  const summaryMap = useMemo(
-    () => new Map((summary ?? []).map((r) => [r.symbol, r])),
-    [summary],
-  );
-  const gapMap = useMemo(
-    () => new Map((gaps ?? []).map((g) => [g.symbol, g])),
-    [gaps],
-  );
-  const catMap = useMemo(() => {
-    const m = new Map<string, string[]>();
-    (cats ?? []).forEach(({ symbol, category }) => {
-      const arr = m.get(symbol) ?? [];
-      arr.push(category);
-      m.set(symbol, arr);
-    });
-    return m;
-  }, [cats]);
+  const [maxVisibleRows, setMaxVisibleRows] = useState(10);
 
-  // First / last OHLCV date come from the presence rows where ohlcv_present
-  // is true. The presence query only fires when at least one symbol is
-  // selected, so the table will show '—' for those columns until it resolves.
-  const presenceExtents = useMemo(() => {
-    const m = new Map<string, { first: string; last: string }>();
-    for (const r of presence ?? []) {
-      if (!r.ohlcv_present) continue;
-      const cur = m.get(r.symbol);
-      if (!cur) {
-        m.set(r.symbol, { first: r.date, last: r.date });
-      } else {
-        if (r.date < cur.first) cur.first = r.date;
-        if (r.date > cur.last) cur.last = r.date;
-      }
-    }
-    return m;
-  }, [presence]);
+  // Header is sticky inside the scroll container, so the visible area only
+  // needs to grow with the row count up to the user-chosen cap.
+  const visibleRows = Math.min(rows.length, Math.max(1, maxVisibleRows));
+  const scrollMaxHeight = HEADER_HEIGHT + visibleRows * ROW_HEIGHT + 2;
 
-  if (selectedSymbols.length === 0) return null;
-
-  const numericCellStyle: React.CSSProperties = {
-    padding: '0.25rem 0.5rem',
-    textAlign: 'right',
-    fontVariantNumeric: 'tabular-nums',
-  };
-  const textCellStyle: React.CSSProperties = {
-    padding: '0.25rem 0.5rem',
-    textAlign: 'left',
-  };
-  const headerStyle: React.CSSProperties = {
-    padding: '0.4rem 0.5rem',
-    borderBottom: '1px solid #ccc',
-    textAlign: 'left',
-    fontWeight: 600,
-    fontSize: '0.8rem',
-    whiteSpace: 'nowrap',
-  };
+  if (rows.length === 0) return null;
 
   return (
-    <div data-testid="symbol-stats-table" style={{ overflowX: 'auto' }}>
-      <table style={{ borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-        <thead>
-          <tr>
-            <th style={headerStyle}>Symbol</th>
-            <th style={headerStyle}>Category</th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}># Total Days</th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}>
-              # Covered Days
-            </th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}>Coverage %</th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}>
-              # Missing Days
-            </th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}>
-              # Scan Intervals
-            </th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}>
-              Longest # Trade Days Gap
-            </th>
-            <th style={{ ...headerStyle, textAlign: 'right' }}>
-              Longest # Calendar Days Gap
-            </th>
-            <th style={headerStyle}>First OHLCV Date</th>
-            <th style={headerStyle}>Last OHLCV Date</th>
-          </tr>
-        </thead>
-        <tbody>
-          {selectedSymbols.map((sym) => {
-            const s = summaryMap.get(sym);
-            const g = gapMap.get(sym);
-            const cs = catMap.get(sym) ?? [];
-            const ext = presenceExtents.get(sym);
+    <div>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.75rem',
+          marginBottom: '0.4rem',
+          fontSize: '0.85rem',
+        }}
+      >
+        <label>
+          Rows visible:{' '}
+          <input
+            type="number"
+            min={1}
+            max={Math.max(1, rows.length)}
+            value={maxVisibleRows}
+            onChange={(e) =>
+              setMaxVisibleRows(Math.max(1, Number(e.target.value) || 1))
+            }
+            data-testid="rows-visible"
+            style={{ width: '4em' }}
+          />{' '}
+          of {rows.length}
+        </label>
+        <button
+          type="button"
+          data-testid="reset-sort"
+          onClick={() => setSymbolSort(null)}
+          disabled={!sort}
+          title="Restore insertion order"
+        >
+          Reset sort order
+        </button>
+        {sort && (
+          <span style={{ color: '#666' }}>
+            Sorted by <code>{sort.column}</code> ({sort.direction})
+          </span>
+        )}
+      </div>
 
-            const missing = s ? s.total_dates - s.dates_present : null;
-
-            // A fully-covered symbol has no GapStatsRow but isn't missing
-            // data; report 0 for both gap columns. A zero-coverage symbol
-            // does appear in gapStats with a single large run.
-            const isFullyCovered = !!s && s.all_ohlcv_dates_present;
-            const tradeGap = g
-              ? g.longest_gap
-              : isFullyCovered
-                ? 0
-                : null;
-            const calendarGap = g
-              ? g.longest_gap_calendar_days
-              : isFullyCovered
-                ? 0
-                : null;
-
-            return (
+      <div
+        data-testid="symbol-stats-table"
+        style={{
+          maxHeight: scrollMaxHeight,
+          overflow: 'auto',
+          border: '1px solid #ddd',
+          borderRadius: 3,
+        }}
+      >
+        <table
+          style={{
+            borderCollapse: 'collapse',
+            fontSize: '0.85rem',
+            width: '100%',
+          }}
+        >
+          <thead>
+            <tr>
+              {COLUMNS.map((c) => {
+                const active = sort?.column === c.id ? sort.direction : null;
+                return (
+                  <th
+                    key={c.id}
+                    data-testid={`th-${c.id}`}
+                    onClick={() => toggleSymbolSort(c.id)}
+                    style={{
+                      position: 'sticky',
+                      top: 0,
+                      background: '#f5f5f5',
+                      borderBottom: '1px solid #ccc',
+                      padding: '0.4rem 0.5rem',
+                      textAlign: c.align,
+                      fontWeight: 600,
+                      fontSize: '0.8rem',
+                      whiteSpace: 'nowrap',
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                    }}
+                  >
+                    {c.label}
+                    <SortIndicator active={active} />
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
               <tr
-                key={sym}
-                style={{ borderBottom: '1px solid #eee' }}
-                data-testid={`symbol-row-${sym}`}
+                key={r.symbol}
+                style={{ borderBottom: '1px solid #eee', height: ROW_HEIGHT }}
+                data-testid={`symbol-row-${r.symbol}`}
               >
-                <td style={{ ...textCellStyle, fontWeight: 600 }}>{sym}</td>
-                <td style={textCellStyle}>
-                  {cs.length ? cs.join(', ') : 'Uncategorized'}
-                </td>
-                <td style={numericCellStyle}>{num(s?.total_dates)}</td>
-                <td style={numericCellStyle}>{num(s?.dates_present)}</td>
-                <td style={numericCellStyle}>
-                  {s ? (s.coverage_rate * 100).toFixed(1) : DASH}
-                </td>
-                <td style={numericCellStyle}>{num(missing)}</td>
-                <td style={numericCellStyle}>{num(s?.scan_count)}</td>
-                <td style={numericCellStyle}>{num(tradeGap)}</td>
-                <td style={numericCellStyle}>{num(calendarGap)}</td>
-                <td style={textCellStyle}>{ext?.first ?? DASH}</td>
-                <td style={textCellStyle}>{ext?.last ?? DASH}</td>
+                {COLUMNS.map((c) => (
+                  <td
+                    key={c.id}
+                    style={{
+                      padding: '0.25rem 0.5rem',
+                      textAlign: c.align,
+                      fontVariantNumeric: c.align === 'right'
+                        ? 'tabular-nums'
+                        : undefined,
+                      fontWeight: c.id === 'symbol' ? 600 : undefined,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {c.render(r)}
+                  </td>
+                ))}
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

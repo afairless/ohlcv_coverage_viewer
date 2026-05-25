@@ -47,6 +47,34 @@ describe('useFilterStore', () => {
     expect(after.scanIntervalsRange).toEqual([10, 100]);
   });
 
+  it('toggleSymbolSort cycles a column: asc → desc → null', () => {
+    const s = useFilterStore.getState();
+    expect(useFilterStore.getState().symbolSort).toBeNull();
+    s.toggleSymbolSort('coverage_pct');
+    expect(useFilterStore.getState().symbolSort).toEqual({
+      column: 'coverage_pct',
+      direction: 'asc',
+    });
+    s.toggleSymbolSort('coverage_pct');
+    expect(useFilterStore.getState().symbolSort).toEqual({
+      column: 'coverage_pct',
+      direction: 'desc',
+    });
+    s.toggleSymbolSort('coverage_pct');
+    expect(useFilterStore.getState().symbolSort).toBeNull();
+  });
+
+  it('toggleSymbolSort on a new column resets direction to asc', () => {
+    const s = useFilterStore.getState();
+    s.toggleSymbolSort('coverage_pct');
+    s.toggleSymbolSort('coverage_pct'); // → desc
+    s.toggleSymbolSort('symbol'); // different column
+    expect(useFilterStore.getState().symbolSort).toEqual({
+      column: 'symbol',
+      direction: 'asc',
+    });
+  });
+
   it('scanIntervalsRange defaults to [0, +Infinity]', () => {
     expect(useFilterStore.getState().scanIntervalsRange[0]).toBe(0);
     expect(useFilterStore.getState().scanIntervalsRange[1]).toBe(
