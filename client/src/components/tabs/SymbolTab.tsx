@@ -7,7 +7,6 @@ import {
 import { usePresenceData } from '../../hooks/usePresenceData';
 import { PresenceTimeline } from '../plots/PresenceTimeline';
 import { ScanIntervalBar } from '../plots/ScanIntervalBar';
-import { MultiSymbolHeatmap } from '../plots/MultiSymbolHeatmap';
 import { GapHistogram } from '../plots/GapHistogram';
 import { computeGapRuns } from '../../utils/gaps';
 
@@ -270,7 +269,6 @@ export function SymbolTab() {
       <SymbolStatsTable />
       <PresenceTimeline />
       <ScanIntervalBar />
-      <MultiSymbolHeatmap />
       <GapHistogram
         testid="plot-h"
         title={`Plot H — Gap distribution for ${selectedSymbols[0]}`}

@@ -49,8 +49,8 @@ export function PresenceTimeline() {
   if (orderedSymbols.length > 30) {
     return (
       <div data-testid="plot-e">
-        Too many symbols selected ({orderedSymbols.length}). Switch to
-        Plot G (multi-symbol heatmap).
+        Too many symbols selected ({orderedSymbols.length}) — narrow the
+        selection to render the timeline.
       </div>
     );
   }
