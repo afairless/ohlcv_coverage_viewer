@@ -60,6 +60,16 @@ export function CrossWindowHeatmap() {
           title: { text: 'Plot N — Cross-window band counts' },
           height: 320,
           margin: { l: 60, r: 20, t: 40, b: 40 },
+          // Pin both axes to categorical type — otherwise Plotly's
+          // auto-detector parses '0%' and '100%' as numeric percentages
+          // and collapses most of the grid into the [0, 1] range. The
+          // scaleanchor keeps cells square regardless of container width.
+          xaxis: { type: 'category' },
+          yaxis: {
+            type: 'category',
+            scaleanchor: 'x',
+            scaleratio: 1,
+          },
         }}
         style={{ width: '100%' }}
       />
