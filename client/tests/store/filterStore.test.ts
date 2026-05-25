@@ -1,0 +1,47 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { useFilterStore, DEFAULTS } from '../../src/store/filterStore';
+
+beforeEach(() => useFilterStore.getState().resetAll());
+
+describe('useFilterStore', () => {
+  it('starts with defaults', () => {
+    expect(useFilterStore.getState().window).toBe(DEFAULTS.window);
+    expect(useFilterStore.getState().coverageRange).toEqual([0, 1]);
+    expect(useFilterStore.getState().selectedSymbols).toEqual([]);
+  });
+
+  it('toggleSymbol adds and removes', () => {
+    const { toggleSymbol } = useFilterStore.getState();
+    toggleSymbol('spy');
+    expect(useFilterStore.getState().selectedSymbols).toEqual(['spy']);
+    toggleSymbol('qqq');
+    expect(useFilterStore.getState().selectedSymbols).toEqual(['spy', 'qqq']);
+    toggleSymbol('spy');
+    expect(useFilterStore.getState().selectedSymbols).toEqual(['qqq']);
+  });
+
+  it('resetAll restores defaults', () => {
+    const s = useFilterStore.getState();
+    s.setWindow('1w');
+    s.setSelectedSymbols(['x']);
+    s.setCoverageRange([0.5, 0.75]);
+    s.resetAll();
+    const after = useFilterStore.getState();
+    expect(after.window).toBe(DEFAULTS.window);
+    expect(after.selectedSymbols).toEqual([]);
+    expect(after.coverageRange).toEqual([0, 1]);
+  });
+
+  it('setters update the right fields', () => {
+    const s = useFilterStore.getState();
+    s.setTopNMode('best');
+    s.setTopN(5);
+    s.setSymbolSearch('sp');
+    s.setPlotNScope('selected');
+    const after = useFilterStore.getState();
+    expect(after.topNMode).toBe('best');
+    expect(after.topN).toBe(5);
+    expect(after.symbolSearch).toBe('sp');
+    expect(after.plotNScope).toBe('selected');
+  });
+});
