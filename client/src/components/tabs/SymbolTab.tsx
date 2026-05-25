@@ -302,6 +302,7 @@ export function SymbolTab() {
         title={`Plot H — Gap distribution for ${activeSymbol ?? '(none)'}`}
         values={perSymbolGapValues}
         showReferenceLines={false}
+        color="#3b82f6"
       />
     </div>
   );

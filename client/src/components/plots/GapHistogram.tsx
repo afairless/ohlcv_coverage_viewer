@@ -7,6 +7,7 @@ interface Props {
   values: number[];
   symbolsByValue?: Map<number, string[]>;
   showReferenceLines?: boolean;
+  color?: string;
 }
 
 export function GapHistogram({
@@ -15,6 +16,7 @@ export function GapHistogram({
   values,
   symbolsByValue,
   showReferenceLines = true,
+  color = '#ef4444',
 }: Props) {
   const setSelectedSymbols = useFilterStore((s) => s.setSelectedSymbols);
   const lines = showReferenceLines ? [5, 21, 63] : [];
@@ -26,7 +28,7 @@ export function GapHistogram({
             type: 'histogram',
             x: values,
             xbins: { start: 0, end: 200, size: 1 },
-            marker: { color: '#ef4444' },
+            marker: { color },
           },
         ]}
         layout={{
