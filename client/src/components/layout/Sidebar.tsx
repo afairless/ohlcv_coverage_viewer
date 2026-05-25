@@ -1,4 +1,6 @@
 import { useMemo } from 'react';
+import Slider from 'rc-slider';
+import 'rc-slider/assets/index.css';
 import { useFilterStore } from '../../store/filterStore';
 import { useSymbolSummary } from '../../hooks/useSymbolSummary';
 import { useCategories } from '../../hooks/useCategories';
@@ -8,14 +10,14 @@ export function Sidebar() {
     selectedSymbols,
     selectedCategories,
     coverageRange,
-    minScanIntervals,
+    scanIntervalsRange,
     symbolSearch,
     topN,
     topNMode,
     toggleSymbol,
     setSelectedCategories,
     setCoverageRange,
-    setMinScanIntervals,
+    setScanIntervalsRange,
     setSymbolSearch,
     setTopN,
     setTopNMode,
@@ -39,6 +41,22 @@ export function Sidebar() {
     return m;
   }, [cats]);
 
+  const scanCountMax = useMemo(() => {
+    if (!symbols?.length) return 0;
+    return symbols.reduce((m, r) => (r.scan_count > m ? r.scan_count : m), 0);
+  }, [symbols]);
+
+  // Effective scan-interval range, clamped against the data extent. The store's
+  // default upper bound is +Infinity so that a freshly loaded session shows
+  // every symbol; once we know the dataset max, fold Infinity down to it for
+  // display purposes.
+  const effectiveScanRange: [number, number] = [
+    scanIntervalsRange[0],
+    Number.isFinite(scanIntervalsRange[1])
+      ? Math.min(scanIntervalsRange[1], scanCountMax)
+      : scanCountMax,
+  ];
+
   const visibleSymbols = useMemo(() => {
     if (!symbols) return [];
     const lower = symbolSearch.toLowerCase();
@@ -52,7 +70,11 @@ export function Sidebar() {
         const sc = catMap.get(r.symbol);
         if (!sc || !selectedCategories.some((c) => sc.has(c))) return false;
       }
-      if (r.scan_count < minScanIntervals) return false;
+      if (
+        r.scan_count < scanIntervalsRange[0] ||
+        r.scan_count > scanIntervalsRange[1]
+      )
+        return false;
       if (lower && !r.symbol.startsWith(lower)) return false;
       return true;
     });
@@ -70,17 +92,25 @@ export function Sidebar() {
     symbols,
     coverageRange,
     selectedCategories,
-    minScanIntervals,
+    scanIntervalsRange,
     symbolSearch,
     topNMode,
     topN,
     catMap,
   ]);
 
+  function toggleCategory(cat: string) {
+    if (selectedCategories.includes(cat)) {
+      setSelectedCategories(selectedCategories.filter((c) => c !== cat));
+    } else {
+      setSelectedCategories([...selectedCategories, cat]);
+    }
+  }
+
   return (
     <aside
       style={{
-        width: '15rem',
+        width: '17rem',
         padding: '0.75rem',
         borderRight: '1px solid #ddd',
         display: 'flex',
@@ -102,26 +132,52 @@ export function Sidebar() {
         />
       </div>
 
-      <div style={{ flex: '0 0 auto', maxHeight: '12rem', overflowY: 'auto' }}>
-        <div style={{ fontWeight: 600 }}>
-          Symbols ({visibleSymbols.length})
+      <div style={{ flex: '1 1 auto', minHeight: 0 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontWeight: 600,
+            padding: '0.25rem 0',
+          }}
+        >
+          <span>Symbols ({visibleSymbols.length})</span>
+          <span>Coverage (%)</span>
         </div>
-        <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-          {visibleSymbols.slice(0, 200).map((r) => {
+        <ul
+          data-testid="symbol-list"
+          style={{
+            listStyle: 'none',
+            padding: 0,
+            margin: 0,
+            maxHeight: '16rem',
+            overflowY: 'auto',
+            border: '1px solid #eee',
+            borderRadius: 3,
+          }}
+        >
+          {visibleSymbols.map((r) => {
             const checked = selectedSymbols.includes(r.symbol);
             return (
-              <li key={r.symbol}>
-                <label>
+              <li
+                key={r.symbol}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  padding: '0.1rem 0.4rem',
+                }}
+              >
+                <label style={{ flex: 1 }}>
                   <input
                     type="checkbox"
                     checked={checked}
                     onChange={() => toggleSymbol(r.symbol)}
                   />{' '}
-                  {r.symbol}{' '}
-                  <span style={{ color: '#888' }}>
-                    {(r.coverage_rate * 100).toFixed(0)}%
-                  </span>
+                  {r.symbol}
                 </label>
+                <span style={{ color: '#666', fontVariantNumeric: 'tabular-nums' }}>
+                  {(r.coverage_rate * 100).toFixed(1)}
+                </span>
               </li>
             );
           })}
@@ -129,62 +185,100 @@ export function Sidebar() {
       </div>
 
       <div>
-        <div style={{ fontWeight: 600 }}>Category</div>
-        <select
-          multiple
-          value={selectedCategories}
-          onChange={(e) =>
-            setSelectedCategories(
-              Array.from(e.target.selectedOptions).map((o) => o.value),
-            )
-          }
-          style={{ width: '100%', minHeight: '4rem' }}
-          data-testid="category-select"
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontWeight: 600,
+          }}
         >
+          <span>Category</span>
+          <button
+            type="button"
+            data-testid="clear-categories"
+            onClick={() => setSelectedCategories([])}
+            disabled={selectedCategories.length === 0}
+            style={{
+              fontSize: '0.75rem',
+              padding: '0.1rem 0.4rem',
+            }}
+          >
+            Clear
+          </button>
+        </div>
+        <div
+          data-testid="category-list"
+          style={{
+            border: '1px solid #eee',
+            borderRadius: 3,
+            padding: '0.25rem 0.4rem',
+            maxHeight: '6rem',
+            overflowY: 'auto',
+          }}
+        >
+          {categoryOptions.length === 0 && (
+            <div style={{ color: '#888' }}>None loaded</div>
+          )}
           {categoryOptions.map((c) => (
-            <option key={c} value={c}>
+            <label key={c} style={{ display: 'block' }}>
+              <input
+                type="checkbox"
+                checked={selectedCategories.includes(c)}
+                onChange={() => toggleCategory(c)}
+              />{' '}
               {c}
-            </option>
+            </label>
           ))}
-        </select>
+        </div>
       </div>
 
       <div>
-        <div style={{ fontWeight: 600 }}>Coverage range</div>
-        <input
-          type="number"
-          min={0}
-          max={1}
-          step={0.05}
-          value={coverageRange[0]}
-          onChange={(e) =>
-            setCoverageRange([Number(e.target.value), coverageRange[1]])
-          }
-          style={{ width: '4em' }}
-        />{' '}
-        –{' '}
-        <input
-          type="number"
-          min={0}
-          max={1}
-          step={0.05}
-          value={coverageRange[1]}
-          onChange={(e) =>
-            setCoverageRange([coverageRange[0], Number(e.target.value)])
-          }
-          style={{ width: '4em' }}
-        />
+        <div style={{ fontWeight: 600 }}>
+          Coverage range:{' '}
+          <span style={{ fontWeight: 400 }}>
+            {(coverageRange[0] * 100).toFixed(0)}% –{' '}
+            {(coverageRange[1] * 100).toFixed(0)}%
+          </span>
+        </div>
+        <div style={{ padding: '0.25rem 0.5rem' }}>
+          <Slider
+            range
+            min={0}
+            max={1}
+            step={0.01}
+            value={coverageRange}
+            onChange={(v) => {
+              if (Array.isArray(v))
+                setCoverageRange([v[0], v[1]] as [number, number]);
+            }}
+            allowCross={false}
+          />
+        </div>
       </div>
 
       <div>
-        <div style={{ fontWeight: 600 }}>Min scan intervals</div>
-        <input
-          type="number"
-          min={0}
-          value={minScanIntervals}
-          onChange={(e) => setMinScanIntervals(Number(e.target.value) || 0)}
-          style={{ width: '5em' }}
-        />
+        <div style={{ fontWeight: 600 }}>
+          Scan intervals:{' '}
+          <span style={{ fontWeight: 400 }}>
+            {effectiveScanRange[0]} – {effectiveScanRange[1]}
+          </span>
+        </div>
+        <div style={{ padding: '0.25rem 0.5rem' }}>
+          <Slider
+            range
+            min={0}
+            max={Math.max(1, scanCountMax)}
+            step={1}
+            value={effectiveScanRange}
+            onChange={(v) => {
+              if (Array.isArray(v))
+                setScanIntervalsRange([v[0], v[1]] as [number, number]);
+            }}
+            allowCross={false}
+            disabled={scanCountMax === 0}
+          />
+        </div>
       </div>
 
       <div>

@@ -15,7 +15,7 @@ export function useGlobalStats(): GlobalStats | null {
   const window = useFilterStore((s) => s.window);
   const selectedCategories = useFilterStore((s) => s.selectedCategories);
   const coverageRange = useFilterStore((s) => s.coverageRange);
-  const minScanIntervals = useFilterStore((s) => s.minScanIntervals);
+  const scanIntervalsRange = useFilterStore((s) => s.scanIntervalsRange);
   const gapThreshold1 = useFilterStore((s) => s.gapThreshold1);
   const gapThreshold2 = useFilterStore((s) => s.gapThreshold2);
 
@@ -42,7 +42,11 @@ export function useGlobalStats(): GlobalStats | null {
         const cats = catMap.get(row.symbol);
         if (!cats || !selectedCategories.some((c) => cats.has(c))) return false;
       }
-      if (row.scan_count < minScanIntervals) return false;
+      if (
+        row.scan_count < scanIntervalsRange[0] ||
+        row.scan_count > scanIntervalsRange[1]
+      )
+        return false;
       return true;
     });
 
@@ -102,7 +106,7 @@ export function useGlobalStats(): GlobalStats | null {
     window,
     selectedCategories,
     coverageRange,
-    minScanIntervals,
+    scanIntervalsRange,
     gapThreshold1,
     gapThreshold2,
   ]);

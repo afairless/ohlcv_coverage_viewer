@@ -38,10 +38,19 @@ describe('useFilterStore', () => {
     s.setTopN(5);
     s.setSymbolSearch('sp');
     s.setPlotNScope('selected');
+    s.setScanIntervalsRange([10, 100]);
     const after = useFilterStore.getState();
     expect(after.topNMode).toBe('best');
     expect(after.topN).toBe(5);
     expect(after.symbolSearch).toBe('sp');
     expect(after.plotNScope).toBe('selected');
+    expect(after.scanIntervalsRange).toEqual([10, 100]);
+  });
+
+  it('scanIntervalsRange defaults to [0, +Infinity]', () => {
+    expect(useFilterStore.getState().scanIntervalsRange[0]).toBe(0);
+    expect(useFilterStore.getState().scanIntervalsRange[1]).toBe(
+      Number.POSITIVE_INFINITY,
+    );
   });
 });

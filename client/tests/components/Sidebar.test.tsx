@@ -42,6 +42,15 @@ describe('Sidebar', () => {
     expect(useFilterStore.getState().symbolSearch).toBe('');
   });
 
+  it('Clear button empties selectedCategories', async () => {
+    const user = userEvent.setup();
+    useFilterStore.getState().setSelectedCategories(['Broad Market ETF']);
+    render(<Sidebar />, { wrapper: Providers });
+    await waitFor(() => screen.getByTestId('clear-categories'));
+    await user.click(screen.getByTestId('clear-categories'));
+    expect(useFilterStore.getState().selectedCategories).toEqual([]);
+  });
+
   it('Zero quick-filter sets coverageRange to [0, 0]', async () => {
     const user = userEvent.setup();
     render(<Sidebar />, { wrapper: Providers });
