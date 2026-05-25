@@ -34,25 +34,14 @@ const COLUMNS: {
     render: (r) => (r.categories.length ? r.categories.join(', ') : 'Uncategorized'),
   },
   {
-    id: 'total_days',
-    label: '# Total Days',
+    id: 'days_gap',
+    label: 'Longest # Days Gap',
     align: 'right',
-    render: (r) =>
-      r.summary ? r.summary.total_dates.toLocaleString() : DASH,
-  },
-  {
-    id: 'covered_days',
-    label: '# Covered Days',
-    align: 'right',
-    render: (r) =>
-      r.summary ? r.summary.dates_present.toLocaleString() : DASH,
-  },
-  {
-    id: 'coverage_pct',
-    label: 'Coverage %',
-    align: 'right',
-    render: (r) =>
-      r.summary ? (r.summary.coverage_rate * 100).toFixed(1) : DASH,
+    render: (r) => {
+      if (r.gap) return r.gap.longest_gap.toLocaleString();
+      if (r.summary?.all_ohlcv_dates_present) return '0';
+      return DASH;
+    },
   },
   {
     id: 'missing_days',
@@ -62,6 +51,27 @@ const COLUMNS: {
       r.summary
         ? (r.summary.total_dates - r.summary.dates_present).toLocaleString()
         : DASH,
+  },
+  {
+    id: 'coverage_pct',
+    label: 'Coverage %',
+    align: 'right',
+    render: (r) =>
+      r.summary ? (r.summary.coverage_rate * 100).toFixed(1) : DASH,
+  },
+  {
+    id: 'covered_days',
+    label: '# Covered Days',
+    align: 'right',
+    render: (r) =>
+      r.summary ? r.summary.dates_present.toLocaleString() : DASH,
+  },
+  {
+    id: 'total_days',
+    label: '# Total Days',
+    align: 'right',
+    render: (r) =>
+      r.summary ? r.summary.total_dates.toLocaleString() : DASH,
   },
   {
     id: 'scan_intervals',
@@ -85,16 +95,6 @@ const COLUMNS: {
       const s = r.summary;
       if (!s || s.scan_count === 0) return DASH;
       return ((s.scan_count_no_gaps / s.scan_count) * 100).toFixed(1);
-    },
-  },
-  {
-    id: 'days_gap',
-    label: 'Longest # Days Gap',
-    align: 'right',
-    render: (r) => {
-      if (r.gap) return r.gap.longest_gap.toLocaleString();
-      if (r.summary?.all_ohlcv_dates_present) return '0';
-      return DASH;
     },
   },
   {
