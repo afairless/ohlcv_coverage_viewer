@@ -20,21 +20,30 @@ function inBand(value: number, [lo, hi]: [number, number]): boolean {
   return value >= lo && value <= hi;
 }
 
-// Linear red→yellow→green gradient: r=ff,g=00 at t=0; r=ff,g=ff at t=0.5;
-// r=00,g=ff at t=1. Blue stays 0 so the ramp passes through pure yellow at
-// the midpoint.
+// Piecewise-linear red → yellow → dark-green gradient. The dark-green endpoint
+// (CSS "green", #008000) reads better at full saturation against text and
+// avoids the eye-strain of pure lime; yellow stays at the midpoint so the ramp
+// still passes through a clean "neutral" hue.
+type Rgb = readonly [number, number, number];
+const STOP_RED: Rgb = [255, 0, 0];
+const STOP_YELLOW: Rgb = [255, 255, 0];
+const STOP_GREEN: Rgb = [0, 128, 0];
+
+function lerp(a: Rgb, b: Rgb, k: number): Rgb {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * k),
+    Math.round(a[1] + (b[1] - a[1]) * k),
+    Math.round(a[2] + (b[2] - a[2]) * k),
+  ];
+}
+
 function gradientColor(t: number): string {
   const clamped = Math.max(0, Math.min(1, t));
-  let r: number;
-  let g: number;
-  if (clamped < 0.5) {
-    r = 255;
-    g = Math.round(255 * (clamped * 2));
-  } else {
-    r = Math.round(255 * ((1 - clamped) * 2));
-    g = 255;
-  }
-  return `rgb(${r}, ${g}, 0)`;
+  const [r, g, b] =
+    clamped < 0.5
+      ? lerp(STOP_RED, STOP_YELLOW, clamped * 2)
+      : lerp(STOP_YELLOW, STOP_GREEN, (clamped - 0.5) * 2);
+  return `rgb(${r}, ${g}, ${b})`;
 }
 
 export function CoverageBandTreemap({ rows }: { rows: SymbolSummaryRow[] }) {
