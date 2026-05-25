@@ -67,3 +67,38 @@ describe('GET /api/outside-window', () => {
     expect(Array.isArray(res.body)).toBe(true);
   });
 });
+
+describe('POST symbol-keyed endpoints', () => {
+  it('POST /api/presence returns only the requested symbols', async () => {
+    const res = await request(app)
+      .post('/api/presence?window=1w')
+      .send({ symbols: ['spy', 'qqq'] });
+    expect(res.status).toBe(200);
+    const syms = [...new Set((res.body as { symbol: string }[]).map((r) => r.symbol))].sort();
+    expect(syms).toEqual(['qqq', 'spy']);
+  });
+
+  it('POST /api/presence returns 400 when symbols is missing', async () => {
+    const res = await request(app)
+      .post('/api/presence?window=1w')
+      .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('POST /api/scan-intervals filters to the requested symbols', async () => {
+    const res = await request(app)
+      .post('/api/scan-intervals?window=1w')
+      .send({ symbols: ['spy'] });
+    expect(res.status).toBe(200);
+    const syms = new Set((res.body as { symbol: string }[]).map((r) => r.symbol));
+    expect([...syms]).toEqual(['spy']);
+  });
+
+  it('POST /api/outside-window returns 200 for a valid symbol set', async () => {
+    const res = await request(app)
+      .post('/api/outside-window?window=1w')
+      .send({ symbols: ['spy', 'qqq'] });
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+  });
+});

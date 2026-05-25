@@ -26,8 +26,18 @@ describe('api client', () => {
     );
   });
 
-  it('scanIntervals omits symbols when not provided', async () => {
+  it('scanIntervals (no symbols) goes over GET', async () => {
     const rows = await api.scanIntervals('24w');
+    expect(rows).toEqual([]);
+  });
+
+  it('scanIntervals (with symbols) goes over POST', async () => {
+    const rows = await api.scanIntervals('24w', ['spy', 'qqq']);
+    expect(rows).toEqual([]);
+  });
+
+  it('presence always goes over POST', async () => {
+    const rows = await api.presence('24w', ['spy']);
     expect(rows).toEqual([]);
   });
 });

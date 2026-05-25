@@ -40,24 +40,25 @@ export const api = {
         )
       : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?window=${w}`),
 
+  // Symbol-keyed endpoints always go over POST. Plot A bin-clicks and Plot I
+  // lasso selections can put thousands of tickers into selectedSymbols, which
+  // would overrun the URL header limit Vite's dev proxy enforces.
   presence: (w: WindowSize, symbols: string[]) =>
-    get<PresenceRow[]>(
-      `/api/presence?window=${w}&symbols=${symbols.join(',')}`,
-    ),
+    postJson<PresenceRow[]>(`/api/presence?window=${w}`, { symbols }),
 
   scanIntervals: (w: WindowSize, symbols?: string[]) =>
-    get<ScanIntervalRow[]>(
-      `/api/scan-intervals?window=${w}${
-        symbols ? `&symbols=${symbols.join(',')}` : ''
-      }`,
-    ),
+    symbols
+      ? postJson<ScanIntervalRow[]>(`/api/scan-intervals?window=${w}`, {
+          symbols,
+        })
+      : get<ScanIntervalRow[]>(`/api/scan-intervals?window=${w}`),
 
   outsideWindow: (w: WindowSize, symbols?: string[]) =>
-    get<OutsideWindowRow[]>(
-      `/api/outside-window?window=${w}${
-        symbols ? `&symbols=${symbols.join(',')}` : ''
-      }`,
-    ),
+    symbols
+      ? postJson<OutsideWindowRow[]>(`/api/outside-window?window=${w}`, {
+          symbols,
+        })
+      : get<OutsideWindowRow[]>(`/api/outside-window?window=${w}`),
 
   categories: () => get<SymbolCategory[]>('/api/categories'),
 };

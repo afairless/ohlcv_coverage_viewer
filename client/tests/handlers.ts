@@ -54,8 +54,11 @@ export const handlers = [
   http.get('/api/gap-stats', () => HttpResponse.json(gapStatsFixture)),
   http.get('/api/categories', () => HttpResponse.json(categoriesFixture)),
   http.get('/api/presence', () => HttpResponse.json([])),
+  http.post('/api/presence', () => HttpResponse.json([])),
   http.get('/api/scan-intervals', () => HttpResponse.json([])),
+  http.post('/api/scan-intervals', () => HttpResponse.json([])),
   http.get('/api/outside-window', () => HttpResponse.json([])),
+  http.post('/api/outside-window', () => HttpResponse.json([])),
   http.get('/api/year-month-coverage', () => HttpResponse.json([])),
   http.post('/api/year-month-coverage', () => HttpResponse.json([])),
 ];
