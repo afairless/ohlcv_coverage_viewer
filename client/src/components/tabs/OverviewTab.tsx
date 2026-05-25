@@ -1,0 +1,82 @@
+import { useMemo } from 'react';
+import { useSymbolSummary } from '../../hooks/useSymbolSummary';
+import { useGapStats } from '../../hooks/useGapStats';
+import { useCategories } from '../../hooks/useCategories';
+import { useFilterStore } from '../../store/filterStore';
+import { CoverageHistogram } from '../plots/CoverageHistogram';
+import { CoverageBandDonut } from '../plots/CoverageBandDonut';
+import { YearMonthHeatmap } from '../plots/YearMonthHeatmap';
+import { SymbolRankBar } from '../plots/SymbolRankBar';
+import { GapHistogram } from '../plots/GapHistogram';
+
+export function OverviewTab() {
+  const { data: rows } = useSymbolSummary();
+  const { data: gaps } = useGapStats();
+  const { data: cats } = useCategories();
+  const selectedCategories = useFilterStore((s) => s.selectedCategories);
+  const coverageRange = useFilterStore((s) => s.coverageRange);
+  const minScanIntervals = useFilterStore((s) => s.minScanIntervals);
+
+  const filtered = useMemo(() => {
+    if (!rows) return [];
+    const catMap = new Map<string, Set<string>>();
+    (cats ?? []).forEach(({ symbol, category }) => {
+      if (!catMap.has(symbol)) catMap.set(symbol, new Set());
+      catMap.get(symbol)!.add(category);
+    });
+    return rows.filter((r) => {
+      if (
+        r.coverage_rate < coverageRange[0] ||
+        r.coverage_rate > coverageRange[1]
+      )
+        return false;
+      if (selectedCategories.length) {
+        const sc = catMap.get(r.symbol);
+        if (!sc || !selectedCategories.some((c) => sc.has(c))) return false;
+      }
+      if (r.scan_count < minScanIntervals) return false;
+      return true;
+    });
+  }, [rows, cats, selectedCategories, coverageRange, minScanIntervals]);
+
+  const gapSymbols = useMemo(
+    () => new Set(filtered.map((r) => r.symbol)),
+    [filtered],
+  );
+  const visibleGaps = useMemo(
+    () => (gaps ?? []).filter((g) => gapSymbols.has(g.symbol)),
+    [gaps, gapSymbols],
+  );
+  const symbolsByValue = useMemo(() => {
+    const m = new Map<number, string[]>();
+    for (const g of visibleGaps) {
+      const arr = m.get(g.longest_gap) ?? [];
+      arr.push(g.symbol);
+      m.set(g.longest_gap, arr);
+    }
+    return m;
+  }, [visibleGaps]);
+
+  if (!rows || !gaps) return <div>Loading overview...</div>;
+
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        gap: '1rem',
+      }}
+    >
+      <CoverageHistogram rows={filtered} />
+      <CoverageBandDonut rows={filtered} />
+      <YearMonthHeatmap />
+      <SymbolRankBar rows={filtered} gaps={visibleGaps} />
+      <div style={{ gridColumn: '1 / -1' }}>
+        <GapHistogram
+          values={visibleGaps.map((g) => g.longest_gap)}
+          symbolsByValue={symbolsByValue}
+        />
+      </div>
+    </div>
+  );
+}
