@@ -15,6 +15,16 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: POST ${path}`);
+  return res.json() as Promise<T>;
+}
+
 export const api = {
   symbolSummary: (w: WindowSize) =>
     get<SymbolSummaryRow[]>(`/api/symbol-summary?window=${w}`),
@@ -23,11 +33,12 @@ export const api = {
     get<GapStatsRow[]>(`/api/gap-stats?window=${w}`),
 
   yearMonthCoverage: (w: WindowSize, symbols?: string[]) =>
-    get<YearMonthCoverageRow[]>(
-      `/api/year-month-coverage?window=${w}${
-        symbols ? `&symbols=${symbols.join(',')}` : ''
-      }`,
-    ),
+    symbols
+      ? postJson<YearMonthCoverageRow[]>(
+          `/api/year-month-coverage?window=${w}`,
+          { symbols },
+        )
+      : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?window=${w}`),
 
   presence: (w: WindowSize, symbols: string[]) =>
     get<PresenceRow[]>(

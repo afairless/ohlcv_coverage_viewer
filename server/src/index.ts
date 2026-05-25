@@ -7,6 +7,11 @@ import { categoriesRouter } from './routes/categories';
 
 export const app = express();
 
+// Endpoints that accept a large symbol list (e.g. POST /api/year-month-coverage
+// when the sidebar filter shrinks the universe) put it in the JSON body to
+// avoid the per-URL header limit Node enforces by default.
+app.use(express.json({ limit: '1mb' }));
+
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok' });
 });

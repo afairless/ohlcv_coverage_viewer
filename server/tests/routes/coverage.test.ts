@@ -46,3 +46,32 @@ describe('GET /api/year-month-coverage', () => {
     }
   });
 });
+
+describe('POST /api/year-month-coverage', () => {
+  it('returns 400 when window is invalid', async () => {
+    const res = await request(app)
+      .post('/api/year-month-coverage?window=99w')
+      .send({ symbols: ['spy'] });
+    expect(res.status).toBe(400);
+  });
+
+  it('returns 400 when symbols is missing', async () => {
+    const res = await request(app)
+      .post('/api/year-month-coverage?window=1w')
+      .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('returns aggregate restricted to the requested symbols', async () => {
+    const res = await request(app)
+      .post('/api/year-month-coverage?window=1w')
+      .send({ symbols: ['spy', 'qqq'] });
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+    for (const r of res.body) {
+      expect(r.year_month).toMatch(/^\d{4}-\d{2}$/);
+      expect(r.coverage_rate).toBeGreaterThanOrEqual(0);
+      expect(r.coverage_rate).toBeLessThanOrEqual(1);
+    }
+  });
+});

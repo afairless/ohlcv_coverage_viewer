@@ -57,4 +57,5 @@ export const handlers = [
   http.get('/api/scan-intervals', () => HttpResponse.json([])),
   http.get('/api/outside-window', () => HttpResponse.json([])),
   http.get('/api/year-month-coverage', () => HttpResponse.json([])),
+  http.post('/api/year-month-coverage', () => HttpResponse.json([])),
 ];

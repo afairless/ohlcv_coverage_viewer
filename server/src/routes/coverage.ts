@@ -25,27 +25,41 @@ coverageRouter.get('/symbol-summary', async (req, res, next) => {
 
 coverageRouter.get('/year-month-coverage', async (req, res, next) => {
   try {
-    const { window, symbols } = req.query;
+    const { window } = req.query;
     if (!WINDOWS.includes(window as WindowSize)) {
       res.status(400).json({ error: 'invalid window' });
-      return;
-    }
-    const syms = symbols !== undefined ? parseSymbols(symbols) : null;
-    if (symbols !== undefined && !syms?.length) {
-      res.status(400).json({ error: 'invalid symbols' });
-      return;
-    }
-    if (syms) {
-      // Per-symbol-set queries skip the response cache; TanStack Query on the
-      // client memoizes by query key, so back-and-forth between two filter
-      // states is still cheap.
-      res.json(await queryYearMonthCoverage(window as string, syms));
       return;
     }
     const data = await cached(`ym-coverage:${window}`, () =>
       queryYearMonthCoverage(window as string),
     );
     res.json(data);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Symbol-filtered variant. The symbol list can run to ~35 KB for the
+// 7k-ticker universe, well past Node's default per-request header cap, so
+// callers pass it in a JSON body instead of on the query string.
+coverageRouter.post('/year-month-coverage', async (req, res, next) => {
+  try {
+    const window = req.query.window ?? (req.body as { window?: unknown }).window;
+    if (!WINDOWS.includes(window as WindowSize)) {
+      res.status(400).json({ error: 'invalid window' });
+      return;
+    }
+    const raw = (req.body as { symbols?: unknown }).symbols;
+    const symbols = Array.isArray(raw)
+      ? parseSymbols(raw.join(','))
+      : parseSymbols(raw);
+    if (!symbols?.length) {
+      res.status(400).json({ error: 'symbols required' });
+      return;
+    }
+    // Per-symbol-set queries skip the response cache; TanStack Query on the
+    // client memoizes by query key so repeat lookups are still cheap.
+    res.json(await queryYearMonthCoverage(window as string, symbols));
   } catch (err) {
     next(err);
   }
