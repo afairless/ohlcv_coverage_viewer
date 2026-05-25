@@ -1,0 +1,16 @@
+{
+  "name": "coverage-explorer",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["server", "client"],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
+    "test": "npm run test -w server && npm run test -w client",
+    "test:e2e": "playwright test",
+    "build": "npm run build -w client"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.45.0",
+    "concurrently": "^8.0.0"
+  }
+}
