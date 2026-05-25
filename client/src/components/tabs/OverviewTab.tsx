@@ -4,7 +4,7 @@ import { useGapStats } from '../../hooks/useGapStats';
 import { useCategories } from '../../hooks/useCategories';
 import { useFilterStore } from '../../store/filterStore';
 import { CoverageHistogram } from '../plots/CoverageHistogram';
-import { CoverageBandDonut } from '../plots/CoverageBandDonut';
+import { CoverageBandTreemap } from '../plots/CoverageBandTreemap';
 import { YearMonthHeatmap } from '../plots/YearMonthHeatmap';
 import { SymbolRankBar } from '../plots/SymbolRankBar';
 import { GapHistogram } from '../plots/GapHistogram';
@@ -81,7 +81,7 @@ export function OverviewTab() {
       }}
     >
       <CoverageHistogram rows={filtered} />
-      <CoverageBandDonut rows={filtered} />
+      <CoverageBandTreemap rows={filtered} />
       <YearMonthHeatmap symbols={ymSymbols} />
       <SymbolRankBar rows={filtered} gaps={visibleGaps} />
       <div style={{ gridColumn: '1 / -1' }}>
