@@ -10,48 +10,153 @@ import { MultiSymbolHeatmap } from '../plots/MultiSymbolHeatmap';
 import { GapHistogram } from '../plots/GapHistogram';
 import { computeGapRuns } from '../../utils/gaps';
 
-function SymbolCard({ symbol }: { symbol: string }) {
+const DASH = '—';
+
+function num(value: number | undefined | null): string {
+  return value == null ? DASH : value.toLocaleString();
+}
+
+function SymbolStatsTable() {
+  const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
   const { data: summary } = useSymbolSummary();
   const { data: gaps } = useGapStats();
   const { data: cats } = useCategories();
   const { data: presence } = usePresenceData();
 
-  const row = summary?.find((r) => r.symbol === symbol);
-  const gap = gaps?.find((g) => g.symbol === symbol);
-  const cat =
-    cats?.filter((c) => c.symbol === symbol).map((c) => c.category) ?? [];
-  const symbolPresence = presence?.filter((p) => p.symbol === symbol) ?? [];
-  const presentDates = symbolPresence
-    .filter((p) => p.ohlcv_present)
-    .map((p) => p.date)
-    .sort();
-  const first = presentDates[0];
-  const last = presentDates[presentDates.length - 1];
+  const summaryMap = useMemo(
+    () => new Map((summary ?? []).map((r) => [r.symbol, r])),
+    [summary],
+  );
+  const gapMap = useMemo(
+    () => new Map((gaps ?? []).map((g) => [g.symbol, g])),
+    [gaps],
+  );
+  const catMap = useMemo(() => {
+    const m = new Map<string, string[]>();
+    (cats ?? []).forEach(({ symbol, category }) => {
+      const arr = m.get(symbol) ?? [];
+      arr.push(category);
+      m.set(symbol, arr);
+    });
+    return m;
+  }, [cats]);
+
+  // First / last OHLCV date come from the presence rows where ohlcv_present
+  // is true. The presence query only fires when at least one symbol is
+  // selected, so the table will show '—' for those columns until it resolves.
+  const presenceExtents = useMemo(() => {
+    const m = new Map<string, { first: string; last: string }>();
+    for (const r of presence ?? []) {
+      if (!r.ohlcv_present) continue;
+      const cur = m.get(r.symbol);
+      if (!cur) {
+        m.set(r.symbol, { first: r.date, last: r.date });
+      } else {
+        if (r.date < cur.first) cur.first = r.date;
+        if (r.date > cur.last) cur.last = r.date;
+      }
+    }
+    return m;
+  }, [presence]);
+
+  if (selectedSymbols.length === 0) return null;
+
+  const numericCellStyle: React.CSSProperties = {
+    padding: '0.25rem 0.5rem',
+    textAlign: 'right',
+    fontVariantNumeric: 'tabular-nums',
+  };
+  const textCellStyle: React.CSSProperties = {
+    padding: '0.25rem 0.5rem',
+    textAlign: 'left',
+  };
+  const headerStyle: React.CSSProperties = {
+    padding: '0.4rem 0.5rem',
+    borderBottom: '1px solid #ccc',
+    textAlign: 'left',
+    fontWeight: 600,
+    fontSize: '0.8rem',
+    whiteSpace: 'nowrap',
+  };
 
   return (
-    <div
-      style={{
-        border: '1px solid #ddd',
-        borderRadius: 4,
-        padding: '0.75rem',
-        minWidth: 240,
-      }}
-    >
-      <div style={{ fontWeight: 600 }}>{symbol}</div>
-      <div>Category: {cat.length ? cat.join(', ') : 'Uncategorized'}</div>
-      {row && (
-        <>
-          <div>
-            Coverage: {(row.coverage_rate * 100).toFixed(1)}% (
-            {row.dates_present} / {row.total_dates})
-          </div>
-          <div>Missing: {row.total_dates - row.dates_present}</div>
-          <div>Scan intervals: {row.scan_count}</div>
-        </>
-      )}
-      {gap && <div>Longest gap: {gap.longest_gap} days</div>}
-      {first && <div>First OHLCV: {first}</div>}
-      {last && <div>Last OHLCV: {last}</div>}
+    <div data-testid="symbol-stats-table" style={{ overflowX: 'auto' }}>
+      <table style={{ borderCollapse: 'collapse', fontSize: '0.85rem' }}>
+        <thead>
+          <tr>
+            <th style={headerStyle}>Symbol</th>
+            <th style={headerStyle}>Category</th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}># Total Days</th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}>
+              # Covered Days
+            </th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}>Coverage %</th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}>
+              # Missing Days
+            </th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}>
+              # Scan Intervals
+            </th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}>
+              Longest # Trade Days Gap
+            </th>
+            <th style={{ ...headerStyle, textAlign: 'right' }}>
+              Longest # Calendar Days Gap
+            </th>
+            <th style={headerStyle}>First OHLCV Date</th>
+            <th style={headerStyle}>Last OHLCV Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {selectedSymbols.map((sym) => {
+            const s = summaryMap.get(sym);
+            const g = gapMap.get(sym);
+            const cs = catMap.get(sym) ?? [];
+            const ext = presenceExtents.get(sym);
+
+            const missing = s ? s.total_dates - s.dates_present : null;
+
+            // A fully-covered symbol has no GapStatsRow but isn't missing
+            // data; report 0 for both gap columns. A zero-coverage symbol
+            // does appear in gapStats with a single large run.
+            const isFullyCovered = !!s && s.all_ohlcv_dates_present;
+            const tradeGap = g
+              ? g.longest_gap
+              : isFullyCovered
+                ? 0
+                : null;
+            const calendarGap = g
+              ? g.longest_gap_calendar_days
+              : isFullyCovered
+                ? 0
+                : null;
+
+            return (
+              <tr
+                key={sym}
+                style={{ borderBottom: '1px solid #eee' }}
+                data-testid={`symbol-row-${sym}`}
+              >
+                <td style={{ ...textCellStyle, fontWeight: 600 }}>{sym}</td>
+                <td style={textCellStyle}>
+                  {cs.length ? cs.join(', ') : 'Uncategorized'}
+                </td>
+                <td style={numericCellStyle}>{num(s?.total_dates)}</td>
+                <td style={numericCellStyle}>{num(s?.dates_present)}</td>
+                <td style={numericCellStyle}>
+                  {s ? (s.coverage_rate * 100).toFixed(1) : DASH}
+                </td>
+                <td style={numericCellStyle}>{num(missing)}</td>
+                <td style={numericCellStyle}>{num(s?.scan_count)}</td>
+                <td style={numericCellStyle}>{num(tradeGap)}</td>
+                <td style={numericCellStyle}>{num(calendarGap)}</td>
+                <td style={textCellStyle}>{ext?.first ?? DASH}</td>
+                <td style={textCellStyle}>{ext?.last ?? DASH}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -71,17 +176,7 @@ export function SymbolTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div
-        style={{
-          display: 'flex',
-          gap: '0.5rem',
-          flexWrap: 'wrap',
-        }}
-      >
-        {selectedSymbols.map((s) => (
-          <SymbolCard key={s} symbol={s} />
-        ))}
-      </div>
+      <SymbolStatsTable />
       <PresenceTimeline />
       <ScanIntervalBar />
       <MultiSymbolHeatmap />

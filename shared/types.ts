@@ -12,7 +12,13 @@ export interface SymbolSummaryRow {
 
 export interface GapStatsRow {
   symbol: string;
+  // Longest run of consecutive missing trading days. Computed on a per-trading-
+  // day table so weekends/holidays don't count.
   longest_gap: number;
+  // Calendar-day span (inclusive) of the longest run of consecutive missing
+  // trading days. Always >= longest_gap; the difference is the
+  // weekends/holidays that fell inside the run.
+  longest_gap_calendar_days: number;
   n_gaps: number;
   mean_gap_length: number;
 }
