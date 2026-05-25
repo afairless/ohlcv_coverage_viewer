@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import Plot from '../Plot';
 import { usePresenceData } from '../../hooks/usePresenceData';
 import { useOutsideWindow } from '../../hooks/useOutsideWindow';
@@ -12,7 +11,6 @@ export function PresenceTimeline() {
   const setDateRange = useFilterStore((s) => s.setDateRange);
   const { data: presence } = usePresenceData();
   const { data: outside } = useOutsideWindow(orderedSymbols);
-  const [showOutside, setShowOutside] = useState(true);
 
   if (orderedSymbols.length === 0) {
     return (
@@ -29,30 +27,18 @@ export function PresenceTimeline() {
     );
   }
 
+  // Outside-window dates are always shown in gray; there's no per-plot toggle.
   const matrix = buildTimelineMatrix(
     presence,
     outside ?? [],
     orderedSymbols,
-    showOutside,
+    true,
   );
 
   return (
     <div data-testid="plot-e">
-      <label>
-        <input
-          type="checkbox"
-          checked={showOutside}
-          onChange={(e) => setShowOutside(e.target.checked)}
-        />{' '}
-        Show outside-window dates
-      </label>
       {dateRange && (
-        <button
-          style={{ marginLeft: '0.75rem' }}
-          onClick={() => setDateRange(null)}
-        >
-          Clear date range
-        </button>
+        <button onClick={() => setDateRange(null)}>Clear date range</button>
       )}
       <Plot
         data={[
@@ -72,12 +58,20 @@ export function PresenceTimeline() {
           },
         ]}
         layout={{
-          title: { text: 'Plot E — Presence / absence timeline' },
+          title: {
+            text:
+              'Plot E — Presence / absence timeline' +
+              '<br><sub>' +
+              '<span style="color:green">■</span> OHLCV present · ' +
+              '<span style="color:red">■</span> OHLCV absent · ' +
+              '<span style="color:#999">■</span> outside scan window' +
+              '</sub>',
+          },
           // Reverse the y-axis so the first symbol from the table sits at the
           // top of the heatmap (Plotly draws y[0] at the bottom by default).
           yaxis: { autorange: 'reversed' },
-          height: Math.max(220, 30 * orderedSymbols.length + 80),
-          margin: { l: 80, r: 20, t: 40, b: 40 },
+          height: Math.max(220, 30 * orderedSymbols.length + 100),
+          margin: { l: 80, r: 20, t: 70, b: 40 },
           shapes: dateRange
             ? [
                 {
