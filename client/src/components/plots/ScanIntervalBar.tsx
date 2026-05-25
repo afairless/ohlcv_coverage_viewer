@@ -33,13 +33,30 @@ export function ScanIntervalBar() {
             y: rows.map((r) =>
               r.total_dates > 0 ? r.dates_present / r.total_dates : 0,
             ),
+            // Numerator/denominator per bar so the hover can spell out the
+            // calculation in addition to the percentage on the y-axis.
+            customdata: rows.map((r) => [r.dates_present, r.total_dates]),
             marker: { color: rows.map(color) },
+            hovertemplate:
+              '<b>%{fullData.name}</b><br>' +
+              'Scan ending %{x}<br>' +
+              'Coverage: %{customdata[0]} / %{customdata[1]} trade days = %{y:.1%}' +
+              '<extra></extra>',
           };
         })}
         layout={{
-          title: { text: 'Plot F — Scan interval coverage' },
-          height: 320,
-          margin: { l: 50, r: 20, t: 40, b: 60 },
+          title: {
+            text:
+              'Plot F — Scan interval coverage' +
+              '<br><sub>' +
+              'coverage rate = OHLCV-present trade days ÷ trade days in the scan interval &nbsp;·&nbsp; ' +
+              '<span style="color:#10b981">■</span> 100% &nbsp; ' +
+              '<span style="color:#f59e0b">■</span> partial &nbsp; ' +
+              '<span style="color:#ef4444">■</span> 0%' +
+              '</sub>',
+          },
+          height: 360,
+          margin: { l: 50, r: 20, t: 70, b: 60 },
           barmode: 'group',
           xaxis: { title: { text: 'scan end_date' } },
           yaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
