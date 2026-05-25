@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import Plot from '../Plot';
 import { usePresenceData } from '../../hooks/usePresenceData';
 import { useOutsideWindow } from '../../hooks/useOutsideWindow';
@@ -61,17 +61,16 @@ export function PresenceTimeline({
   // Per-cell hover string. The bucket key is carried in the same line so the
   // hover keeps the bucket-aware label (e.g. '2025-W02') even though the
   // x-axis itself is rendered on a continuous date scale.
-  const customdata = useMemo(
-    () =>
-      matrix.z.map((row, _i) =>
-        row.map((v, j) => {
-          const label = matrix.x[j];
-          if (v === null) return label;
-          if (v === OUTSIDE_WINDOW_Z) return `${label} · outside scan window`;
-          return `${label} · Coverage: ${(v * 100).toFixed(0)}%`;
-        }),
-      ),
-    [matrix],
+  // (Plain const, not useMemo — useMemo would sit after the conditional
+  // returns above and trip the Rules of Hooks on the empty → populated
+  // transition.)
+  const customdata = matrix.z.map((row) =>
+    row.map((v, j) => {
+      const label = matrix.x[j];
+      if (v === null) return label;
+      if (v === OUTSIDE_WINDOW_Z) return `${label} · outside scan window`;
+      return `${label} · Coverage: ${(v * 100).toFixed(0)}%`;
+    }),
   );
 
   return (
