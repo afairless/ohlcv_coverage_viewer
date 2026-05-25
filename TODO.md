@@ -1,0 +1,35 @@
+# Coverage Explorer
+
+An interactive browser-based tool for auditing OHLCV equity price dataset completeness against equity scan history, built with React + TypeScript + Plotly on the frontend and Express + DuckDB on the backend.
+
+**Docs:** `ARCHITECTURE.md`, `BACKEND.md`, `FRONTEND.md`, `docs/research/browser-only-vs-nodejs-backend-testing.md`
+
+| # | Commit message | Logical unit | Key deliverables | Tests |
+|---|---|---|---|---|
+| 1 | chore: initialise repository | Repo setup | `.gitignore`, root `package.json` (npm workspaces), `playwright.config.ts`, `symbol_categories.csv` | — |
+| 2 | feat: add shared types | Shared types | `shared/types.ts` — `WindowSize`, `WINDOWS`, all shared interfaces (`SymbolSummaryRow`, `GapStatsRow`, `PresenceRow`, `ScanIntervalRow`, `OutsideWindowRow`, `YearMonthCoverageRow`, `SymbolCategory`, `GlobalStats`) | — |
+| 3 | feat: scaffold server package | Server skeleton | `server/package.json`, `server/tsconfig.json`, `server/vitest.config.ts`, stub `server/src/index.ts` | smoke |
+| 4 | feat: add DuckDB database module | DB singleton | `server/src/db.ts` — `getDB`, `query` helper (Date→string, BigInt→number), `parquetPath`, `categoriesPath` | unit |
+| 5 | feat: add response cache module | Response cache | `server/src/cache.ts` — `cached` helper wrapping node-cache with TTL=0 | unit |
+| 6 | feat: add SQL query modules | SQL queries | `server/src/queries/` — `symbolSummary.ts`, `gapStats.ts`, `presenceData.ts`, `scanIntervals.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts`, `categories.ts` | — |
+| 7 | feat: generate and commit test fixtures | Test fixtures | `server/tests/fixtures/generate.ts`, committed `tiny_24w_presence.parquet`, `tiny_24w_summary.parquet`, `tiny_24w_scans.parquet` | — |
+| 8 | test: add SQL query tests | Query unit tests | `server/tests/queries/symbolSummary.test.ts`, `gapStats.test.ts`, `presenceData.test.ts`, `yearMonthCoverage.test.ts` | unit |
+| 9 | feat: add Express route handlers | Route modules | `server/src/routes/coverage.ts`, `gaps.ts`, `presence.ts` (with `parseSymbols`), `categories.ts` | — |
+| 10 | test: add HTTP route tests | Route integration tests | `server/tests/routes/coverage.test.ts`, `gaps.test.ts`, `categories.test.ts` | integration |
+| 11 | feat: wire Express entry point | Entry point | `server/src/index.ts` — mount all routers under `/api`, JSON error handler, production static serving, conditional port binding | smoke |
+| 12 | feat: scaffold client package | Client skeleton | `client/package.json`, `client/tsconfig.json`, `client/vite.config.ts` (proxy, `@shared` alias, Plotly pre-bundle), `client/vitest.config.ts`, stub `client/src/main.tsx` | smoke |
+| 13 | feat: add API client | API client | `client/src/api/client.ts` — typed `fetch` wrappers for all seven API endpoints | unit |
+| 14 | feat: add Zustand filter store | Filter state | `client/src/store/filterStore.ts` — full `FilterState` interface, `DEFAULTS`, all setters, `resetAll` | unit |
+| 15 | feat: add data-fetching hooks | TanStack Query hooks | `client/src/hooks/` — `useSymbolSummary.ts`, `useGapStats.ts`, `usePresenceData.ts`, `useScanIntervals.ts`, `useOutsideWindow.ts`, `useYearMonthCoverage.ts`, `useCategories.ts`, `useGlobalStats.ts` | unit |
+| 16 | feat: add client-side utility functions | Pure utilities | `client/src/utils/gaps.ts` (`computeGapRuns`), `client/src/utils/timeline.ts` (`buildTimelineMatrix`), `client/src/utils/heatmap.ts` (`buildYearMonthMatrix`) | unit, property-based |
+| 17 | feat: set up MSW test infrastructure | Test infrastructure | `client/tests/setup.ts`, `client/tests/mswServer.ts`, `client/tests/handlers.ts` (fixtures for all seven endpoints) | — |
+| 18 | test: add hook and utility tests | Hook + utility tests | `client/tests/hooks/useSymbolSummary.test.ts`, `useGapStats.test.ts`; `client/tests/utils/timeline.test.ts`, `gaps.test.ts` | unit |
+| 19 | feat: add layout components | Layout shell | `client/src/components/layout/Sidebar.tsx`, `GlobalStats.tsx`, `TabLayout.tsx` | unit |
+| 20 | feat: add Overview tab | Overview tab | `OverviewTab.tsx`, `CoverageHistogram.tsx` (Plot A), `CoverageBandDonut.tsx` (Plot B), `YearMonthHeatmap.tsx` (Plot C), `SymbolRankBar.tsx` (Plot D), `GapHistogram.tsx` (Plot O) | unit |
+| 21 | feat: add Symbol Explorer tab | Symbol tab | `SymbolTab.tsx`, `PresenceTimeline.tsx` (Plot E), `ScanIntervalBar.tsx` (Plot F), `MultiSymbolHeatmap.tsx` (Plot G), per-symbol `GapHistogram` variant (Plot H) | unit |
+| 22 | feat: add Scan Interval tab | Scan tab | `ScanTab.tsx`, `ScanCoverageScatter.tsx` (Plot I, WebGL), `RollingCoverage.tsx` (Plot J), `YearlyCoverageBar.tsx` (Plot K) | unit |
+| 23 | feat: add Window Comparison tab | Compare tab | `WindowTab.tsx`, `WindowComparisonBar.tsx` (Plot L), `CoverageVsWindowLine.tsx` (Plot M), `CrossWindowHeatmap.tsx` (Plot N), Window Comparison Table | unit |
+| 24 | feat: wire application entry point | App wiring | `client/src/App.tsx` — `QueryClientProvider`, startup prefetch for all five windows, tab layout, window selector header | smoke |
+| 25 | test: add component tests | Component tests | `client/tests/components/GlobalStats.test.tsx`, `PresenceTimeline.test.tsx`, `Sidebar.test.tsx` | unit |
+| 26 | test: add E2E tests | End-to-end tests | `tests/e2e/app.spec.ts` — window-switch updates GlobalStats, Plot D click adds symbol to timeline | integration |
+| 27 | docs: write README | Documentation | `README.md` — setup, dev commands, architecture overview, test layers | — |
