@@ -34,6 +34,10 @@ export interface FilterState {
   symbolSearch: string;
   plotNScope: 'filtered' | 'selected';
   symbolSort: SymbolSortSpec | null;
+  // User-picked active symbol for the Symbol Explorer's per-symbol plots
+  // (F, H). May go stale if the user deselects it; `useActiveSymbol`
+  // transparently falls back to the first selection in that case.
+  activeSymbol: string | null;
 
   setWindow: (w: WindowSize) => void;
   setSelectedSymbols: (s: string[]) => void;
@@ -50,6 +54,7 @@ export interface FilterState {
   setPlotNScope: (s: 'filtered' | 'selected') => void;
   setSymbolSort: (s: SymbolSortSpec | null) => void;
   toggleSymbolSort: (column: SymbolSortColumn) => void;
+  setActiveSymbol: (s: string | null) => void;
   resetAll: () => void;
 }
 
@@ -67,6 +72,7 @@ export const DEFAULTS = {
   symbolSearch: '',
   plotNScope: 'filtered' as 'filtered' | 'selected',
   symbolSort: null as SymbolSortSpec | null,
+  activeSymbol: null as string | null,
 };
 
 export const useFilterStore = create<FilterState>((set) => ({
@@ -102,5 +108,6 @@ export const useFilterStore = create<FilterState>((set) => ({
       }
       return { symbolSort: null };
     }),
+  setActiveSymbol: (s) => set({ activeSymbol: s }),
   resetAll: () => set({ ...DEFAULTS }),
 }));

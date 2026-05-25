@@ -1,63 +1,57 @@
 import Plot from '../Plot';
 import { useScanIntervals } from '../../hooks/useScanIntervals';
 import { useFilterStore } from '../../store/filterStore';
-import type { ScanIntervalRow } from '@shared/types';
-
-function color(row: ScanIntervalRow): string {
-  if (row.all_ohlcv_dates_present) return '#10b981';
-  if (row.dates_present === 0) return '#ef4444';
-  return '#f59e0b';
-}
+import { useActiveSymbol } from '../../hooks/useActiveSymbol';
+import { gradientColor } from '../../utils/coverageGradient';
 
 export function ScanIntervalBar() {
   const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
   const setDateRange = useFilterStore((s) => s.setDateRange);
+  const activeSymbol = useActiveSymbol();
   const { data } = useScanIntervals(
     selectedSymbols.length ? selectedSymbols : undefined,
   );
-  if (!selectedSymbols.length) {
+  if (!activeSymbol) {
     return (
       <div data-testid="plot-f">Select a symbol to see scan intervals.</div>
     );
   }
   if (!data) return <div data-testid="plot-f">Loading...</div>;
+
+  const rows = data.filter((r) => r.symbol === activeSymbol);
+  const ys = rows.map((r) =>
+    r.total_dates > 0 ? r.dates_present / r.total_dates : 0,
+  );
+
   return (
     <div data-testid="plot-f">
       <Plot
-        data={selectedSymbols.map((sym) => {
-          const rows = data.filter((r) => r.symbol === sym);
-          return {
+        data={[
+          {
             type: 'bar' as const,
-            name: sym,
             x: rows.map((r) => r.end_date),
-            y: rows.map((r) =>
-              r.total_dates > 0 ? r.dates_present / r.total_dates : 0,
-            ),
-            // Numerator/denominator per bar so the hover can spell out the
-            // calculation in addition to the percentage on the y-axis.
+            y: ys,
             customdata: rows.map((r) => [r.dates_present, r.total_dates]),
-            marker: { color: rows.map(color) },
+            marker: { color: ys.map((v) => gradientColor(v)) },
             hovertemplate:
-              '<b>%{fullData.name}</b><br>' +
               'Scan ending %{x}<br>' +
               'Coverage: %{customdata[0]} / %{customdata[1]} trade days = %{y:.1%}' +
               '<extra></extra>',
-          };
-        })}
+          },
+        ]}
         layout={{
           title: {
             text:
-              'Plot F — Scan interval coverage' +
+              `Plot F — Scan interval coverage for ${activeSymbol}` +
               '<br><sub>' +
               'coverage rate = OHLCV-present trade days ÷ trade days in the scan interval &nbsp;·&nbsp; ' +
-              '<span style="color:#10b981">■</span> 100% &nbsp; ' +
-              '<span style="color:#f59e0b">■</span> partial &nbsp; ' +
-              '<span style="color:#ef4444">■</span> 0%' +
+              '<span style="color:red">■</span> 0% &nbsp; ' +
+              '<span style="color:gold">■</span> 50% &nbsp; ' +
+              '<span style="color:green">■</span> 100%' +
               '</sub>',
           },
           height: 360,
           margin: { l: 50, r: 20, t: 70, b: 60 },
-          barmode: 'group',
           xaxis: { title: { text: 'scan end_date' } },
           yaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
         }}

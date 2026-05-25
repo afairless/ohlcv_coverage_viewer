@@ -1,6 +1,7 @@
 import Plot from '../Plot';
 import type { SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
+import { gradientColor } from '../../utils/coverageGradient';
 
 // Each band carries a representative position `t` in [0, 1] used to look up its
 // colour on the red→yellow→green gradient. Anchoring colours to the band — not
@@ -18,32 +19,6 @@ const BANDS: { label: string; range: [number, number]; t: number }[] = [
 function inBand(value: number, [lo, hi]: [number, number]): boolean {
   if (lo === hi) return value === lo;
   return value >= lo && value <= hi;
-}
-
-// Piecewise-linear red → yellow → dark-green gradient. The dark-green endpoint
-// (CSS "green", #008000) reads better at full saturation against text and
-// avoids the eye-strain of pure lime; yellow stays at the midpoint so the ramp
-// still passes through a clean "neutral" hue.
-type Rgb = readonly [number, number, number];
-const STOP_RED: Rgb = [255, 0, 0];
-const STOP_YELLOW: Rgb = [255, 255, 0];
-const STOP_GREEN: Rgb = [0, 128, 0];
-
-function lerp(a: Rgb, b: Rgb, k: number): Rgb {
-  return [
-    Math.round(a[0] + (b[0] - a[0]) * k),
-    Math.round(a[1] + (b[1] - a[1]) * k),
-    Math.round(a[2] + (b[2] - a[2]) * k),
-  ];
-}
-
-function gradientColor(t: number): string {
-  const clamped = Math.max(0, Math.min(1, t));
-  const [r, g, b] =
-    clamped < 0.5
-      ? lerp(STOP_RED, STOP_YELLOW, clamped * 2)
-      : lerp(STOP_YELLOW, STOP_GREEN, (clamped - 0.5) * 2);
-  return `rgb(${r}, ${g}, ${b})`;
 }
 
 export function CoverageBandTreemap({ rows }: { rows: SymbolSummaryRow[] }) {

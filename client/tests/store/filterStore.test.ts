@@ -75,6 +75,15 @@ describe('useFilterStore', () => {
     });
   });
 
+  it('setActiveSymbol stores the value; resetAll clears it', () => {
+    const s = useFilterStore.getState();
+    expect(useFilterStore.getState().activeSymbol).toBeNull();
+    s.setActiveSymbol('spy');
+    expect(useFilterStore.getState().activeSymbol).toBe('spy');
+    s.resetAll();
+    expect(useFilterStore.getState().activeSymbol).toBeNull();
+  });
+
   it('scanIntervalsRange defaults to [0, +Infinity]', () => {
     expect(useFilterStore.getState().scanIntervalsRange[0]).toBe(0);
     expect(useFilterStore.getState().scanIntervalsRange[1]).toBe(

@@ -5,6 +5,7 @@ import {
   type SymbolRowData,
 } from '../../hooks/useOrderedSelectedSymbols';
 import { usePresenceData } from '../../hooks/usePresenceData';
+import { useActiveSymbol } from '../../hooks/useActiveSymbol';
 import { PresenceTimeline } from '../plots/PresenceTimeline';
 import { ScanIntervalBar } from '../plots/ScanIntervalBar';
 import { GapHistogram } from '../plots/GapHistogram';
@@ -251,14 +252,38 @@ function SymbolStatsTable() {
   );
 }
 
+function ActiveSymbolSelector() {
+  const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
+  const setActiveSymbol = useFilterStore((s) => s.setActiveSymbol);
+  const activeSymbol = useActiveSymbol();
+  if (!activeSymbol || selectedSymbols.length === 0) return null;
+  return (
+    <label style={{ fontSize: '0.9rem' }}>
+      Active symbol (Plots F & H):{' '}
+      <select
+        data-testid="active-symbol-select"
+        value={activeSymbol}
+        onChange={(e) => setActiveSymbol(e.target.value)}
+      >
+        {selectedSymbols.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function SymbolTab() {
   const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
+  const activeSymbol = useActiveSymbol();
   const { data: presence } = usePresenceData();
   const perSymbolGapValues = useMemo(() => {
-    if (!selectedSymbols.length || !presence) return [];
-    const rows = presence.filter((p) => p.symbol === selectedSymbols[0]);
+    if (!activeSymbol || !presence) return [];
+    const rows = presence.filter((p) => p.symbol === activeSymbol);
     return computeGapRuns(rows);
-  }, [presence, selectedSymbols]);
+  }, [presence, activeSymbol]);
 
   if (selectedSymbols.length === 0) {
     return <div>Select a symbol from the Overview tab or sidebar.</div>;
@@ -268,10 +293,11 @@ export function SymbolTab() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <SymbolStatsTable />
       <PresenceTimeline />
+      <ActiveSymbolSelector />
       <ScanIntervalBar />
       <GapHistogram
         testid="plot-h"
-        title={`Plot H — Gap distribution for ${selectedSymbols[0]}`}
+        title={`Plot H — Gap distribution for ${activeSymbol ?? '(none)'}`}
         values={perSymbolGapValues}
         showReferenceLines={false}
       />
