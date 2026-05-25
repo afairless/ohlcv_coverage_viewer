@@ -1,0 +1,52 @@
+import React from 'react';
+import { describe, it, expect, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { Sidebar } from '../../src/components/layout/Sidebar';
+import { useFilterStore } from '../../src/store/filterStore';
+
+function Providers({ children }: { children: React.ReactNode }) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
+
+beforeEach(() => useFilterStore.getState().resetAll());
+
+describe('Sidebar', () => {
+  it('renders the mocked symbol list', async () => {
+    render(<Sidebar />, { wrapper: Providers });
+    await waitFor(() => expect(screen.getByText(/spy/)).toBeInTheDocument());
+    expect(screen.getByText(/qqq/)).toBeInTheDocument();
+    expect(screen.getByText(/nugt/)).toBeInTheDocument();
+  });
+
+  it('symbolSearch prefix-filters the visible list', async () => {
+    const user = userEvent.setup();
+    render(<Sidebar />, { wrapper: Providers });
+    await waitFor(() => expect(screen.getByText(/spy/)).toBeInTheDocument());
+    await user.type(screen.getByTestId('symbol-search'), 'sp');
+    expect(screen.queryByText(/qqq/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/nugt/)).not.toBeInTheDocument();
+    expect(screen.getByText(/spy/)).toBeInTheDocument();
+  });
+
+  it('Reset all restores defaults', async () => {
+    const user = userEvent.setup();
+    render(<Sidebar />, { wrapper: Providers });
+    await waitFor(() => expect(screen.getByText(/spy/)).toBeInTheDocument());
+    await user.type(screen.getByTestId('symbol-search'), 'sp');
+    await user.click(screen.getByText('Reset all'));
+    expect(useFilterStore.getState().symbolSearch).toBe('');
+  });
+
+  it('Zero quick-filter sets coverageRange to [0, 0]', async () => {
+    const user = userEvent.setup();
+    render(<Sidebar />, { wrapper: Providers });
+    await waitFor(() => screen.getByText('Zero'));
+    await user.click(screen.getByText('Zero'));
+    expect(useFilterStore.getState().coverageRange).toEqual([0, 0]);
+  });
+});
