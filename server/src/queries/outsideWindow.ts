@@ -15,5 +15,6 @@ export async function queryOutsideWindow(
     SELECT symbol, date::varchar AS date
     FROM read_parquet('${file}')
     ${where}
+    ORDER BY symbol, date
   `);
 }

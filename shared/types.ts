@@ -21,7 +21,6 @@ export interface PresenceRow {
   symbol: string;
   date: string;
   ohlcv_present: boolean;
-  end_date: string;
 }
 
 export interface ScanIntervalRow {

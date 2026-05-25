@@ -12,9 +12,9 @@ export async function queryScanIntervals(
     : '';
   return query<ScanIntervalRow>(`
     SELECT symbol,
-           end_date::varchar AS end_date,
-           total_dates,
-           dates_present,
+           end_date::varchar               AS end_date,
+           total_dates::int                AS total_dates,
+           total_dates_ohlcv_present::int  AS dates_present,
            all_ohlcv_dates_present
     FROM read_parquet('${file}')
     ${where}

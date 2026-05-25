@@ -11,10 +11,10 @@ export async function querySymbolSummary(
     parquetOverride?.scans ?? parquetPath(window, 'ohlcv_present_by_scan_df');
   return query<SymbolSummaryRow>(`
     SELECT p.symbol,
-           p.total_dates,
-           p.dates_present,
-           p.coverage_rate,
-           p.all_ohlcv_dates_present,
+           p.count::int                   AS total_dates,
+           p.sum::int                     AS dates_present,
+           p.prop                         AS coverage_rate,
+           (p.prop = 1.0)                 AS all_ohlcv_dates_present,
            COALESCE(s.scan_count, 0)::int AS scan_count
     FROM read_parquet('${summaryFile}') p
     LEFT JOIN (
