@@ -13,6 +13,7 @@ export const symbolSummaryFixture: SymbolSummaryRow[] = [
     coverage_rate: 0.98,
     all_ohlcv_dates_present: false,
     scan_count: 278,
+    scan_count_no_gaps: 261,
   },
   {
     symbol: 'qqq',
@@ -21,6 +22,7 @@ export const symbolSummaryFixture: SymbolSummaryRow[] = [
     coverage_rate: 0.98,
     all_ohlcv_dates_present: false,
     scan_count: 278,
+    scan_count_no_gaps: 270,
   },
   {
     symbol: 'nugt',
@@ -29,31 +31,14 @@ export const symbolSummaryFixture: SymbolSummaryRow[] = [
     coverage_rate: 0,
     all_ohlcv_dates_present: false,
     scan_count: 316,
+    scan_count_no_gaps: 0,
   },
 ];
 
 export const gapStatsFixture: GapStatsRow[] = [
-  {
-    symbol: 'spy',
-    longest_gap: 3,
-    longest_gap_calendar_days: 5,
-    n_gaps: 2,
-    mean_gap_length: 1.5,
-  },
-  {
-    symbol: 'qqq',
-    longest_gap: 2,
-    longest_gap_calendar_days: 4,
-    n_gaps: 3,
-    mean_gap_length: 1.2,
-  },
-  {
-    symbol: 'nugt',
-    longest_gap: 800,
-    longest_gap_calendar_days: 1100,
-    n_gaps: 1,
-    mean_gap_length: 800,
-  },
+  { symbol: 'spy', longest_gap: 3, n_gaps: 2, mean_gap_length: 1.5 },
+  { symbol: 'qqq', longest_gap: 2, n_gaps: 3, mean_gap_length: 1.2 },
+  { symbol: 'nugt', longest_gap: 800, n_gaps: 1, mean_gap_length: 800 },
 ];
 
 export const categoriesFixture: SymbolCategory[] = [

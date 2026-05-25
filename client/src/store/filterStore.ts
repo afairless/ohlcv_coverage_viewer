@@ -9,8 +9,9 @@ export type SymbolSortColumn =
   | 'coverage_pct'
   | 'missing_days'
   | 'scan_intervals'
-  | 'trade_gap'
-  | 'calendar_gap'
+  | 'scan_no_gaps'
+  | 'scan_no_gaps_pct'
+  | 'days_gap'
   | 'first_date'
   | 'last_date';
 

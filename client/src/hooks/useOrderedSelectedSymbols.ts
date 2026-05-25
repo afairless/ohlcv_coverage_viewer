@@ -40,13 +40,16 @@ function valueFor(row: SymbolRowData, column: SymbolSortColumn): number | string
         : SORT_KEY_FOR_NULL;
     case 'scan_intervals':
       return row.summary?.scan_count ?? SORT_KEY_FOR_NULL;
-    case 'trade_gap':
+    case 'scan_no_gaps':
+      return row.summary?.scan_count_no_gaps ?? SORT_KEY_FOR_NULL;
+    case 'scan_no_gaps_pct': {
+      const s = row.summary;
+      if (!s || s.scan_count === 0) return SORT_KEY_FOR_NULL;
+      return (s.scan_count_no_gaps / s.scan_count) * 100;
+    }
+    case 'days_gap':
       // Fully covered symbols have no GapStatsRow but their gap is 0.
       if (row.gap) return row.gap.longest_gap;
-      if (row.summary?.all_ohlcv_dates_present) return 0;
-      return SORT_KEY_FOR_NULL;
-    case 'calendar_gap':
-      if (row.gap) return row.gap.longest_gap_calendar_days;
       if (row.summary?.all_ohlcv_dates_present) return 0;
       return SORT_KEY_FOR_NULL;
     case 'first_date':

@@ -71,21 +71,28 @@ const COLUMNS: {
       r.summary ? r.summary.scan_count.toLocaleString() : DASH,
   },
   {
-    id: 'trade_gap',
-    label: 'Longest # Trade Days Gap',
+    id: 'scan_no_gaps',
+    label: '# Scan Intervals with No Gaps',
+    align: 'right',
+    render: (r) =>
+      r.summary ? r.summary.scan_count_no_gaps.toLocaleString() : DASH,
+  },
+  {
+    id: 'scan_no_gaps_pct',
+    label: '% Scan Intervals with No Gaps',
     align: 'right',
     render: (r) => {
-      if (r.gap) return r.gap.longest_gap.toLocaleString();
-      if (r.summary?.all_ohlcv_dates_present) return '0';
-      return DASH;
+      const s = r.summary;
+      if (!s || s.scan_count === 0) return DASH;
+      return ((s.scan_count_no_gaps / s.scan_count) * 100).toFixed(1);
     },
   },
   {
-    id: 'calendar_gap',
-    label: 'Longest # Calendar Days Gap',
+    id: 'days_gap',
+    label: 'Longest # Days Gap',
     align: 'right',
     render: (r) => {
-      if (r.gap) return r.gap.longest_gap_calendar_days.toLocaleString();
+      if (r.gap) return r.gap.longest_gap.toLocaleString();
       if (r.summary?.all_ohlcv_dates_present) return '0';
       return DASH;
     },

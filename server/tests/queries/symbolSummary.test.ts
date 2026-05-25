@@ -25,6 +25,9 @@ describe('querySymbolSummary', () => {
       expect(typeof r.coverage_rate).toBe('number');
       expect(typeof r.all_ohlcv_dates_present).toBe('boolean');
       expect(typeof r.scan_count).toBe('number');
+      expect(typeof r.scan_count_no_gaps).toBe('number');
+      expect(r.scan_count_no_gaps).toBeLessThanOrEqual(r.scan_count);
+      expect(r.scan_count_no_gaps).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -49,6 +52,9 @@ describe('querySymbolSummary', () => {
     expect(nugt.dates_present).toBe(0);
     expect(nugt.coverage_rate).toBe(0);
     expect(nugt.all_ohlcv_dates_present).toBe(false);
+    // nugt has zero coverage on every date so no scan interval is fully
+    // covered.
+    expect(nugt.scan_count_no_gaps).toBe(0);
   });
 
   it('scan_count matches the number of scan intervals', async () => {

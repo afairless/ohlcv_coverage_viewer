@@ -8,6 +8,9 @@ export interface SymbolSummaryRow {
   coverage_rate: number;
   all_ohlcv_dates_present: boolean;
   scan_count: number;
+  // Number of scan intervals fully covered (all_ohlcv_dates_present = true).
+  // Always <= scan_count.
+  scan_count_no_gaps: number;
 }
 
 export interface GapStatsRow {
@@ -15,10 +18,6 @@ export interface GapStatsRow {
   // Longest run of consecutive missing trading days. Computed on a per-trading-
   // day table so weekends/holidays don't count.
   longest_gap: number;
-  // Calendar-day span (inclusive) of the longest run of consecutive missing
-  // trading days. Always >= longest_gap; the difference is the
-  // weekends/holidays that fell inside the run.
-  longest_gap_calendar_days: number;
   n_gaps: number;
   mean_gap_length: number;
 }
