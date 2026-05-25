@@ -7,6 +7,7 @@ import { useOrderedSelectedSymbols } from '../../hooks/useOrderedSelectedSymbols
 import {
   buildTimelineMatrix,
   bucketDate,
+  OUTSIDE_WINDOW_Z,
   type TimelineResolution,
 } from '../../utils/timeline';
 
@@ -73,6 +74,16 @@ export function PresenceTimeline() {
       ] as const)
     : null;
 
+  // Per-cell hover label. Coverage cells get a percentage; outside-window
+  // cells get a plain label. Null cells inherit Plotly's default (no hover).
+  const customdata = matrix.z.map((row) =>
+    row.map((v) => {
+      if (v === null) return '';
+      if (v === OUTSIDE_WINDOW_Z) return 'outside scan window';
+      return `Coverage: ${(v * 100).toFixed(0)}%`;
+    }),
+  );
+
   return (
     <div data-testid="plot-e">
       <div
@@ -111,14 +122,22 @@ export function PresenceTimeline() {
             x: matrix.x,
             y: matrix.y,
             z: matrix.z as (number | null)[][],
+            // z = -1 → gray (outside window), z in [0, 1] → coverage gradient
+            // red → yellow → green. The repeated stop at 0.4999/0.5 produces
+            // a sharp boundary between the gray sentinel band and the red
+            // end of the gradient.
             colorscale: [
-              [0, 'red'],
-              [0.5, '#cccccc'],
+              [0, '#999999'],
+              [0.4999, '#999999'],
+              [0.5, 'red'],
+              [0.75, 'gold'],
               [1, 'green'],
             ],
-            zmin: 0,
-            zmax: 2,
+            zmin: -1,
+            zmax: 1,
             showscale: false,
+            customdata,
+            hovertemplate: '%{y}<br>%{x}<br>%{customdata}<extra></extra>',
           },
         ]}
         layout={{
@@ -126,8 +145,10 @@ export function PresenceTimeline() {
             text:
               'Plot E — Presence / absence timeline' +
               '<br><sub>' +
-              '<span style="color:green">■</span> OHLCV present · ' +
-              '<span style="color:red">■</span> OHLCV absent · ' +
+              'Coverage in bucket: ' +
+              '<span style="color:red">■</span> 0% · ' +
+              '<span style="color:gold">■</span> 50% · ' +
+              '<span style="color:green">■</span> 100% · ' +
               '<span style="color:#999">■</span> outside scan window' +
               '</sub>',
           },

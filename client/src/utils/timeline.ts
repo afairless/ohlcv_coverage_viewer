@@ -81,6 +81,10 @@ function earliestDate(
   return min;
 }
 
+/** Sentinel z-value for buckets that contain only outside-scan-window dates.
+ *  The heatmap colorscale maps this to gray. Coverage ratios live in [0, 1]. */
+export const OUTSIDE_WINDOW_Z = -1;
+
 export function buildTimelineMatrix(
   presenceRows: PresenceRow[],
   outsideRows: OutsideWindowRow[],
@@ -95,29 +99,29 @@ export function buildTimelineMatrix(
 
   const bucket = (date: string) => bucketDate(date, resolution, anchor);
 
-  // Track every observed bucket and three exclusive priority sets:
-  //   present > absent > outside  (only outside is gated on the toggle)
-  // Plotly will sort the x-axis lexicographically; YYYY-MM-DD, YYYY-MM, and
-  // YYYY-Www all sort chronologically as strings, so no extra ordering work
-  // is required.
+  // Per (symbol, bucket): how many in-scan days were present out of how many
+  // in-scan days total. Coverage = present / total ∈ [0, 1]. Outside-window
+  // rows aren't part of the denominator — they only matter when the bucket
+  // has no in-scan rows at all (then we fall through to the gray sentinel).
   const buckets = new Set<string>();
-  const presentSet = new Set<string>();
-  const absentSet = new Set<string>();
-  const outsideSet = new Set<string>();
+  const inScanCounts = new Map<string, { present: number; total: number }>();
+  const outsideOnly = new Set<string>();
 
   for (const r of presenceRows) {
     const b = bucket(r.date);
     buckets.add(b);
     const key = `${r.symbol}|${b}`;
-    if (r.ohlcv_present) presentSet.add(key);
-    else absentSet.add(key);
+    const cur = inScanCounts.get(key) ?? { present: 0, total: 0 };
+    cur.total++;
+    if (r.ohlcv_present) cur.present++;
+    inScanCounts.set(key, cur);
   }
 
   if (showOutsideWindow) {
     for (const r of outsideRows) {
       const b = bucket(r.date);
       buckets.add(b);
-      outsideSet.add(`${r.symbol}|${b}`);
+      outsideOnly.add(`${r.symbol}|${b}`);
     }
   }
 
@@ -125,9 +129,9 @@ export function buildTimelineMatrix(
   const z = symbols.map((sym) =>
     x.map((b) => {
       const key = `${sym}|${b}`;
-      if (presentSet.has(key)) return 2;
-      if (absentSet.has(key)) return 0;
-      if (outsideSet.has(key)) return 1;
+      const inScan = inScanCounts.get(key);
+      if (inScan && inScan.total > 0) return inScan.present / inScan.total;
+      if (showOutsideWindow && outsideOnly.has(key)) return OUTSIDE_WINDOW_Z;
       return null;
     }),
   );
