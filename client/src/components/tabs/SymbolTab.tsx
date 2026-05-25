@@ -6,6 +6,7 @@ import {
 } from '../../hooks/useOrderedSelectedSymbols';
 import { usePresenceData } from '../../hooks/usePresenceData';
 import { useActiveSymbol } from '../../hooks/useActiveSymbol';
+import { useSymbolTabDateRange } from '../../hooks/useSymbolTabDateRange';
 import { PresenceTimeline } from '../plots/PresenceTimeline';
 import { ScanIntervalBar } from '../plots/ScanIntervalBar';
 import { GapHistogram } from '../plots/GapHistogram';
@@ -279,6 +280,7 @@ export function SymbolTab() {
   const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
   const activeSymbol = useActiveSymbol();
   const { data: presence } = usePresenceData();
+  const xRange = useSymbolTabDateRange();
   const perSymbolGapValues = useMemo(() => {
     if (!activeSymbol || !presence) return [];
     const rows = presence.filter((p) => p.symbol === activeSymbol);
@@ -292,9 +294,9 @@ export function SymbolTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <SymbolStatsTable />
-      <PresenceTimeline />
+      <PresenceTimeline xRange={xRange} />
       <ActiveSymbolSelector />
-      <ScanIntervalBar />
+      <ScanIntervalBar xRange={xRange} />
       <GapHistogram
         testid="plot-h"
         title={`Plot H — Gap distribution for ${activeSymbol ?? '(none)'}`}

@@ -64,6 +64,33 @@ export function bucketDate(
   return formatISODate(start);
 }
 
+/** Inverse of `bucketDate`: given a bucket key, return the first calendar
+ *  day in that bucket as a 'YYYY-MM-DD' string. Used to render Plot E on a
+ *  date-typed x-axis so it can align with Plot F. */
+export function bucketStartDate(
+  key: string,
+  resolution: TimelineResolution,
+): string {
+  if (resolution === 'day' || resolution === '30day') return key;
+  if (resolution === 'month') return `${key}-01`;
+  // 'week': key is 'YYYY-Www'. Compute the Monday of that ISO week:
+  //   Jan 4 is always in ISO week 1; walk back to its Monday; offset by
+  //   (weekNumber - 1) * 7 days.
+  const m = /^(\d{4})-W(\d{2})$/.exec(key);
+  if (!m) throw new Error(`bucketStartDate: bad week key ${key}`);
+  const year = Number(m[1]);
+  const week = Number(m[2]);
+  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4Day = jan4.getUTCDay() || 7;
+  const week1Monday = new Date(
+    jan4.getTime() - (jan4Day - 1) * MS_PER_DAY,
+  );
+  const target = new Date(
+    week1Monday.getTime() + (week - 1) * 7 * MS_PER_DAY,
+  );
+  return formatISODate(target);
+}
+
 function earliestDate(
   presenceRows: PresenceRow[],
   outsideRows: OutsideWindowRow[],

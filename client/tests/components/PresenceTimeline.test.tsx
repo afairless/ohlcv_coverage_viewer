@@ -16,7 +16,7 @@ beforeEach(() => useFilterStore.getState().resetAll());
 
 describe('PresenceTimeline', () => {
   it('shows the empty-state message when no symbols are selected', () => {
-    render(<PresenceTimeline />, { wrapper: Providers });
+    render(<PresenceTimeline xRange={null} />, { wrapper: Providers });
     expect(screen.getByTestId('plot-e').textContent).toMatch(
       /Select a symbol/i,
     );
@@ -24,7 +24,7 @@ describe('PresenceTimeline', () => {
 
   it('renders after selecting a symbol (mocked Plotly)', async () => {
     useFilterStore.getState().setSelectedSymbols(['spy']);
-    render(<PresenceTimeline />, { wrapper: Providers });
+    render(<PresenceTimeline xRange={null} />, { wrapper: Providers });
     // The mocked Plotly renders nothing, but the wrapper div is present.
     expect(screen.getByTestId('plot-e')).toBeInTheDocument();
   });

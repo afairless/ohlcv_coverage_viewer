@@ -4,7 +4,11 @@ import { useFilterStore } from '../../store/filterStore';
 import { useActiveSymbol } from '../../hooks/useActiveSymbol';
 import { gradientColor } from '../../utils/coverageGradient';
 
-export function ScanIntervalBar() {
+export function ScanIntervalBar({
+  xRange,
+}: {
+  xRange: [string, string] | null;
+}) {
   const selectedSymbols = useFilterStore((s) => s.selectedSymbols);
   const setDateRange = useFilterStore((s) => s.setDateRange);
   const activeSymbol = useActiveSymbol();
@@ -51,8 +55,13 @@ export function ScanIntervalBar() {
               '</sub>',
           },
           height: 360,
-          margin: { l: 50, r: 20, t: 70, b: 60 },
-          xaxis: { title: { text: 'scan end_date' } },
+          // Matches Plot E's margins so vertical pixel positions align.
+          margin: { l: 80, r: 20, t: 70, b: 60 },
+          xaxis: {
+            title: { text: 'scan end_date' },
+            type: 'date',
+            range: xRange ?? undefined,
+          },
           yaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
         }}
         style={{ width: '100%' }}

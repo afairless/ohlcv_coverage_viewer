@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   buildTimelineMatrix,
   bucketDate,
+  bucketStartDate,
   OUTSIDE_WINDOW_Z,
 } from '../../src/utils/timeline';
 import type { PresenceRow, OutsideWindowRow } from '@shared/types';
@@ -144,6 +145,20 @@ describe('buildTimelineMatrix', () => {
     expect(m.z[0][0]).toBeCloseTo(1 / 3, 10);
     // bucket 1: 1 of 2 present = 0.5
     expect(m.z[0][1]).toBeCloseTo(0.5, 10);
+  });
+
+  it('bucketStartDate inverts bucketDate at every resolution', () => {
+    // day: key is already 'YYYY-MM-DD'
+    expect(bucketStartDate('2025-03-15', 'day')).toBe('2025-03-15');
+    // month: key 'YYYY-MM' → first day of that month
+    expect(bucketStartDate('2025-03', 'month')).toBe('2025-03-01');
+    // 30day: key is already the bucket's start date
+    expect(bucketStartDate('2025-01-31', '30day')).toBe('2025-01-31');
+    // week: 2025-W02's Monday is 2025-01-06
+    expect(bucketStartDate('2025-W02', 'week')).toBe('2025-01-06');
+    // week edge: ISO 2026-W01's Monday is 2025-12-29 (ISO weeks can start in
+    // the previous calendar year)
+    expect(bucketStartDate('2026-W01', 'week')).toBe('2025-12-29');
   });
 
   it('bucketDate handles each resolution', () => {
