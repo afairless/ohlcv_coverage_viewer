@@ -32,16 +32,19 @@ export function CrossWindowHeatmap() {
     );
   }
 
-  const z = WINDOWS.map((w) => {
-    const rows = qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', w]) ?? [];
-    const universe =
-      plotNScope === 'selected'
-        ? rows.filter((r) => selected.includes(r.symbol))
-        : rows;
-    return BANDS.map(
-      (b) => universe.filter((r) => inBand(r.coverage_rate, b)).length,
-    );
-  });
+  // z is indexed [bandIdx][windowIdx] so windows are along x and bands along y.
+  // BANDS is in low → high order so 0 % ends up at the bottom and 100 % at
+  // the top of the heatmap (Plotly's default bottom-up y-axis).
+  const z = BANDS.map((b) =>
+    WINDOWS.map((w) => {
+      const rows = qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', w]) ?? [];
+      const universe =
+        plotNScope === 'selected'
+          ? rows.filter((r) => selected.includes(r.symbol))
+          : rows;
+      return universe.filter((r) => inBand(r.coverage_rate, b)).length;
+    }),
+  );
 
   return (
     <div data-testid="plot-n">
@@ -50,25 +53,31 @@ export function CrossWindowHeatmap() {
         data={[
           {
             type: 'heatmap',
-            x: BANDS.map((b) => b.label),
-            y: [...WINDOWS],
+            x: [...WINDOWS],
+            y: BANDS.map((b) => b.label),
             z,
-            colorscale: 'Blues',
+            // Explicit two-stop scale: light at the bottom of the count
+            // range, dark blue at the top. Doesn't rely on Plotly's named
+            // colorscale orientation, which has been observed flipped.
+            colorscale: [
+              [0, 'rgb(247, 251, 255)'],
+              [1, 'rgb(8, 48, 107)'],
+            ],
+            showscale: true,
+            colorbar: { title: { text: 'Symbol count' } },
           },
         ]}
         layout={{
           title: { text: 'Plot N — Cross-window band counts' },
-          height: 320,
-          margin: { l: 60, r: 20, t: 40, b: 40 },
-          // Pin both axes to categorical type — otherwise Plotly's
-          // auto-detector parses '0%' and '100%' as numeric percentages
-          // and collapses most of the grid into the [0, 1] range. The
-          // scaleanchor keeps cells square regardless of container width.
-          xaxis: { type: 'category' },
+          height: 360,
+          // Right margin widened so the colourbar + its title fit.
+          margin: { l: 60, r: 80, t: 40, b: 40 },
+          xaxis: { type: 'category', title: { text: 'window' } },
           yaxis: {
             type: 'category',
             scaleanchor: 'x',
             scaleratio: 1,
+            title: { text: 'coverage band' },
           },
         }}
         style={{ width: '100%' }}
