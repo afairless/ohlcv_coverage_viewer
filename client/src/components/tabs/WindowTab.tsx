@@ -1,9 +1,12 @@
+import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { WINDOWS, type SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
 import { WindowComparisonBar } from '../plots/WindowComparisonBar';
 import { CoverageVsWindowLine } from '../plots/CoverageVsWindowLine';
 import { CrossWindowHeatmap } from '../plots/CrossWindowHeatmap';
+
+const DASH = '—';
 
 function ComparisonTable() {
   const qc = useQueryClient();
@@ -15,9 +18,18 @@ function ComparisonTable() {
     (w) => qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', w]) ?? [],
   );
 
-  function cell(sym: string, idx: number): string {
+  function cell(sym: string, idx: number): ReactNode {
     const s = summaries[idx].find((r) => r.symbol === sym);
-    return s ? `${(s.coverage_rate * 100).toFixed(1)}%` : '—';
+    if (!s) return DASH;
+    return (
+      <>
+        <div>{(s.coverage_rate * 100).toFixed(1)}%</div>
+        <div style={{ fontSize: '0.75em', color: '#666' }}>
+          {s.dates_present.toLocaleString()} /{' '}
+          {s.total_dates.toLocaleString()}
+        </div>
+      </>
+    );
   }
 
   return (
@@ -41,7 +53,11 @@ function ComparisonTable() {
             {WINDOWS.map((_, i) => (
               <td
                 key={i}
-                style={{ padding: '0.25rem 0.5rem', textAlign: 'right' }}
+                style={{
+                  padding: '0.25rem 0.5rem',
+                  textAlign: 'right',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
               >
                 {cell(sym, i)}
               </td>
