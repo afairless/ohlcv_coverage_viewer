@@ -28,3 +28,12 @@ export function gradientColor(t: number): string {
       : lerp(STOP_YELLOW, STOP_GREEN, (clamped - 0.5) * 2);
   return `rgb(${r}, ${g}, ${b})`;
 }
+
+/** Plotly-format stop list of the same red → yellow → dark-green ramp. Use
+ *  this for heatmaps (Plotly does the interpolation server-side); use
+ *  `gradientColor` for places that need a single CSS colour per element. */
+export const COVERAGE_COLORSCALE: ReadonlyArray<[number, string]> = [
+  [0, 'rgb(255, 0, 0)'],
+  [0.5, 'rgb(255, 255, 0)'],
+  [1, 'rgb(0, 128, 0)'],
+];

@@ -2,6 +2,7 @@ import Plot from '../Plot';
 import { useYearMonthCoverage } from '../../hooks/useYearMonthCoverage';
 import { buildYearMonthMatrix } from '../../utils/heatmap';
 import { useFilterStore } from '../../store/filterStore';
+import { COVERAGE_COLORSCALE } from '../../utils/coverageGradient';
 
 export function YearMonthHeatmap({ symbols }: { symbols?: string[] } = {}) {
   const { data } = useYearMonthCoverage(symbols);
@@ -18,7 +19,7 @@ export function YearMonthHeatmap({ symbols }: { symbols?: string[] } = {}) {
             z: matrix.z as number[][],
             zmin: 0,
             zmax: 1,
-            colorscale: 'YlGn',
+            colorscale: COVERAGE_COLORSCALE as Array<[number, string]>,
             colorbar: { title: { text: 'Proportion' } },
           },
         ]}

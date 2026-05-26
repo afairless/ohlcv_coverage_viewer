@@ -10,6 +10,7 @@ import {
   OUTSIDE_WINDOW_Z,
   type TimelineResolution,
 } from '../../utils/timeline';
+import { COVERAGE_COLORSCALE } from '../../utils/coverageGradient';
 
 const RESOLUTIONS: { value: TimelineResolution; label: string }[] = [
   { value: 'day', label: 'Day' },
@@ -111,12 +112,16 @@ export function PresenceTimeline({
             x: xDates,
             y: matrix.y,
             z: matrix.z as (number | null)[][],
+            // Gray sentinel band (z = -1 → outside window) followed by the
+            // shared red → yellow → dark-green coverage ramp. Stops 0.5,
+            // 0.75, 1.0 in normalised colorscale space correspond to
+            // z = 0, 0.5, 1.0 (zmin = -1, zmax = 1).
             colorscale: [
               [0, '#999999'],
               [0.4999, '#999999'],
-              [0.5, 'red'],
-              [0.75, 'gold'],
-              [1, 'green'],
+              [0.5, COVERAGE_COLORSCALE[0][1]],
+              [0.75, COVERAGE_COLORSCALE[1][1]],
+              [1, COVERAGE_COLORSCALE[2][1]],
             ],
             zmin: -1,
             zmax: 1,
