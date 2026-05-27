@@ -29,8 +29,12 @@ app.use(
     _next: express.NextFunction,
   ) => {
     // eslint-disable-next-line no-console
-    console.error(err);
-    res.status(500).json({ error: err.message ?? 'internal server error' });
+    console.error(err.stack ?? err);
+    const msg =
+      process.env.NODE_ENV === 'production'
+        ? 'internal server error'
+        : (err.message ?? 'internal server error');
+    res.status(500).json({ error: msg });
   },
 );
 
