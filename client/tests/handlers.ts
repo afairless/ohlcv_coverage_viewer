@@ -47,14 +47,29 @@ export const categoriesFixture: SymbolCategory[] = [
   { symbol: 'qqq', category: 'Broad Market ETF' },
 ];
 
+const PRE_VALUES = ['1w', '2w', '4w', '12w', '24w'];
+const POST_VALUES = ['1d', '2d', '3d', '1w', '2w'];
+
+function validConfig(url: string): boolean {
+  const p = new URL(url).searchParams;
+  const pre = p.get('pre');
+  const post = p.get('post');
+  const validPre = pre && pre !== 'null' && PRE_VALUES.includes(pre);
+  const validPost = post && post !== 'null' && POST_VALUES.includes(post);
+  return !!(validPre || validPost);
+}
+
 export const handlers = [
   http.get('/api/symbol-summary', ({ request }) => {
-    const w = new URL(request.url).searchParams.get('window');
-    if (!['1w', '2w', '4w', '12w', '24w'].includes(w ?? ''))
-      return HttpResponse.json({ error: 'invalid window' }, { status: 400 });
+    if (!validConfig(request.url))
+      return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
     return HttpResponse.json(symbolSummaryFixture);
   }),
-  http.get('/api/gap-stats', () => HttpResponse.json(gapStatsFixture)),
+  http.get('/api/gap-stats', ({ request }) => {
+    if (!validConfig(request.url))
+      return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
+    return HttpResponse.json(gapStatsFixture);
+  }),
   http.get('/api/categories', () => HttpResponse.json(categoriesFixture)),
   http.get('/api/presence', () => HttpResponse.json([])),
   http.post('/api/presence', () => HttpResponse.json([])),

@@ -5,7 +5,8 @@ beforeEach(() => useFilterStore.getState().resetAll());
 
 describe('useFilterStore', () => {
   it('starts with defaults', () => {
-    expect(useFilterStore.getState().window).toBe(DEFAULTS.window);
+    expect(useFilterStore.getState().pre).toBe(DEFAULTS.pre);
+    expect(useFilterStore.getState().post).toBe(DEFAULTS.post);
     expect(useFilterStore.getState().coverageRange).toEqual([0, 1]);
     expect(useFilterStore.getState().selectedSymbols).toEqual([]);
   });
@@ -22,25 +23,43 @@ describe('useFilterStore', () => {
 
   it('resetAll restores defaults', () => {
     const s = useFilterStore.getState();
-    s.setWindow('1w');
+    s.setPre('1w');
     s.setSelectedSymbols(['x']);
     s.setCoverageRange([0.5, 0.75]);
     s.resetAll();
     const after = useFilterStore.getState();
-    expect(after.window).toBe(DEFAULTS.window);
+    expect(after.pre).toBe(DEFAULTS.pre);
+    expect(after.post).toBe(DEFAULTS.post);
     expect(after.selectedSymbols).toEqual([]);
     expect(after.coverageRange).toEqual([0, 1]);
   });
 
+  it('setPre/setPost enforce at-least-one constraint', () => {
+    const s = useFilterStore.getState();
+    // Default: pre='24w', post=null. Setting pre=null is blocked because post=null.
+    s.setPre(null);
+    expect(useFilterStore.getState().pre).toBe('24w');
+
+    // Set post first, then pre can go to null
+    s.setPost('1d');
+    s.setPre(null);
+    expect(useFilterStore.getState().pre).toBeNull();
+    expect(useFilterStore.getState().post).toBe('1d');
+
+    // Now setting post=null is blocked because pre=null
+    s.setPost(null);
+    expect(useFilterStore.getState().post).toBe('1d');
+  });
+
   it('setters update the right fields', () => {
     const s = useFilterStore.getState();
-    s.setTopNMode('best');
+    s.setTopNMode('highest');
     s.setTopN(5);
     s.setSymbolSearch('sp');
     s.setPlotNScope('selected');
     s.setScanIntervalsRange([10, 100]);
     const after = useFilterStore.getState();
-    expect(after.topNMode).toBe('best');
+    expect(after.topNMode).toBe('highest');
     expect(after.topN).toBe(5);
     expect(after.symbolSearch).toBe('sp');
     expect(after.plotNScope).toBe('selected');

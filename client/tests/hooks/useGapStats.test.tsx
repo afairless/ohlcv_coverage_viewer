@@ -20,8 +20,8 @@ describe('useGapStats', () => {
     expect(result.current.data?.find((r) => r.symbol === 'spy')?.longest_gap).toBe(3);
   });
 
-  it('honors the windowOverride argument', async () => {
-    const { result } = renderHook(() => useGapStats('1w'), { wrapper });
+  it('honors the configOverride argument', async () => {
+    const { result } = renderHook(() => useGapStats({ pre: '1w', post: null }), { wrapper });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.length).toBe(3);
   });
