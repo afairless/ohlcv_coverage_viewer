@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { WINDOWS, type SymbolSummaryRow } from '@shared/types';
+import { PRE_WINDOW_CONFIGS, type SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
-import { WindowComparisonBar } from '../plots/WindowComparisonBar';
 import { CoverageVsWindowLine } from '../plots/CoverageVsWindowLine';
 import { CrossWindowHeatmap } from '../plots/CrossWindowHeatmap';
 
@@ -14,8 +13,8 @@ function ComparisonTable() {
   if (!selected.length)
     return <div>Select symbols to populate the comparison table.</div>;
 
-  const summaries = WINDOWS.map(
-    (w) => qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', w]) ?? [],
+  const summaries = PRE_WINDOW_CONFIGS.map(
+    (cfg) => qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', cfg.pre ?? 'null', 'null']) ?? [],
   );
 
   function cell(sym: string, idx: number): ReactNode {
@@ -39,9 +38,9 @@ function ComparisonTable() {
           <th style={{ textAlign: 'left', padding: '0.25rem 0.5rem' }}>
             Symbol
           </th>
-          {WINDOWS.map((w) => (
-            <th key={w} style={{ padding: '0.25rem 0.5rem' }}>
-              {w}
+          {PRE_WINDOW_CONFIGS.map((cfg) => (
+            <th key={cfg.pre} style={{ padding: '0.25rem 0.5rem' }}>
+              {cfg.pre}
             </th>
           ))}
         </tr>
@@ -50,7 +49,7 @@ function ComparisonTable() {
         {selected.map((sym) => (
           <tr key={sym}>
             <td style={{ padding: '0.25rem 0.5rem' }}>{sym}</td>
-            {WINDOWS.map((_, i) => (
+            {PRE_WINDOW_CONFIGS.map((_, i) => (
               <td
                 key={i}
                 style={{
@@ -72,9 +71,8 @@ function ComparisonTable() {
 export function WindowTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <WindowComparisonBar />
-      <CoverageVsWindowLine />
       <CrossWindowHeatmap />
+      <CoverageVsWindowLine />
       <ComparisonTable />
     </div>
   );

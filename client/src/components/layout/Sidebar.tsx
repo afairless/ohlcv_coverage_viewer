@@ -78,11 +78,11 @@ export function Sidebar() {
       if (lower && !r.symbol.startsWith(lower)) return false;
       return true;
     });
-    if (topNMode === 'best') {
+    if (topNMode === 'highest') {
       rows = [...rows]
         .sort((a, b) => b.coverage_rate - a.coverage_rate)
         .slice(0, topN);
-    } else if (topNMode === 'worst') {
+    } else if (topNMode === 'lowest') {
       rows = [...rows]
         .sort((a, b) => a.coverage_rate - b.coverage_rate)
         .slice(0, topN);
@@ -284,9 +284,12 @@ export function Sidebar() {
       <div>
         <div style={{ fontWeight: 600 }}>Quick filter</div>
         <button onClick={() => setCoverageRange([0, 0])}>Zero</button>{' '}
+        <button onClick={() => setCoverageRange([0.0001, 1])}>Non-Zero</button>{' '}
         <button onClick={() => setCoverageRange([1, 1])}>Full</button>{' '}
-        <button onClick={() => setCoverageRange([0.0001, 0.5])}>Partial</button>{' '}
-        <button onClick={() => setCoverageRange([0.75, 1])}>High</button>
+        <button onClick={() => setCoverageRange([0, 0.9999])}>Non-Full</button>{' '}
+        <button onClick={() => setCoverageRange([0.0001, 0.2499])}>Low, Partial</button>{' '}
+        <button onClick={() => setCoverageRange([0.25, 0.7499])}>Middle</button>{' '}
+        <button onClick={() => setCoverageRange([0.75, 0.9999])}>High, Partial</button>
       </div>
 
       <div>
@@ -295,13 +298,13 @@ export function Sidebar() {
           value={topNMode ?? ''}
           onChange={(e) =>
             setTopNMode(
-              e.target.value === '' ? null : (e.target.value as 'best' | 'worst'),
+              e.target.value === '' ? null : (e.target.value as 'highest' | 'lowest'),
             )
           }
         >
           <option value="">off</option>
-          <option value="best">best</option>
-          <option value="worst">worst</option>
+          <option value="highest">highest</option>
+          <option value="lowest">lowest</option>
         </select>{' '}
         <input
           type="number"

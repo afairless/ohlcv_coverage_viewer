@@ -4,10 +4,9 @@ import {
   QueryClientProvider,
   useQueryClient,
 } from '@tanstack/react-query';
-import { WINDOWS, type WindowSize } from '@shared/types';
+import { PRE_OFFSETS, POST_OFFSETS, PRE_WINDOW_CONFIGS, type PreOffset, type PostOffset } from '@shared/types';
 import { api } from './api/client';
 import { useFilterStore } from './store/filterStore';
-import { GlobalStats } from './components/layout/GlobalStats';
 import { Sidebar } from './components/layout/Sidebar';
 import { TabLayout, type Tab } from './components/layout/TabLayout';
 import { OverviewTab } from './components/tabs/OverviewTab';
@@ -22,8 +21,10 @@ const queryClient = new QueryClient({
 });
 
 function Header() {
-  const window = useFilterStore((s) => s.window);
-  const setWindow = useFilterStore((s) => s.setWindow);
+  const pre = useFilterStore((s) => s.pre);
+  const post = useFilterStore((s) => s.post);
+  const setPre = useFilterStore((s) => s.setPre);
+  const setPost = useFilterStore((s) => s.setPost);
   return (
     <header
       style={{
@@ -35,20 +36,42 @@ function Header() {
       }}
     >
       <h1 style={{ margin: 0, fontSize: '1.2rem' }}>Coverage Explorer</h1>
-      <label>
-        Window:{' '}
-        <select
-          data-testid="window-select"
-          value={window}
-          onChange={(e) => setWindow(e.target.value as WindowSize)}
-        >
-          {WINDOWS.map((w) => (
-            <option key={w} value={w}>
-              {w}
+      <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+        <label>
+          Pre-Scan:{' '}
+          <select
+            data-testid="pre-select"
+            value={pre ?? ''}
+            onChange={(e) => setPre((e.target.value as PreOffset) || null)}
+          >
+            <option value="" disabled={post === null}>
+              off
             </option>
-          ))}
-        </select>
-      </label>
+            {PRE_OFFSETS.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Post-Scan:{' '}
+          <select
+            data-testid="post-select"
+            value={post ?? ''}
+            onChange={(e) => setPost((e.target.value as PostOffset) || null)}
+          >
+            <option value="" disabled={pre === null}>
+              off
+            </option>
+            {POST_OFFSETS.map((w) => (
+              <option key={w} value={w}>
+                {w}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
     </header>
   );
 }
@@ -56,15 +79,15 @@ function Header() {
 function StartupPrefetch() {
   const qc = useQueryClient();
   useEffect(() => {
-    for (const w of WINDOWS) {
+    for (const cfg of PRE_WINDOW_CONFIGS) {
       qc.prefetchQuery({
-        queryKey: ['symbolSummary', w],
-        queryFn: () => api.symbolSummary(w),
+        queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
+        queryFn: () => api.symbolSummary(cfg),
         staleTime: Infinity,
       });
       qc.prefetchQuery({
-        queryKey: ['gapStats', w],
-        queryFn: () => api.gapStats(w),
+        queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
+        queryFn: () => api.gapStats(cfg),
         staleTime: Infinity,
       });
     }
@@ -81,7 +104,7 @@ const TABS: Tab[] = [
   },
   {
     id: 'symbol',
-    label: 'Symbol Explorer',
+    label: 'Symbol Timelines',
     testId: 'tab-symbol',
     render: () => <SymbolTab />,
   },
@@ -93,7 +116,7 @@ const TABS: Tab[] = [
   },
   {
     id: 'compare',
-    label: 'Compare',
+    label: 'Across windows',
     testId: 'tab-compare',
     render: () => <WindowTab />,
   },
@@ -104,10 +127,7 @@ function Shell() {
     <>
       <StartupPrefetch />
       <Header />
-      <div style={{ padding: '0.75rem 1rem' }}>
-        <GlobalStats />
-      </div>
-      <div style={{ display: 'flex', height: 'calc(100vh - 220px)' }}>
+      <div style={{ display: 'flex', height: 'calc(100vh - 130px)' }}>
         <Sidebar />
         <TabLayout tabs={TABS} />
       </div>
