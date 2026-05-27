@@ -3,19 +3,20 @@ import { cached } from '../cache';
 import { querySymbolSummary } from '../queries/symbolSummary';
 import { queryYearMonthCoverage } from '../queries/yearMonthCoverage';
 import { parseSymbols } from './presence';
-import { WINDOWS, type WindowSize } from '@shared/types';
+import { windowConfigKey } from '@shared/types';
+import { parseWindowConfig } from './parseWindowConfig';
 
 export const coverageRouter = Router();
 
 coverageRouter.get('/symbol-summary', async (req, res, next) => {
   try {
-    const { window } = req.query;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig(req.query);
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
-    const data = await cached(`symbol-summary:${window}`, () =>
-      querySymbolSummary(window as string),
+    const data = await cached(`symbol-summary:${windowConfigKey(config)}`, () =>
+      querySymbolSummary(config),
     );
     res.json(data);
   } catch (err) {
@@ -25,13 +26,13 @@ coverageRouter.get('/symbol-summary', async (req, res, next) => {
 
 coverageRouter.get('/year-month-coverage', async (req, res, next) => {
   try {
-    const { window } = req.query;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig(req.query);
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
-    const data = await cached(`ym-coverage:${window}`, () =>
-      queryYearMonthCoverage(window as string),
+    const data = await cached(`ym-coverage:${windowConfigKey(config)}`, () =>
+      queryYearMonthCoverage(config),
     );
     res.json(data);
   } catch (err) {
@@ -44,9 +45,9 @@ coverageRouter.get('/year-month-coverage', async (req, res, next) => {
 // callers pass it in a JSON body instead of on the query string.
 coverageRouter.post('/year-month-coverage', async (req, res, next) => {
   try {
-    const window = req.query.window ?? (req.body as { window?: unknown }).window;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
     const raw = (req.body as { symbols?: unknown }).symbols;
@@ -59,7 +60,7 @@ coverageRouter.post('/year-month-coverage', async (req, res, next) => {
     }
     // Per-symbol-set queries skip the response cache; TanStack Query on the
     // client memoizes by query key so repeat lookups are still cheap.
-    res.json(await queryYearMonthCoverage(window as string, symbols));
+    res.json(await queryYearMonthCoverage(config, symbols));
   } catch (err) {
     next(err);
   }

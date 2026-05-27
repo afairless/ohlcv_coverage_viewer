@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { queryPresenceData } from '../queries/presenceData';
 import { queryScanIntervals } from '../queries/scanIntervals';
 import { queryOutsideWindow } from '../queries/outsideWindow';
-import { WINDOWS, type WindowSize } from '@shared/types';
+import { parseWindowConfig } from './parseWindowConfig';
 
 const TICKER_RE = /^[a-z0-9.\-]+$/;
 
@@ -26,17 +26,17 @@ function bodySymbols(body: unknown): string[] | null {
 
 presenceRouter.get('/presence', async (req, res, next) => {
   try {
-    const { window, symbols } = req.query;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig(req.query);
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
-    const syms = parseSymbols(symbols);
+    const syms = parseSymbols(req.query.symbols);
     if (!syms?.length) {
       res.status(400).json({ error: 'symbols required' });
       return;
     }
-    res.json(await queryPresenceData(window as string, syms));
+    res.json(await queryPresenceData(config, syms));
   } catch (err) {
     next(err);
   }
@@ -47,9 +47,9 @@ presenceRouter.get('/presence', async (req, res, next) => {
 // hundreds or thousands of tickers, which Vite's dev proxy rejects with 431.
 presenceRouter.post('/presence', async (req, res, next) => {
   try {
-    const window = req.query.window ?? (req.body as { window?: unknown }).window;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
     const syms = bodySymbols(req.body);
@@ -57,7 +57,7 @@ presenceRouter.post('/presence', async (req, res, next) => {
       res.status(400).json({ error: 'symbols required' });
       return;
     }
-    res.json(await queryPresenceData(window as string, syms));
+    res.json(await queryPresenceData(config, syms));
   } catch (err) {
     next(err);
   }
@@ -65,17 +65,18 @@ presenceRouter.post('/presence', async (req, res, next) => {
 
 presenceRouter.get('/scan-intervals', async (req, res, next) => {
   try {
-    const { window, symbols } = req.query;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig(req.query);
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
+    const { symbols } = req.query;
     const syms = symbols !== undefined ? parseSymbols(symbols) : null;
     if (symbols !== undefined && !syms?.length) {
       res.status(400).json({ error: 'invalid symbols' });
       return;
     }
-    res.json(await queryScanIntervals(window as string, syms));
+    res.json(await queryScanIntervals(config, syms));
   } catch (err) {
     next(err);
   }
@@ -83,9 +84,9 @@ presenceRouter.get('/scan-intervals', async (req, res, next) => {
 
 presenceRouter.post('/scan-intervals', async (req, res, next) => {
   try {
-    const window = req.query.window ?? (req.body as { window?: unknown }).window;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
     const syms = bodySymbols(req.body);
@@ -93,7 +94,7 @@ presenceRouter.post('/scan-intervals', async (req, res, next) => {
       res.status(400).json({ error: 'symbols required' });
       return;
     }
-    res.json(await queryScanIntervals(window as string, syms));
+    res.json(await queryScanIntervals(config, syms));
   } catch (err) {
     next(err);
   }
@@ -101,17 +102,18 @@ presenceRouter.post('/scan-intervals', async (req, res, next) => {
 
 presenceRouter.get('/outside-window', async (req, res, next) => {
   try {
-    const { window, symbols } = req.query;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig(req.query);
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
+    const { symbols } = req.query;
     const syms = symbols !== undefined ? parseSymbols(symbols) : null;
     if (symbols !== undefined && !syms?.length) {
       res.status(400).json({ error: 'invalid symbols' });
       return;
     }
-    res.json(await queryOutsideWindow(window as string, syms));
+    res.json(await queryOutsideWindow(config, syms));
   } catch (err) {
     next(err);
   }
@@ -119,9 +121,9 @@ presenceRouter.get('/outside-window', async (req, res, next) => {
 
 presenceRouter.post('/outside-window', async (req, res, next) => {
   try {
-    const window = req.query.window ?? (req.body as { window?: unknown }).window;
-    if (!WINDOWS.includes(window as WindowSize)) {
-      res.status(400).json({ error: 'invalid window' });
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
+    if (!config) {
+      res.status(400).json({ error: 'invalid window config' });
       return;
     }
     const syms = bodySymbols(req.body);
@@ -129,7 +131,7 @@ presenceRouter.post('/outside-window', async (req, res, next) => {
       res.status(400).json({ error: 'symbols required' });
       return;
     }
-    res.json(await queryOutsideWindow(window as string, syms));
+    res.json(await queryOutsideWindow(config, syms));
   } catch (err) {
     next(err);
   }
