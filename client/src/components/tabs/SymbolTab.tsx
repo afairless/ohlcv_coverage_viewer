@@ -9,6 +9,7 @@ import { useActiveSymbol } from '../../hooks/useActiveSymbol';
 import { useSymbolTabDateRange } from '../../hooks/useSymbolTabDateRange';
 import { PresenceTimeline } from '../plots/PresenceTimeline';
 import { ScanIntervalBar } from '../plots/ScanIntervalBar';
+import { ScanCoverageScatter } from '../plots/ScanCoverageScatter';
 import { GapHistogram } from '../plots/GapHistogram';
 import { computeGapRuns } from '../../utils/gaps';
 
@@ -297,6 +298,7 @@ export function SymbolTab() {
       <PresenceTimeline xRange={xRange} />
       <ActiveSymbolSelector />
       <ScanIntervalBar xRange={xRange} />
+      <ScanCoverageScatter xRange={xRange} />
       <GapHistogram
         testid="plot-h"
         title={`Plot H — Gap distribution for ${activeSymbol ?? '(none)'}`}

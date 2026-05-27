@@ -1,8 +1,13 @@
 import Plot from '../Plot';
 import { useScanIntervals } from '../../hooks/useScanIntervals';
 import { useFilterStore } from '../../store/filterStore';
+import { gradientColor } from '../../utils/coverageGradient';
 
-export function ScanCoverageScatter() {
+export function ScanCoverageScatter({
+  xRange,
+}: {
+  xRange: [string, string] | null;
+}) {
   const { data } = useScanIntervals();
   const setSelectedSymbols = useFilterStore((s) => s.setSelectedSymbols);
   const plotIScope = useFilterStore((s) => s.plotIScope);
@@ -41,9 +46,8 @@ export function ScanCoverageScatter() {
             marker: {
               size: 3,
               color: rows.map((r) =>
-                r.all_ohlcv_dates_present ? '#10b981' : '#ef4444',
+                gradientColor(r.total_dates > 0 ? r.dates_present / r.total_dates : 0),
               ),
-              opacity: 0.5,
             },
           },
         ]}
@@ -52,14 +56,19 @@ export function ScanCoverageScatter() {
             text:
               'Plot I — Scan coverage scatter (WebGL)' +
               '<br><sub>' +
-              'each point = one scan interval · ' +
-              '<span style="color:#10b981">■</span> fully covered &nbsp; ' +
-              '<span style="color:#ef4444">■</span> partially covered' +
+              'each point = one scan interval &nbsp;·&nbsp; ' +
+              '<span style="color:red">■</span> 0% &nbsp; ' +
+              '<span style="color:gold">■</span> 50% &nbsp; ' +
+              '<span style="color:green">■</span> 100%' +
               '</sub>',
           },
           height: 380,
-          margin: { l: 50, r: 20, t: 60, b: 60 },
-          xaxis: { title: { text: 'end_date' } },
+          margin: { l: 80, r: 20, t: 70, b: 60 },
+          xaxis: {
+            title: { text: 'scan end_date' },
+            type: 'date',
+            range: xRange ?? undefined,
+          },
           yaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
           dragmode: 'lasso',
         }}
