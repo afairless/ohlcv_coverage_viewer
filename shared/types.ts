@@ -32,12 +32,11 @@ export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
   post: null,
 }));
 
-// Display label: "1w" (pre-only), "1w,1d" (combined), "+1d" (post-only).
-// Post-only uses "+" prefix to avoid collision with same-named pre-only labels
-// (e.g. pre='1w' and post='1w' would both produce "1w" without it).
+// Display label with explicit direction sigils: "-1w", "-1w,+1d", "+1d".
+// "-" prefix on pre-scan offset, "+" prefix on post-scan offset.
 export function windowConfigLabel(cfg: WindowConfig): string {
-  if (cfg.pre && cfg.post) return `${cfg.pre},${cfg.post}`;
-  if (cfg.pre) return cfg.pre;
+  if (cfg.pre && cfg.post) return `-${cfg.pre},+${cfg.post}`;
+  if (cfg.pre) return `-${cfg.pre}`;
   return `+${cfg.post!}`;
 }
 
