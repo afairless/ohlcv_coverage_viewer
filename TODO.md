@@ -41,14 +41,14 @@ An interactive browser-based tool for auditing OHLCV equity price dataset comple
 | # | Commit message | Key deliverables |
 |---|---|---|
 | 28 | [x] docs: update for post-scan windows | ARCHITECTURE.md, BACKEND.md, FRONTEND.md — new type system, API params, directory structure |
-| 29 | [ ] feat(types): replace WindowSize with PreOffset/PostOffset/WindowConfig | `shared/types.ts` — remove `WindowSize`/`WINDOWS`; add `PreOffset`, `PostOffset`, `WindowConfig`, `windowConfigKey`, `preDir`, `postDir`, `PRE_WINDOW_CONFIGS`; update `GlobalStats.config: WindowConfig` |
-| 30 | [ ] feat(db): replace parquetPath with prePath/postPath | `server/src/db.ts` — remove `parquetPath`; add `prePath(pre, table)` and `postPath(post, table)` |
-| 31 | [ ] feat(queries): update all 6 server query functions for WindowConfig | `server/src/queries/` — all functions take `config: WindowConfig`; single-file or combined SQL (FULL OUTER JOIN for summary, UNION ALL + GROUP BY MAX for date tables) |
-| 32 | [ ] feat(routes): add parseWindowConfig and update all route handlers | `server/src/routes/parseWindowConfig.ts`; replace `WINDOWS.includes` checks; update cache keys to `windowConfigKey(config)` |
-| 33 | [ ] test(fixtures): add offset_-1w and offset_1d parquet fixtures | `server/tests/fixtures/offset_-1w/`, `server/tests/fixtures/offset_1d/`; update `generate.ts` |
-| 34 | [ ] test(server): update all server tests for WindowConfig | Layer 1: pass `{ pre: '1w', post: null }` to queries; Layer 2: `?pre=1w&post=null`; add combined/post-only/invalid cases; `npm run test -w server` passes |
-| 35 | [ ] feat(store): replace window with pre/post in filterStore | `client/src/store/filterStore.ts` — remove `window`/`setWindow`; add `pre` (default `'24w'`), `post` (default `null`), `setPre`/`setPost` with at-least-one enforcement |
-| 36 | [ ] feat(api): update API client and all 7 hooks for WindowConfig | `client/src/api/client.ts` + all hooks — `WindowConfig` params, `windowConfigKey` URLs, `[pre??'null', post??'null']` cache keys; startup prefetch iterates `PRE_WINDOW_CONFIGS` |
-| 37 | [ ] feat(app): add Pre-Scan/Post-Scan dropdowns and update WindowTab | `client/src/App.tsx` — two dropdowns with at-least-one enforcement; `WindowTab` uses `PRE_WINDOW_CONFIGS` |
-| 38 | [ ] feat(components): update GlobalStats and across-windows plots | `GlobalStats.tsx` shows `Pre/Post` labels; `CoverageVsWindowLine`, `CrossWindowHeatmap`, `ComparisonTable` iterate `PRE_WINDOW_CONFIGS` |
-| 39 | [ ] test(client): update MSW handlers and all client tests | `handlers.ts` — `?pre=&post=` URL patterns; hook/store tests; at-least-one constraint tests; `npm run test -w client` passes |
+| 29 | [x] feat(types): replace WindowSize with PreOffset/PostOffset/WindowConfig | `shared/types.ts` — remove `WindowSize`/`WINDOWS`; add `PreOffset`, `PostOffset`, `WindowConfig`, `windowConfigKey`, `preDir`, `postDir`, `PRE_WINDOW_CONFIGS`; update `GlobalStats.config: WindowConfig` |
+| 30 | [x] feat(db): replace parquetPath with prePath/postPath | `server/src/db.ts` — remove `parquetPath`; add `prePath(pre, table)` and `postPath(post, table)` |
+| 31 | [x] feat(queries): update all 6 server query functions for WindowConfig | `server/src/queries/` — all functions take `config: WindowConfig`; single-file or combined SQL (FULL OUTER JOIN for summary, UNION ALL + GROUP BY MAX for date tables) |
+| 32 | [x] feat(routes): add parseWindowConfig and update all route handlers | `server/src/routes/parseWindowConfig.ts`; replace `WINDOWS.includes` checks; update cache keys to `windowConfigKey(config)` |
+| 33 | [x] test(fixtures): add offset_-1w and offset_1d parquet fixtures | `server/tests/fixtures/offset_-1w/`, `server/tests/fixtures/offset_1d/`; update `generate.ts` |
+| 34 | [x] test(server): update all server tests for WindowConfig | Layer 1: pass `{ pre: '1w', post: null }` to queries; Layer 2: `?pre=1w&post=null`; add combined/post-only/invalid cases; `npm run test -w server` passes |
+| 35 | [x] feat(store): replace window with pre/post in filterStore | `client/src/store/filterStore.ts` — remove `window`/`setWindow`; add `pre` (default `'24w'`), `post` (default `null`), `setPre`/`setPost` with at-least-one enforcement |
+| 36 | [x] feat(api): update API client and all 7 hooks for WindowConfig | `client/src/api/client.ts` + all hooks — `WindowConfig` params, `windowConfigKey` URLs, `[pre??'null', post??'null']` cache keys; startup prefetch iterates `PRE_WINDOW_CONFIGS` |
+| 37 | [x] feat(app): add Pre-Scan/Post-Scan dropdowns and update WindowTab | `client/src/App.tsx` — two dropdowns with at-least-one enforcement; `WindowTab` uses `PRE_WINDOW_CONFIGS` |
+| 38 | [x] feat(components): update GlobalStats and across-windows plots | `GlobalStats.tsx` shows `Pre/Post` labels; `CoverageVsWindowLine`, `CrossWindowHeatmap`, `ComparisonTable` iterate `PRE_WINDOW_CONFIGS` |
+| 39 | [x] test(client): update MSW handlers and all client tests | `handlers.ts` — `?pre=&post=` URL patterns; hook/store tests; at-least-one constraint tests; `npm run test -w client` passes |
