@@ -1,19 +1,53 @@
-import { query, parquetPath } from '../db';
-import type { OutsideWindowRow } from '@shared/types';
+import { query, prePath, postPath } from '../db';
+import type { OutsideWindowRow, WindowConfig } from '@shared/types';
+
+export interface OutsideWindowOverride {
+  preFile?: string;
+  postFile?: string;
+}
 
 export async function queryOutsideWindow(
-  window: string,
+  config: WindowConfig,
   symbols: string[] | null,
-  parquetOverride?: string,
+  override?: OutsideWindowOverride,
 ): Promise<OutsideWindowRow[]> {
-  const file =
-    parquetOverride ?? parquetPath(window, 'ohlcv_with_no_scan_date_match_df');
+  const { pre, post } = config;
   const where = symbols
     ? `WHERE symbol IN (${symbols.map((s) => `'${s}'`).join(', ')})`
     : '';
+
+  if (pre && !post) {
+    const file = override?.preFile ?? prePath(pre, 'ohlcv_with_no_scan_date_match_df');
+    return singleFile(file, where);
+  }
+
+  if (!pre && post) {
+    const file = override?.postFile ?? postPath(post, 'ohlcv_with_no_scan_date_match_df');
+    return singleFile(file, where);
+  }
+
+  const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_with_no_scan_date_match_df');
+  const postFile = override?.postFile ?? postPath(post!, 'ohlcv_with_no_scan_date_match_df');
+  return combinedFiles(preFile, postFile, where);
+}
+
+function singleFile(file: string, where: string) {
   return query<OutsideWindowRow>(`
     SELECT symbol, date::varchar AS date
     FROM read_parquet('${file}')
+    ${where}
+    ORDER BY symbol, date
+  `);
+}
+
+function combinedFiles(preFile: string, postFile: string, where: string) {
+  return query<OutsideWindowRow>(`
+    SELECT DISTINCT symbol, date::varchar AS date
+    FROM (
+      SELECT symbol, date FROM read_parquet('${preFile}')
+      UNION ALL
+      SELECT symbol, date FROM read_parquet('${postFile}')
+    ) x
     ${where}
     ORDER BY symbol, date
   `);

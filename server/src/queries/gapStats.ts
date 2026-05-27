@@ -1,11 +1,33 @@
-import { query, parquetPath } from '../db';
-import type { GapStatsRow } from '@shared/types';
+import { query, prePath, postPath } from '../db';
+import type { GapStatsRow, WindowConfig } from '@shared/types';
+
+export interface GapStatsOverride {
+  preFile?: string;
+  postFile?: string;
+}
 
 export async function queryGapStats(
-  window: string,
-  parquetOverride?: string,
+  config: WindowConfig,
+  override?: GapStatsOverride,
 ): Promise<GapStatsRow[]> {
-  const file = parquetOverride ?? parquetPath(window, 'ohlcv_present_by_date_df');
+  const { pre, post } = config;
+
+  if (pre && !post) {
+    const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_date_df');
+    return singleFile(file);
+  }
+
+  if (!pre && post) {
+    const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_date_df');
+    return singleFile(file);
+  }
+
+  const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_date_df');
+  const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_date_df');
+  return combinedFiles(preFile, postFile);
+}
+
+function singleFile(file: string) {
   return query<GapStatsRow>(`
     WITH labeled AS (
       -- Gaps-and-islands: the difference of the two row numbers is constant
@@ -19,6 +41,39 @@ export async function queryGapStats(
              ROW_NUMBER() OVER (PARTITION BY symbol, ohlcv_present ORDER BY date)
                AS island_id
       FROM read_parquet('${file}')
+    ),
+    absent_runs AS (
+      SELECT symbol, COUNT(*) AS run_trade_days
+      FROM labeled
+      WHERE NOT ohlcv_present
+      GROUP BY symbol, island_id
+    )
+    SELECT symbol,
+           MAX(run_trade_days)::int    AS longest_gap,
+           COUNT(*)::int               AS n_gaps,
+           AVG(run_trade_days)::double AS mean_gap_length
+    FROM absent_runs
+    GROUP BY symbol
+    ORDER BY symbol
+  `);
+}
+
+function combinedFiles(preFile: string, postFile: string) {
+  return query<GapStatsRow>(`
+    WITH merged AS (
+      SELECT symbol, date, MAX(ohlcv_present::int)::boolean AS ohlcv_present
+      FROM (
+        SELECT symbol, date, ohlcv_present FROM read_parquet('${preFile}')
+        UNION ALL
+        SELECT symbol, date, ohlcv_present FROM read_parquet('${postFile}')
+      ) x GROUP BY symbol, date
+    ),
+    labeled AS (
+      SELECT symbol, date, ohlcv_present,
+             ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date) -
+             ROW_NUMBER() OVER (PARTITION BY symbol, ohlcv_present ORDER BY date)
+               AS island_id
+      FROM merged
     ),
     absent_runs AS (
       SELECT symbol, COUNT(*) AS run_trade_days
