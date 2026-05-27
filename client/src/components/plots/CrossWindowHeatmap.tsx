@@ -1,6 +1,6 @@
 import Plot from '../Plot';
 import { useQueryClient } from '@tanstack/react-query';
-import { ALL_WINDOW_CONFIGS, windowConfigLabel, type SymbolSummaryRow } from '@shared/types';
+import { ALL_WINDOW_CONFIGS, windowConfigLabel, PRE_OFFSETS, POST_OFFSETS, type SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
 
 const BANDS: { label: string; lo: number; hi: number }[] = [
@@ -31,6 +31,15 @@ export function CrossWindowHeatmap() {
       </div>
     );
   }
+
+  const nPre  = PRE_OFFSETS.length;
+  const nPost = POST_OFFSETS.length;
+  // One divider after the pre-only block, then one after each combined
+  // sub-group; the last also serves as the boundary before post-only.
+  const dividerXs: number[] = [
+    nPre - 0.5,
+    ...Array.from({ length: nPre }, (_, i) => nPre + (i + 1) * nPost - 0.5),
+  ];
 
   // z is indexed [bandIdx][windowIdx] so windows are along x and bands along y.
   // BANDS is in low → high order so 0 % ends up at the bottom and 100 % at
@@ -77,6 +86,16 @@ export function CrossWindowHeatmap() {
             automargin: true,
             title: { text: 'Coverage band' },
           },
+          shapes: dividerXs.map((x) => ({
+            type: 'line' as const,
+            xref: 'x' as const,
+            yref: 'paper' as const,
+            x0: x,
+            x1: x,
+            y0: 0,
+            y1: 1,
+            line: { color: 'black', width: 2 },
+          })),
         }}
         style={{ width: '100%' }}
       />
