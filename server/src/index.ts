@@ -1,11 +1,17 @@
 import express from 'express';
 import { resolve } from 'path';
+import rateLimit from 'express-rate-limit';
 import { coverageRouter } from './routes/coverage';
 import { gapsRouter } from './routes/gaps';
 import { presenceRouter } from './routes/presence';
 import { categoriesRouter } from './routes/categories';
 
 export const app = express();
+
+app.use(
+  '/api',
+  rateLimit({ windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false }),
+);
 
 // Endpoints that accept a large symbol list (e.g. POST /api/year-month-coverage
 // when the sidebar filter shrinks the universe) put it in the JSON body to

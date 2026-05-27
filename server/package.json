@@ -10,6 +10,7 @@
   "dependencies": {
     "@duckdb/node-api": "^1.5.3-r.1",
     "express": "^4.19.0",
+    "express-rate-limit": "^8.5.2",
     "node-cache": "^5.1.0"
   },
   "devDependencies": {
