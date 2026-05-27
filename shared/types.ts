@@ -32,6 +32,19 @@ export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
   post: null,
 }));
 
+// Display label: "1w", "1w,1d", or "1d"
+export function windowConfigLabel(cfg: WindowConfig): string {
+  if (cfg.pre && cfg.post) return `${cfg.pre},${cfg.post}`;
+  return (cfg.pre ?? cfg.post)!;
+}
+
+// All 35 configs: 5 pre-only, 25 pre+post, 5 post-only — in Plot N order.
+export const ALL_WINDOW_CONFIGS: WindowConfig[] = [
+  ...PRE_OFFSETS.map((pre) => ({ pre, post: null })),
+  ...PRE_OFFSETS.flatMap((pre) => POST_OFFSETS.map((post) => ({ pre, post }))),
+  ...POST_OFFSETS.map((post) => ({ pre: null, post })),
+];
+
 // Returned by /api/symbol-summary
 // Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
 export interface SymbolSummaryRow {

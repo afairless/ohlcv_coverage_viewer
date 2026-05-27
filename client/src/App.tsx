@@ -4,7 +4,7 @@ import {
   QueryClientProvider,
   useQueryClient,
 } from '@tanstack/react-query';
-import { PRE_OFFSETS, POST_OFFSETS, PRE_WINDOW_CONFIGS, type PreOffset, type PostOffset } from '@shared/types';
+import { PRE_OFFSETS, POST_OFFSETS, PRE_WINDOW_CONFIGS, ALL_WINDOW_CONFIGS, type PreOffset, type PostOffset } from '@shared/types';
 import { api } from './api/client';
 import { useFilterStore } from './store/filterStore';
 import { Sidebar } from './components/layout/Sidebar';
@@ -79,12 +79,14 @@ function Header() {
 function StartupPrefetch() {
   const qc = useQueryClient();
   useEffect(() => {
-    for (const cfg of PRE_WINDOW_CONFIGS) {
+    for (const cfg of ALL_WINDOW_CONFIGS) {
       qc.prefetchQuery({
         queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
         queryFn: () => api.symbolSummary(cfg),
         staleTime: Infinity,
       });
+    }
+    for (const cfg of PRE_WINDOW_CONFIGS) {
       qc.prefetchQuery({
         queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
         queryFn: () => api.gapStats(cfg),

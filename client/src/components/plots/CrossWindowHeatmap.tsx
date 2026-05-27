@@ -1,6 +1,6 @@
 import Plot from '../Plot';
 import { useQueryClient } from '@tanstack/react-query';
-import { PRE_WINDOW_CONFIGS, type SymbolSummaryRow } from '@shared/types';
+import { ALL_WINDOW_CONFIGS, windowConfigLabel, type SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
 
 const BANDS: { label: string; lo: number; hi: number }[] = [
@@ -36,8 +36,8 @@ export function CrossWindowHeatmap() {
   // BANDS is in low → high order so 0 % ends up at the bottom and 100 % at
   // the top of the heatmap (Plotly's default bottom-up y-axis).
   const z = BANDS.map((b) =>
-    PRE_WINDOW_CONFIGS.map((cfg) => {
-      const rows = qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', cfg.pre ?? 'null', 'null']) ?? [];
+    ALL_WINDOW_CONFIGS.map((cfg) => {
+      const rows = qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null']) ?? [];
       const universe =
         plotNScope === 'selected'
           ? rows.filter((r) => selected.includes(r.symbol))
@@ -53,7 +53,7 @@ export function CrossWindowHeatmap() {
         data={[
           {
             type: 'heatmap',
-            x: PRE_WINDOW_CONFIGS.map((cfg) => cfg.pre),
+            x: ALL_WINDOW_CONFIGS.map(windowConfigLabel),
             y: BANDS.map((b) => b.label),
             z,
             // Explicit two-stop scale: light at the bottom of the count
@@ -69,14 +69,11 @@ export function CrossWindowHeatmap() {
         ]}
         layout={{
           title: { text: 'Plot N — Cross-window band counts' },
-          height: 360,
-          // Right margin widened so the colourbar + its title fit.
-          margin: { l: 60, r: 80, t: 40, b: 40 },
-          xaxis: { type: 'category', title: { text: 'Window' } },
+          height: 400,
+          margin: { l: 60, r: 80, t: 40, b: 80 },
+          xaxis: { type: 'category', title: { text: 'Window' }, tickangle: -45 },
           yaxis: {
             type: 'category',
-            scaleanchor: 'x',
-            scaleratio: 1,
             automargin: true,
             title: { text: 'Coverage band' },
           },
