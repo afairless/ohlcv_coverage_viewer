@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolve } from 'path';
-import { query, parquetPath, categoriesPath } from '../src/db';
+import { query, prePath, postPath, categoriesPath } from '../src/db';
 
 describe('db helpers', () => {
   it('returns rows from an inline SELECT', async () => {
@@ -22,12 +22,22 @@ describe('db helpers', () => {
     expect(rows[0].n).toBe(12345);
   });
 
-  it('parquetPath resolves under analysis_pipeline/manual_gaps/output', () => {
-    const p = parquetPath('24w', 'ohlcv_present_by_date_df');
+  it('prePath resolves under ohlcv_gaps_by_scan/output with offset_- prefix', () => {
+    const p = prePath('24w', 'ohlcv_present_by_date_df');
     expect(p).toBe(
       resolve(
         __dirname,
-        '../../../manual_gaps/output/24w/ohlcv_present_by_date_df.parquet',
+        '../../../ohlcv_gaps_by_scan/output/offset_-24w/ohlcv_present_by_date_df.parquet',
+      ),
+    );
+  });
+
+  it('postPath resolves under ohlcv_gaps_by_scan/output without negative sign', () => {
+    const p = postPath('1d', 'ohlcv_present_by_date_df');
+    expect(p).toBe(
+      resolve(
+        __dirname,
+        '../../../ohlcv_gaps_by_scan/output/offset_1d/ohlcv_present_by_date_df.parquet',
       ),
     );
   });
