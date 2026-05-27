@@ -10,7 +10,7 @@ export interface MonthlyCoverageGroup {
 }
 
 /** Universe label used for the first returned group. */
-export const UNIVERSE_LABEL = 'all symbols (universe)';
+export const UNIVERSE_LABEL = 'all symbols';
 
 /** Aggregate scan-interval rows into monthly coverage traces, one for the
  *  whole universe and one per category found in `categories`.

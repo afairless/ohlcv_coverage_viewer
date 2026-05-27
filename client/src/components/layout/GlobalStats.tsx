@@ -27,7 +27,9 @@ export function GlobalStats() {
       }}
     >
       <div>
-        <div style={{ fontWeight: 600 }}>Window: {stats.window}</div>
+        <div style={{ fontWeight: 600 }}>
+          Pre: {stats.config.pre ?? 'off'} / Post: {stats.config.post ?? 'off'}
+        </div>
         <div>
           Symbols: {int(stats.symbolsShown)} / {int(stats.symbolsTotal)}
         </div>

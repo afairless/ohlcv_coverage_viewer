@@ -8,6 +8,7 @@ import { CoverageBandTreemap } from '../plots/CoverageBandTreemap';
 import { YearMonthHeatmap } from '../plots/YearMonthHeatmap';
 import { SymbolRankBar } from '../plots/SymbolRankBar';
 import { GapHistogram } from '../plots/GapHistogram';
+import { GlobalStats } from '../layout/GlobalStats';
 
 export function OverviewTab() {
   const { data: rows } = useSymbolSummary();
@@ -73,6 +74,8 @@ export function OverviewTab() {
   if (!rows || !gaps) return <div>Loading overview...</div>;
 
   return (
+    <>
+      <GlobalStats />
     <div
       style={{
         display: 'grid',
@@ -91,5 +94,6 @@ export function OverviewTab() {
         />
       </div>
     </div>
+    </>
   );
 }

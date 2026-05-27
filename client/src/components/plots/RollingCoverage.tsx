@@ -30,7 +30,7 @@ export function RollingCoverage() {
         layout={{
           title: {
             text:
-              'Plot J — Monthly coverage: universe vs. categories' +
+              'Plot J — Monthly coverage: Categories' +
               '<br><sub>' +
               'one line per category in symbol_categories.csv; symbols in ' +
               'multiple categories count in each' +

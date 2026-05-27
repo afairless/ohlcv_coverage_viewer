@@ -1,6 +1,6 @@
 import Plot from '../Plot';
 import { useQueryClient } from '@tanstack/react-query';
-import { WINDOWS, type SymbolSummaryRow } from '@shared/types';
+import { PRE_WINDOW_CONFIGS, type SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
 
 const BANDS: { label: string; lo: number; hi: number }[] = [
@@ -36,8 +36,8 @@ export function CrossWindowHeatmap() {
   // BANDS is in low → high order so 0 % ends up at the bottom and 100 % at
   // the top of the heatmap (Plotly's default bottom-up y-axis).
   const z = BANDS.map((b) =>
-    WINDOWS.map((w) => {
-      const rows = qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', w]) ?? [];
+    PRE_WINDOW_CONFIGS.map((cfg) => {
+      const rows = qc.getQueryData<SymbolSummaryRow[]>(['symbolSummary', cfg.pre ?? 'null', 'null']) ?? [];
       const universe =
         plotNScope === 'selected'
           ? rows.filter((r) => selected.includes(r.symbol))
@@ -53,7 +53,7 @@ export function CrossWindowHeatmap() {
         data={[
           {
             type: 'heatmap',
-            x: [...WINDOWS],
+            x: PRE_WINDOW_CONFIGS.map((cfg) => cfg.pre),
             y: BANDS.map((b) => b.label),
             z,
             // Explicit two-stop scale: light at the bottom of the count
@@ -72,12 +72,13 @@ export function CrossWindowHeatmap() {
           height: 360,
           // Right margin widened so the colourbar + its title fit.
           margin: { l: 60, r: 80, t: 40, b: 40 },
-          xaxis: { type: 'category', title: { text: 'window' } },
+          xaxis: { type: 'category', title: { text: 'Window' } },
           yaxis: {
             type: 'category',
             scaleanchor: 'x',
             scaleratio: 1,
-            title: { text: 'coverage band' },
+            automargin: true,
+            title: { text: 'Coverage band' },
           },
         }}
         style={{ width: '100%' }}

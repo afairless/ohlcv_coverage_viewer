@@ -32,6 +32,7 @@ export function YearlyCoverageBar() {
           title: { text: 'Plot K — Fully-covered intervals by year' },
           height: 320,
           margin: { l: 50, r: 20, t: 40, b: 40 },
+          xaxis: { type: 'category' },
           yaxis: { range: [0, 1] },
         }}
         style={{ width: '100%' }}
