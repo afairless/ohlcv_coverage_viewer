@@ -288,24 +288,28 @@ export function SymbolTab() {
     return computeGapRuns(rows);
   }, [presence, activeSymbol]);
 
-  if (selectedSymbols.length === 0) {
-    return <div>Select a symbol from the Overview tab or sidebar.</div>;
-  }
-
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <SymbolStatsTable />
-      <PresenceTimeline xRange={xRange} />
-      <ActiveSymbolSelector />
-      <ScanIntervalBar xRange={xRange} />
+      {selectedSymbols.length === 0 ? (
+        <div>Select a symbol from the Overview tab or sidebar.</div>
+      ) : (
+        <>
+          <SymbolStatsTable />
+          <PresenceTimeline xRange={xRange} />
+          <ActiveSymbolSelector />
+          <ScanIntervalBar xRange={xRange} />
+        </>
+      )}
       <ScanCoverageScatter xRange={xRange} />
-      <GapHistogram
-        testid="plot-h"
-        title={`Plot H — Gap distribution for ${activeSymbol ?? '(none)'}`}
-        values={perSymbolGapValues}
-        showReferenceLines={false}
-        color="#3b82f6"
-      />
+      {selectedSymbols.length > 0 && (
+        <GapHistogram
+          testid="plot-h"
+          title={`Plot H — Gap distribution for ${activeSymbol ?? '(none)'}`}
+          values={perSymbolGapValues}
+          showReferenceLines={false}
+          color="#3b82f6"
+        />
+      )}
     </div>
   );
 }
