@@ -345,7 +345,7 @@ export function usePresenceData() {
 
 ### `useScanIntervals.ts`
 
-Pass `symbols` to fetch a filtered subset (Symbol Timelines tab). Omit `symbols` to fetch all (Scan tab, Plot I).
+Pass `symbols` to fetch a filtered subset (Symbol Timelines tab). Omit `symbols` to fetch all (Plot I in the Symbol Timelines tab).
 
 ```typescript
 export function useScanIntervals(symbols?: string[]) {
@@ -396,28 +396,33 @@ export function useGlobalStats(): GlobalStats | null {
 
 ### Startup prefetch
 
-In `App.tsx`, prefetch symbol summary and gap stats for all five pre-scan-only configs so the Across Windows tab is populated without user interaction.
+In `App.tsx`, prefetch at startup so the Across Windows tab is populated without user interaction:
+
+- **`symbolSummary`**: prefetched for all **35** `ALL_WINDOW_CONFIGS` — Plot N reads every config's cached data.
+- **`gapStats`**: prefetched only for the 5 `PRE_WINDOW_CONFIGS` — gap data is only needed for pre-scan-only windows in Plot M and the comparison table.
 
 ```typescript
 import { useQueryClient } from '@tanstack/react-query';
-import { PRE_WINDOW_CONFIGS } from '@shared/types';
+import { ALL_WINDOW_CONFIGS, PRE_WINDOW_CONFIGS } from '@shared/types';
 import { api } from './api/client';
 
 // Inside App component:
 const queryClient = useQueryClient();
 useEffect(() => {
-  PRE_WINDOW_CONFIGS.forEach(cfg => {
+  for (const cfg of ALL_WINDOW_CONFIGS) {
     queryClient.prefetchQuery({
       queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
       queryFn:  () => api.symbolSummary(cfg),
       staleTime: Infinity,
     });
+  }
+  for (const cfg of PRE_WINDOW_CONFIGS) {
     queryClient.prefetchQuery({
       queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
       queryFn:  () => api.gapStats(cfg),
       staleTime: Infinity,
     });
-  });
+  }
 }, [queryClient]);
 ```
 
@@ -483,9 +488,9 @@ Source: `useGapStats` filtered to visible symbols. `type: 'histogram'`, `x: long
 
 ---
 
-### 8.2 Symbol Timelines Tab — E, F, G, H
+### 8.2 Symbol Timelines Tab — E, F, I, H
 
-Activates when `selectedSymbols.length > 0`.
+Plots E, F, and H require at least one selected symbol. Plot I is always visible regardless of selection (it has its own scope toggle).
 
 **Plot E — Presence/Absence Timeline**  
 Source: `usePresenceData` + `useOutsideWindow`. Core plot — see `buildTimelineMatrix()` in Section 10.  
@@ -502,11 +507,14 @@ When `dateRange` is non-null, draw a semi-transparent Plotly shape overlay (vrec
 For > ~30 symbols the heatmap becomes unreadable — show a warning and suggest switching to Plot G.
 
 **Plot F — Scan Interval Coverage Bar Chart**  
-Source: `useScanIntervals(selectedSymbols)`. One bar per interval per symbol. `type: 'bar'`, `x: end_date`, `y: dates_present / total_dates`. Color: green if `all_ohlcv_dates_present`, orange if partial, red if zero. `onClick`: set `dateRange` to `[interval.start_date, interval.end_date]`, which draws an overlay on Plot E highlighting that scan window.
+Source: `useScanIntervals(selectedSymbols)`. One bar per interval for the active symbol. `type: 'bar'`, `x: end_date`, `y: dates_present / total_dates`. Color: `gradientColor(coverage_rate)` from `client/src/utils/coverageGradient.ts` — red (0%) → yellow (50%) → green (100%). `xRange` prop pins the x-axis to the same date extent as Plots E and I. `onClick`: set `dateRange` to the scan-end date, which draws an overlay on Plot E highlighting that interval.
 
-**Plot G — Multi-Symbol Coverage Heatmap**  
-Shown automatically when `selectedSymbols.length > 5`.  
-Source: aggregate `usePresenceData` client-side by month per symbol. `type: 'heatmap'`, y = symbols, x = year-month strings, z = monthly coverage rate. Missing months (no scan overlap) = null (rendered as mid-gray via `colorscale` neutral midpoint).
+**Plot I — Scan Coverage Scatter**  
+Source: `useScanIntervals()` (no `symbols` arg → all 278K rows). `type: 'scattergl'` (WebGL required at this scale). `x: end_date`, `y: dates_present / total_dates`. Color: `gradientColor(coverage_rate)` — same red→yellow→green ramp as Plots E and F. `xRange` prop aligns the x-axis with Plots E and F. Plotly's `onSelected` callback (lasso/box): update `selectedSymbols` to the symbols in the selection.
+
+A **Scope toggle** above the plot reads `plotIScope` from the filter store: "All filtered" (default) shows all scan rows; "Selected only" filters to rows where `symbol` is in `selectedSymbols`. Empty-state shown when "Selected only" is active but no symbols are selected. **Plot I renders even when no symbols are selected** — the scope toggle lets users see the full scan history before making a selection.
+
+> **Performance note:** 278K rows × ~125 bytes/row ≈ 35 MB JSON on initial load. This is acceptable for a local tool on loopback (typically 1–3 s). TanStack Query caches the response; subsequent tab switches are instant. Do not set `staleTime` shorter than `Infinity` for this endpoint.
 
 **Plot H — Gap Length Distribution (per symbol)**  
 Source: `usePresenceData` for one symbol — run `computeGapRuns()` (Section 10) client-side. `type: 'histogram'`, x = run lengths. Shows the tail distribution for the selected symbol.
@@ -530,14 +538,7 @@ Coverage and interval stats come from `useSymbolSummary`. Longest gap from `useG
 
 ---
 
-### 8.3 Scan Interval View Tab — I, J, K
-
-**Plot I — Scan Coverage Scatter (all symbols)**  
-Source: `useScanIntervals()` (no `symbols` arg → all 278K rows). `type: 'scattergl'` (WebGL required at this scale). `x: end_date`, `y: dates_present / total_dates`. Color: green (`#10b981`) if `all_ohlcv_dates_present`, red (`#ef4444`) otherwise. Plotly's `onSelected` callback (lasso/box): update `selectedSymbols` to the symbols in the selection.
-
-A **Scope toggle** above the plot reads `plotIScope` from the filter store: "All filtered" (default) shows all scan rows; "Selected only" filters to rows where `symbol` is in `selectedSymbols`. Empty-state shown when "Selected only" is active but no symbols are selected.
-
-> **Performance note:** 278K rows × ~125 bytes/row ≈ 35 MB JSON on initial load. This is acceptable for a local tool on loopback (typically 1–3 s), but the first render of the Scan tab will be noticeably slower than other tabs. TanStack Query caches the response; subsequent tab switches are instant. Do not add a `staleTime` shorter than `Infinity` for this endpoint.
+### 8.3 Scan Interval View Tab — J, K
 
 **Plot J — Monthly Coverage by Category**  
 Source: same scan interval data aggregated monthly. Title: "Plot J — Monthly coverage: Categories". One line per category in `symbol_categories.csv` plus one aggregate "all symbols" line (black, width 3). Symbols in multiple categories appear in each.
@@ -549,14 +550,32 @@ Source: scan interval data grouped by `end_date.slice(0,4)`. One `type: 'bar'` p
 
 ### 8.4 Across Windows Tab — M, N
 
-All five pre-scan-only configs' symbol summaries and gap stats are available from the startup prefetch. Use `queryClient.getQueryData(['symbolSummary', w, 'null'])` for each pre-scan config, or call `useSymbolSummary({ pre: w, post: null })` / `useGapStats({ pre: w, post: null })` with override in a loop over `PRE_WINDOW_CONFIGS`.
+All 35 configs' symbol summaries are available from the startup prefetch (`ALL_WINDOW_CONFIGS`). Gap stats are prefetched only for the 5 `PRE_WINDOW_CONFIGS`. Use `queryClient.getQueryData(['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'])` for each config, or call `useSymbolSummary(cfg)` with override in a loop.
 
 Rendering order: Plot N → Plot M → Comparison Table.
 
 **Plot N — Cross-Window Band Heatmap**  
-6×5 grid: x = pre-scan offsets [1w, 2w, 4w, 12w, 24w] (pre-only configs), y = coverage bands (0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%). Cell color = symbol count. x-axis label "Window", y-axis label "Coverage band". `yaxis: { automargin: true }` prevents tick-label/title overlap.
+6×35 grid: x = all 35 window configs via `ALL_WINDOW_CONFIGS.map(windowConfigLabel)` (labels like `-1w`, `-1w,+1d`, `+1w`), y = coverage bands (0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%). Cell color = symbol count. x-axis label "Window", y-axis label "Coverage band". `yaxis: { automargin: true }` prevents tick-label/title overlap.
 
-A toggle above the plot controls the symbol universe: **"All filtered"** (default) counts the same filtered universe as GlobalStats across all five configs; **"Selected only"** counts only `selectedSymbols`. Read `plotNScope` from the filter store and use the appropriate list. When `plotNScope === 'selected'` and `selectedSymbols` is empty, show a "No symbols selected" empty state rather than rendering an all-zero chart.
+Six thick black vertical divider lines separate the 7 groups (5 pre-only | 25 combined | 5 post-only). Positions are computed from array lengths — no hard-coded values:
+
+```typescript
+const nPre  = PRE_OFFSETS.length;   // 5
+const nPost = POST_OFFSETS.length;  // 5
+const dividerXs: number[] = [
+  nPre - 0.5,                                              // after pre-only group
+  ...Array.from({ length: nPre }, (_, i) =>
+    nPre + (i + 1) * nPost - 0.5),                        // after each combined sub-group
+];
+// shapes in Plotly layout:
+shapes: dividerXs.map((x) => ({
+  type: 'line', xref: 'x', yref: 'paper',
+  x0: x, x1: x, y0: 0, y1: 1,
+  line: { color: 'black', width: 2 },
+})),
+```
+
+A toggle above the plot controls the symbol universe: **"All filtered"** (default) counts the same filtered universe as GlobalStats across all 35 configs; **"Selected only"** counts only `selectedSymbols`. Read `plotNScope` from the filter store and use the appropriate list. When `plotNScope === 'selected'` and `selectedSymbols` is empty, show a "No symbols selected" empty state rather than rendering an all-zero chart.
 
 **Plot M — Coverage Rate vs Window Length Line Chart**  
 Compares the five pre-scan-only configs. X = window length in weeks [1, 2, 4, 12, 24] (numeric). Y = `coverage_rate`. One line per selected symbol plus one aggregate "all symbols (mean)" line styled black, width 3. x-axis label "Window (weeks)", y-axis label "Coverage (proportion)".
@@ -581,7 +600,7 @@ Compares the five pre-scan-only configs. Two modes toggled above the table:
 
 ## 9. Symbol Categories File
 
-`symbol_categories.csv` lives at the `coverage_explorer/` project root. Format: `symbol,category`, one row per pair; symbols may appear multiple times (once per category). Any symbol absent from the file shows "Uncategorized" in the stats card. Changes take effect on next server restart.
+`symbol_categories.csv` lives at the `ohlcv_missing_viz/` project root. Format: `symbol,category`, one row per pair; symbols may appear multiple times (once per category). Any symbol absent from the file shows "Uncategorized" in the stats card. Changes take effect on next server restart.
 
 The Sidebar's category multi-select is populated from `[...new Set(categories.map(c => c.category))]` on the `useCategories()` result.
 
@@ -804,17 +823,25 @@ const categoriesFixture: SymbolCategory[] = [
 
 export const handlers = [
   http.get('/api/symbol-summary', ({ request }) => {
-    const w = new URL(request.url).searchParams.get('window');
-    if (!['1w','2w','4w','12w','24w'].includes(w ?? ''))
-      return HttpResponse.json({ error: 'invalid window' }, { status: 400 });
+    const params = new URL(request.url).searchParams;
+    const pre  = params.get('pre');
+    const post = params.get('post');
+    // At least one of pre/post must be a valid offset (non-empty string)
+    const validPre  = ['1w','2w','4w','12w','24w'];
+    const validPost = ['1d','3d','1w','2w'];
+    if ((!pre || !validPre.includes(pre)) && (!post || !validPost.includes(post)))
+      return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
     return HttpResponse.json(symbolSummaryFixture);
   }),
   http.get('/api/gap-stats', () => HttpResponse.json(gapStatsFixture)),
   http.get('/api/categories', () => HttpResponse.json(categoriesFixture)),
-  http.get('/api/presence', () => HttpResponse.json([])),
+  http.post('/api/presence', () => HttpResponse.json([])),
   http.get('/api/scan-intervals', () => HttpResponse.json([])),
+  http.post('/api/scan-intervals', () => HttpResponse.json([])),
   http.get('/api/outside-window', () => HttpResponse.json([])),
+  http.post('/api/outside-window', () => HttpResponse.json([])),
   http.get('/api/year-month-coverage', () => HttpResponse.json([])),
+  http.post('/api/year-month-coverage', () => HttpResponse.json([])),
 ];
 ```
 
@@ -894,12 +921,12 @@ export default defineConfig({
 // tests/e2e/app.spec.ts
 import { test, expect } from '@playwright/test';
 
-test('switching window updates GlobalStats expected days', async ({ page }) => {
+test('switching pre-scan window updates GlobalStats expected days', async ({ page }) => {
   await page.goto('/');
   await page.waitForSelector('[data-testid="global-stats"]');
   const before = await page.textContent('[data-testid="expected-days"]');
 
-  await page.selectOption('[data-testid="window-select"]', '1w');
+  await page.selectOption('[data-testid="pre-select"]', '1w');
   await page.waitForFunction(
     (prev) => document.querySelector('[data-testid="expected-days"]')?.textContent !== prev,
     before

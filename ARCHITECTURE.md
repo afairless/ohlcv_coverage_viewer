@@ -76,7 +76,7 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 
 ## 4. Data Sources
 
-All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`. The Express server reads them from `../ohlcv_gaps_by_scan/output/` relative to the `coverage_explorer/` directory root.
+All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`. The Express server reads them from `../ohlcv_gaps_by_scan/output/` relative to the `ohlcv_missing_viz/` directory root.
 
 ### Per-offset tables (ten directories, four tables each)
 
@@ -160,6 +160,26 @@ export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
   pre,
   post: null,
 }));
+
+// Display label with explicit direction sigils:
+//   pre-only  {pre:'24w', post:null}  → '-24w'
+//   combined  {pre:'1w',  post:'1d'}  → '-1w,+1d'
+//   post-only {pre:null,  post:'1w'}  → '+1w'
+// The '+' prefix on post-only prevents collision with same-named pre-only
+// labels on categorical axes (e.g. Plotly's Plot N x-axis).
+export function windowConfigLabel(cfg: WindowConfig): string {
+  if (cfg.pre && cfg.post) return `-${cfg.pre},+${cfg.post}`;
+  if (cfg.pre) return `-${cfg.pre}`;
+  return `+${cfg.post!}`;
+}
+
+// All 35 window configs in Plot N order:
+//   5 pre-only → 25 combined (grouped by pre offset) → 5 post-only
+export const ALL_WINDOW_CONFIGS: WindowConfig[] = [
+  ...PRE_OFFSETS.map((pre) => ({ pre, post: null })),
+  ...PRE_OFFSETS.flatMap((pre) => POST_OFFSETS.map((post) => ({ pre, post }))),
+  ...POST_OFFSETS.map((post) => ({ pre: null, post })),
+];
 
 // Returned by /api/symbol-summary
 // Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
@@ -264,7 +284,7 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 ## 7. Repository Layout
 
 ```
-coverage_explorer/
+ohlcv_missing_viz/
 ├── ARCHITECTURE.md             ← this document — types, API, data sources
 ├── BACKEND.md                  ← Express, DuckDB, SQL, backend tests
 ├── FRONTEND.md                 ← React, Plotly, hooks, frontend tests
@@ -319,6 +339,12 @@ coverage_explorer/
 │   │   │   └── client.ts
 │   │   ├── store/
 │   │   │   └── filterStore.ts
+│   │   ├── utils/
+│   │   │   ├── gaps.ts
+│   │   │   ├── timeline.ts
+│   │   │   ├── heatmap.ts
+│   │   │   ├── coverageGradient.ts
+│   │   │   └── coverageByMonth.ts
 │   │   ├── hooks/
 │   │   │   ├── useSymbolSummary.ts
 │   │   │   ├── useGapStats.ts
@@ -327,7 +353,10 @@ coverage_explorer/
 │   │   │   ├── useOutsideWindow.ts
 │   │   │   ├── useYearMonthCoverage.ts
 │   │   │   ├── useCategories.ts
-│   │   │   └── useGlobalStats.ts
+│   │   │   ├── useGlobalStats.ts
+│   │   │   ├── useActiveSymbol.ts
+│   │   │   ├── useOrderedSelectedSymbols.ts
+│   │   │   └── useSymbolTabDateRange.ts
 │   │   └── components/
 │   │       ├── layout/
 │   │       │   ├── Sidebar.tsx
@@ -346,7 +375,6 @@ coverage_explorer/
 │   │           ├── GapHistogram.tsx          ← Plot O / H
 │   │           ├── PresenceTimeline.tsx      ← Plot E
 │   │           ├── ScanIntervalBar.tsx       ← Plot F
-│   │           ├── MultiSymbolHeatmap.tsx    ← Plot G
 │   │           ├── ScanCoverageScatter.tsx   ← Plot I
 │   │           ├── RollingCoverage.tsx       ← Plot J
 │   │           ├── YearlyCoverageBar.tsx     ← Plot K

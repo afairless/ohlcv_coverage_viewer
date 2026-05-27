@@ -25,9 +25,9 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 - **Never** use raw relative paths like `../../shared/types` to import shared types.
 
 ### DuckDB
-- One `Database` singleton per server process (created in `db.ts`).
-- **Per-request `Connection`**: open, query, close. Do not reuse connections across requests.
-- Use `parquetPath()` helper for production paths; pass `parquetOverride` in tests.
+- One `DuckDBInstance` singleton per server process (created in `db.ts`).
+- **Per-request connection**: open via `instance.connect()`, query with `conn.runAndReadAll(sql)` + `reader.getRowObjectsJS()`, close with `conn.closeSync()`. Do not reuse connections across requests.
+- Use `prePath(pre, table)` / `postPath(post, table)` helpers for parquet paths (both resolve to `ohlcv_gaps_by_scan/output/`).
 
 ### Caching
 - Aggregate/scoped queries (symbol-summary, gap-stats, ym-coverage, categories) use `cached()` with `stdTTL: 0` (never expire).
@@ -57,7 +57,7 @@ npm run build         # vite build for production
 - **Filters compose with AND**: category → coverage range → min scan intervals → symbol search → top-N. See `FRONTEND.md` §5.
 - **`selectedSymbols` is independent** of filtered symbol list — selections persist across filter changes.
 - **GlobalStats exclude zero-coverage symbols** from gap denominators (their single large gap would distort aggregates).
-- **Plot I** (scan scatter, 278K rows) uses `scattergl` (WebGL). Accept ~1–3s initial load; data is cached after first fetch.
+- **Plot I** (scan scatter, 278K rows) lives in the **Symbol Timelines tab** and is **always visible** regardless of symbol selection. It uses `scattergl` (WebGL). Accept ~1–3s initial load; data is cached after first fetch.
 - **E2E tests are intentionally few** — they test cross-layer integration, not unit calculations (covered by Layers 1–3).
 
 ## When in doubt

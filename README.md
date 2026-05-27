@@ -2,8 +2,10 @@
 
 An interactive browser-based tool for auditing OHLCV equity-price dataset
 completeness against equity scan history. Reads pre-computed parquet files
-produced by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py` for five lookback
-windows (1w, 2w, 4w, 12w, 24w) and renders them as filterable plots.
+produced by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py` for five
+pre-scan lookback windows (1w–24w), five post-scan forward windows (1d–2w),
+and all 25 combined pre+post configurations, then renders them as filterable
+plots.
 
 See `ARCHITECTURE.md` for the system contract (shared types, API,
 data sources), `BACKEND.md` for the Express + DuckDB layer, and

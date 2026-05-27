@@ -68,17 +68,17 @@ The server uses **CommonJS** modules. This keeps `__dirname` available without E
 
 ### Database singleton
 
-One `Database` instance is created at startup and reused across all requests. `Connection` instances are **per-request** — open, query, close. This is the safe pattern for concurrent requests; DuckDB supports multiple simultaneous connections to the same in-memory database.
+One `DuckDBInstance` is created at startup and reused across all requests. `DuckDBConnection` instances are **per-request** — open, query, close synchronously. This is the safe pattern for concurrent requests; DuckDB supports multiple simultaneous connections to the same in-memory database.
 
 ```typescript
-import { Database } from '@duckdb/node-api';
+import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { resolve } from 'path';
 
-let _db: Database | null = null;
+let _db: DuckDBInstance | null = null;
 
-export async function getDB(): Promise<Database> {
+export async function getDB(): Promise<DuckDBInstance> {
   if (_db) return _db;
-  _db = await Database.create(':memory:');
+  _db = await DuckDBInstance.create(':memory:');
   return _db;
 }
 
@@ -87,20 +87,17 @@ export async function getDB(): Promise<Database> {
 // Converts Date → 'YYYY-MM-DD' and BigInt → number before returning.
 export async function query<T>(sql: string): Promise<T[]> {
   const db = await getDB();
-  const conn = await db.connect();
+  const conn: DuckDBConnection = await db.connect();
   try {
-    const rows = await conn.all(sql);
+    const reader = await conn.runAndReadAll(sql);
+    const rows = reader.getRowObjectsJS();
     return rows.map(row =>
       Object.fromEntries(
-        Object.entries(row).map(([k, v]) => {
-          if (v instanceof Date) return [k, v.toISOString().slice(0, 10)];
-          if (typeof v === 'bigint') return [k, Number(v)];
-          return [k, v];
-        })
+        Object.entries(row).map(([k, v]) => [k, normalize(v)])
       )
     ) as T[];
   } finally {
-    await conn.close();
+    conn.closeSync();
   }
 }
 ```
@@ -111,8 +108,8 @@ export async function query<T>(sql: string): Promise<T[]> {
 import type { PreOffset, PostOffset } from '@shared/types';
 
 // Resolves to: analysis_pipeline/ohlcv_gaps_by_scan/output/offset_-<pre>/<table>.parquet
-// __dirname = coverage_explorer/server/src/
-// 1 up → server/  |  2 up → coverage_explorer/  |  3 up → analysis_pipeline/
+// __dirname = ohlcv_missing_viz/server/src/
+// 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/
 export function prePath(pre: PreOffset, table: string): string {
   return resolve(__dirname, '../../..', 'ohlcv_gaps_by_scan', 'output',
     `offset_-${pre}`, `${table}.parquet`);
@@ -124,8 +121,8 @@ export function postPath(post: PostOffset, table: string): string {
     `offset_${post}`, `${table}.parquet`);
 }
 
-// Path to the user-editable categories file at the coverage_explorer/ root.
-// 1 up → server/  |  2 up → coverage_explorer/
+// Path to the user-editable categories file at the ohlcv_missing_viz/ root.
+// 1 up → server/  |  2 up → ohlcv_missing_viz/
 export const categoriesPath = resolve(__dirname, '../..', 'symbol_categories.csv');
 ```
 
