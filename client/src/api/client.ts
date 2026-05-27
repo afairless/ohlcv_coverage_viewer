@@ -1,5 +1,5 @@
 import type {
-  WindowSize,
+  WindowConfig,
   SymbolSummaryRow,
   GapStatsRow,
   PresenceRow,
@@ -8,6 +8,7 @@ import type {
   YearMonthCoverageRow,
   SymbolCategory,
 } from '@shared/types';
+import { windowConfigKey } from '@shared/types';
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(path);
@@ -26,39 +27,35 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 }
 
 export const api = {
-  symbolSummary: (w: WindowSize) =>
-    get<SymbolSummaryRow[]>(`/api/symbol-summary?window=${w}`),
+  symbolSummary: (cfg: WindowConfig) =>
+    get<SymbolSummaryRow[]>(`/api/symbol-summary?${windowConfigKey(cfg)}`),
 
-  gapStats: (w: WindowSize) =>
-    get<GapStatsRow[]>(`/api/gap-stats?window=${w}`),
+  gapStats: (cfg: WindowConfig) =>
+    get<GapStatsRow[]>(`/api/gap-stats?${windowConfigKey(cfg)}`),
 
-  yearMonthCoverage: (w: WindowSize, symbols?: string[]) =>
+  yearMonthCoverage: (cfg: WindowConfig, symbols?: string[]) =>
     symbols
       ? postJson<YearMonthCoverageRow[]>(
-          `/api/year-month-coverage?window=${w}`,
+          `/api/year-month-coverage?${windowConfigKey(cfg)}`,
           { symbols },
         )
-      : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?window=${w}`),
+      : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?${windowConfigKey(cfg)}`),
 
   // Symbol-keyed endpoints always go over POST. Plot A bin-clicks and Plot I
   // lasso selections can put thousands of tickers into selectedSymbols, which
   // would overrun the URL header limit Vite's dev proxy enforces.
-  presence: (w: WindowSize, symbols: string[]) =>
-    postJson<PresenceRow[]>(`/api/presence?window=${w}`, { symbols }),
+  presence: (cfg: WindowConfig, symbols: string[]) =>
+    postJson<PresenceRow[]>(`/api/presence?${windowConfigKey(cfg)}`, { symbols }),
 
-  scanIntervals: (w: WindowSize, symbols?: string[]) =>
+  scanIntervals: (cfg: WindowConfig, symbols?: string[]) =>
     symbols
-      ? postJson<ScanIntervalRow[]>(`/api/scan-intervals?window=${w}`, {
-          symbols,
-        })
-      : get<ScanIntervalRow[]>(`/api/scan-intervals?window=${w}`),
+      ? postJson<ScanIntervalRow[]>(`/api/scan-intervals?${windowConfigKey(cfg)}`, { symbols })
+      : get<ScanIntervalRow[]>(`/api/scan-intervals?${windowConfigKey(cfg)}`),
 
-  outsideWindow: (w: WindowSize, symbols?: string[]) =>
+  outsideWindow: (cfg: WindowConfig, symbols?: string[]) =>
     symbols
-      ? postJson<OutsideWindowRow[]>(`/api/outside-window?window=${w}`, {
-          symbols,
-        })
-      : get<OutsideWindowRow[]>(`/api/outside-window?window=${w}`),
+      ? postJson<OutsideWindowRow[]>(`/api/outside-window?${windowConfigKey(cfg)}`, { symbols })
+      : get<OutsideWindowRow[]>(`/api/outside-window?${windowConfigKey(cfg)}`),
 
   categories: () => get<SymbolCategory[]>('/api/categories'),
 };

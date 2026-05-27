@@ -12,7 +12,8 @@ function median(sorted: number[]): number {
 }
 
 export function useGlobalStats(): GlobalStats | null {
-  const window = useFilterStore((s) => s.window);
+  const pre = useFilterStore((s) => s.pre);
+  const post = useFilterStore((s) => s.post);
   const selectedCategories = useFilterStore((s) => s.selectedCategories);
   const coverageRange = useFilterStore((s) => s.coverageRange);
   const scanIntervalsRange = useFilterStore((s) => s.scanIntervalsRange);
@@ -85,7 +86,7 @@ export function useGlobalStats(): GlobalStats | null {
       : 0;
 
     return {
-      window,
+      config: { pre, post },
       symbolsShown: filtered.length,
       symbolsTotal: allSymbols.length,
       meanCoverage,
@@ -103,7 +104,8 @@ export function useGlobalStats(): GlobalStats | null {
     allSymbols,
     gapStats,
     categories,
-    window,
+    pre,
+    post,
     selectedCategories,
     coverageRange,
     scanIntervalsRange,

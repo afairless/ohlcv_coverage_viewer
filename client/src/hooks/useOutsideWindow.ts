@@ -3,11 +3,12 @@ import { api } from '../api/client';
 import { useFilterStore } from '../store/filterStore';
 
 export function useOutsideWindow(symbols?: string[]) {
-  const window = useFilterStore((s) => s.window);
+  const pre = useFilterStore((s) => s.pre);
+  const post = useFilterStore((s) => s.post);
   const key = symbols ? [...symbols].sort() : 'all';
   return useQuery({
-    queryKey: ['outsideWindow', window, key],
-    queryFn: () => api.outsideWindow(window, symbols),
+    queryKey: ['outsideWindow', pre ?? 'null', post ?? 'null', key],
+    queryFn: () => api.outsideWindow({ pre, post }, symbols),
     staleTime: Infinity,
   });
 }
