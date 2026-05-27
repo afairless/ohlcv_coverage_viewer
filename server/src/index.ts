@@ -41,8 +41,8 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 if (require.main === module) {
-  app.listen(3001, () => {
+  app.listen(3001, '127.0.0.1', () => {
     // eslint-disable-next-line no-console
-    console.log('Coverage Explorer backend on :3001');
+    console.log('Coverage Explorer backend on 127.0.0.1:3001');
   });
 }
