@@ -12,6 +12,9 @@ export default defineConfig({
   optimizeDeps: {
     include: ['plotly.js'],
   },
+  build: {
+    sourcemap: false,
+  },
   server: {
     proxy: {
       '/api': 'http://localhost:3001',
