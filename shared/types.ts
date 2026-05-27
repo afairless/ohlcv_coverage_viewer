@@ -1,6 +1,39 @@
-export type WindowSize = '1w' | '2w' | '4w' | '12w' | '24w';
-export const WINDOWS: WindowSize[] = ['1w', '2w', '4w', '12w', '24w'];
+export type PreOffset = '1w' | '2w' | '4w' | '12w' | '24w';
+export const PRE_OFFSETS: PreOffset[] = ['1w', '2w', '4w', '12w', '24w'];
 
+export type PostOffset = '1d' | '2d' | '3d' | '1w' | '2w';
+export const POST_OFFSETS: PostOffset[] = ['1d', '2d', '3d', '1w', '2w'];
+
+// Active window selection. At least one of pre/post must be non-null.
+export interface WindowConfig {
+  pre: PreOffset | null;
+  post: PostOffset | null;
+}
+
+// Stable string for TanStack Query cache keys and URL params.
+// e.g. { pre: '24w', post: null } → "pre=24w&post=null"
+export function windowConfigKey(cfg: WindowConfig): string {
+  return `pre=${cfg.pre ?? 'null'}&post=${cfg.post ?? 'null'}`;
+}
+
+// Maps a PreOffset to its output directory name.
+export function preDir(pre: PreOffset): string {
+  return `offset_-${pre}`;
+}
+
+// Maps a PostOffset to its output directory name.
+export function postDir(post: PostOffset): string {
+  return `offset_${post}`;
+}
+
+// The five pre-scan-only configs, used by the Across Windows comparison tab.
+export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
+  pre,
+  post: null,
+}));
+
+// Returned by /api/symbol-summary
+// Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
 export interface SymbolSummaryRow {
   symbol: string;
   total_dates: number;
@@ -13,46 +46,55 @@ export interface SymbolSummaryRow {
   scan_count_no_gaps: number;
 }
 
+// Returned by /api/gap-stats
+// Derived from ohlcv_present_by_date_df via gaps-and-islands SQL
+// Only symbols with at least one missing day appear in this table.
+// Symbols with dates_present === 0 will have a single large gap equal to total_dates.
+// Join with SymbolSummaryRow on symbol to distinguish "all missing" from "partial gap".
 export interface GapStatsRow {
   symbol: string;
-  // Longest run of consecutive missing trading days. Computed on a per-trading-
-  // day table so weekends/holidays don't count.
-  longest_gap: number;
-  n_gaps: number;
+  longest_gap: number;       // max consecutive missing trading days
+  n_gaps: number;            // number of distinct missing-day runs
   mean_gap_length: number;
 }
 
+// Returned by /api/presence
 export interface PresenceRow {
   symbol: string;
-  date: string;
+  date: string;              // 'YYYY-MM-DD'
   ohlcv_present: boolean;
 }
 
+// Returned by /api/scan-intervals
 export interface ScanIntervalRow {
   symbol: string;
-  end_date: string;
+  end_date: string;          // 'YYYY-MM-DD'
   total_dates: number;
   dates_present: number;
   all_ohlcv_dates_present: boolean;
 }
 
+// Returned by /api/outside-window
 export interface OutsideWindowRow {
   symbol: string;
-  date: string;
+  date: string;              // 'YYYY-MM-DD'
 }
 
+// Returned by /api/year-month-coverage
 export interface YearMonthCoverageRow {
-  year_month: string;
-  coverage_rate: number;
+  year_month: string;        // 'YYYY-MM'
+  coverage_rate: number;     // aggregate across all symbols
 }
 
+// Returned by /api/categories
 export interface SymbolCategory {
   symbol: string;
   category: string;
 }
 
+// Derived client-side by useGlobalStats; never sent over the API
 export interface GlobalStats {
-  window: WindowSize;
+  config: WindowConfig;
   symbolsShown: number;
   symbolsTotal: number;
   meanCoverage: number;
@@ -63,6 +105,6 @@ export interface GlobalStats {
   daysPresent: number;
   meanLongestGap: number;
   medianLongestGap: number;
-  pctSymbolsAboveGapThreshold1: number;
-  pctSymbolsAboveGapThreshold2: number;
+  pctSymbolsAboveGapThreshold1: number;  // threshold from filterStore.gapThreshold1
+  pctSymbolsAboveGapThreshold2: number;  // threshold from filterStore.gapThreshold2
 }
