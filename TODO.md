@@ -61,8 +61,8 @@ Full analysis: `docs/research/security-evaluation.md`
 
 | # | Commit message | Key deliverables | Verify |
 |---|---|---|---|
-| S1 | [ ] fix(server): bind to 127.0.0.1 to prevent LAN exposure | `server/src/index.ts`: `app.listen(3001, '127.0.0.1', ...)` | `ss -tlnp \| grep 3001` shows `127.0.0.1` not `0.0.0.0` |
-| S2 | [ ] fix(server): suppress error details from API responses in production | `server/src/index.ts` error handler: `console.error(err.stack)`; return `'internal server error'` when `NODE_ENV=production` | `NODE_ENV=production` + trigger 500 → response body is generic |
-| S3 | [ ] feat(server): add rate limiting to /api routes | Install `express-rate-limit`; add limiter middleware (100 req / 15 min) before routes in `server/src/index.ts` | Exceed limit → 429 response |
-| S4 | [ ] feat(server): add HTTP security headers | Add middleware in `server/src/index.ts` setting `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block` | `curl -I http://localhost:3001/api/...` shows headers |
-| S5 | [ ] fix(client): disable source maps in production build | `client/vite.config.ts`: `build: { sourcemap: false }` | `npm run build` in `client/` — no `.map` files in `dist/` |
+| S1 | [x] fix(server): bind to 127.0.0.1 to prevent LAN exposure | `server/src/index.ts`: `app.listen(3001, '127.0.0.1', ...)` | `ss -tlnp \| grep 3001` shows `127.0.0.1` not `0.0.0.0` |
+| S2 | [x] fix(server): suppress error details from API responses in production | `server/src/index.ts` error handler: `console.error(err.stack)`; return `'internal server error'` when `NODE_ENV=production` | `NODE_ENV=production` + trigger 500 → response body is generic |
+| S3 | [x] feat(server): add rate limiting to /api routes | Install `express-rate-limit`; add limiter middleware (100 req / 15 min) before routes in `server/src/index.ts` | Exceed limit → 429 response |
+| S4 | [x] feat(server): add HTTP security headers | Add middleware in `server/src/index.ts` setting `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `X-XSS-Protection: 1; mode=block` | `curl -I http://localhost:3001/api/...` shows headers |
+| S5 | [x] fix(client): disable source maps in production build | `client/vite.config.ts`: `build: { sourcemap: false }` | `npm run build` in `client/` — no `.map` files in `dist/` |
