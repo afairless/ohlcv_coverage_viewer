@@ -1,5 +1,6 @@
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import { resolve } from 'path';
+import type { PreOffset, PostOffset } from '@shared/types';
 
 let _db: DuckDBInstance | null = null;
 
@@ -32,17 +33,32 @@ export async function query<T>(sql: string): Promise<T[]> {
   }
 }
 
-export function parquetPath(window: string, table: string): string {
+// __dirname = ohlcv_missing_viz/server/src/
+// 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/
+export function prePath(pre: PreOffset, table: string): string {
   return resolve(
     __dirname,
     '../../..',
-    'manual_gaps',
+    'ohlcv_gaps_by_scan',
     'output',
-    window,
+    `offset_-${pre}`,
     `${table}.parquet`,
   );
 }
 
+export function postPath(post: PostOffset, table: string): string {
+  return resolve(
+    __dirname,
+    '../../..',
+    'ohlcv_gaps_by_scan',
+    'output',
+    `offset_${post}`,
+    `${table}.parquet`,
+  );
+}
+
+// Path to the user-editable categories file at the coverage_explorer/ root.
+// 1 up → server/  |  2 up → coverage_explorer/
 export const categoriesPath = resolve(
   __dirname,
   '../..',
