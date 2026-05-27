@@ -1,6 +1,6 @@
 # Coverage Explorer — Architecture
-**Document date:** 2026-05-24  
-**Status:** Ready for implementation
+**Document date:** 2026-05-26  
+**Status:** Current
 
 Read this document first. It defines the system contract — shared types, API routes, and data sources — that both the backend and frontend depend on. Implementation details live in `BACKEND.md` and `FRONTEND.md`.
 
@@ -8,7 +8,7 @@ Read this document first. It defines the system contract — shared types, API r
 
 ## 1. Purpose
 
-The Coverage Explorer is an interactive browser-based tool for auditing the completeness of the OHLCV equity price dataset against equity scan history. The upstream pipeline (`manual_gaps/src/check_bad_dates_TI_data.py`) produces pre-computed parquet files for five lookback windows (1w, 2w, 4w, 12w, 24w). This tool reads those files and makes them navigable without re-running any pipeline code.
+The Coverage Explorer is an interactive browser-based tool for auditing the completeness of the OHLCV equity price dataset against equity scan history. The upstream pipeline (`ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`) produces pre-computed parquet files for pre-scan and post-scan offset windows. This tool reads those files and makes them navigable without re-running any pipeline code.
 
 **Core questions the tool answers:**
 - For a given symbol, on which specific dates is price history present or absent within its scan windows?
@@ -21,8 +21,12 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 ## 2. Scope
 
 ### In scope
-- Five pre-computed parquet output directories: `manual_gaps/output/{1w,2w,4w,12w,24w}/`
-- Four Pipeline 1 tables per window (see Section 4)
+- Ten pre-computed parquet output directories (five pre-scan, five post-scan):
+  - Pre-scan: `offset_-1w/`, `offset_-2w/`, `offset_-4w/`, `offset_-12w/`, `offset_-24w/`
+  - Post-scan: `offset_1d/`, `offset_2d/`, `offset_3d/`, `offset_1w/`, `offset_2w/`
+- A _pre-scan offset_ covers the lookback window before each scan date; a _post-scan offset_ covers the forward window from each scan date. Exact interval definitions live with the Python pipeline.
+- The user selects a pre-scan offset, a post-scan offset, or both. When both are selected the two windows are merged into a single coverage metric (summed total_dates and dates_present).
+- Four Pipeline 1 tables per offset directory (see Section 4)
 - Interactive filtering, selection, and cross-window comparison
 - Plot image export via Plotly's built-in toolbar
 
@@ -54,12 +58,12 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 │                          │   GET /api/...          │                             │
 │  React + TypeScript      │                         │  @duckdb/node-api           │
 │  Plotly.js               │                         │  reads parquet files        │
-│  Zustand (filter state)  │                         │  from manual_gaps/output/   │
+│  Zustand (filter state)  │                         │  from ohlcv_gaps_by_scan/output/   │
 │  TanStack Query (cache)  │                         │  node-cache (response cache)│
 └──────────────────────────┘                         └─────────────────────────────┘
          ▲                                                        ▲
     Vite dev server                                      parquet files on disk
-    (port 5173)                                          (manual_gaps/output/)
+    (port 5173)                                          (ohlcv_gaps_by_scan/output/)
     proxies /api/* →
     Express (port 3001)
 ```
@@ -72,9 +76,9 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 
 ## 4. Data Sources
 
-All parquet files are written by `manual_gaps/src/check_bad_dates_TI_data.py`. The Express server reads them from `../manual_gaps/output/` relative to the `coverage_explorer/` directory root.
+All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`. The Express server reads them from `../ohlcv_gaps_by_scan/output/` relative to the `coverage_explorer/` directory root.
 
-### Per-window tables (five copies, one per window)
+### Per-offset tables (ten directories, four tables each)
 
 **`ohlcv_prop_days_present_df.parquet`** — pre-aggregated coverage summary, one row per symbol.
 
@@ -129,8 +133,33 @@ All interfaces live in `shared/types.ts`. Both `server/` and `client/` import fr
 ```typescript
 // shared/types.ts
 
-export type WindowSize = '1w' | '2w' | '4w' | '12w' | '24w';
-export const WINDOWS: WindowSize[] = ['1w', '2w', '4w', '12w', '24w'];
+export type PreOffset = '1w' | '2w' | '4w' | '12w' | '24w';
+export const PRE_OFFSETS: PreOffset[] = ['1w', '2w', '4w', '12w', '24w'];
+
+export type PostOffset = '1d' | '2d' | '3d' | '1w' | '2w';
+export const POST_OFFSETS: PostOffset[] = ['1d', '2d', '3d', '1w', '2w'];
+
+// The active window selection. At least one of pre/post must be non-null.
+export interface WindowConfig {
+  pre: PreOffset | null;
+  post: PostOffset | null;
+}
+
+// Stable string for cache keys and URL params: "pre=24w&post=null"
+export function windowConfigKey(cfg: WindowConfig): string {
+  return `pre=${cfg.pre ?? 'null'}&post=${cfg.post ?? 'null'}`;
+}
+
+// Maps PreOffset to its output directory name (e.g. '1w' → 'offset_-1w')
+export function preDir(pre: PreOffset): string { return `offset_-${pre}`; }
+// Maps PostOffset to its output directory name (e.g. '1d' → 'offset_1d')
+export function postDir(post: PostOffset): string { return `offset_${post}`; }
+
+// The five pre-scan-only configs, used by the Across Windows comparison tab
+export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
+  pre,
+  post: null,
+}));
 
 // Returned by /api/symbol-summary
 // Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
@@ -141,6 +170,7 @@ export interface SymbolSummaryRow {
   coverage_rate: number;
   all_ohlcv_dates_present: boolean;
   scan_count: number;        // number of TI scan intervals for this symbol
+  scan_count_no_gaps: number; // scan intervals fully covered (all_ohlcv_dates_present)
 }
 
 // Returned by /api/gap-stats
@@ -160,7 +190,6 @@ export interface PresenceRow {
   symbol: string;
   date: string;              // 'YYYY-MM-DD'
   ohlcv_present: boolean;
-  end_date: string;          // 'YYYY-MM-DD' — scan window boundary
 }
 
 // Returned by /api/scan-intervals
@@ -192,7 +221,7 @@ export interface SymbolCategory {
 
 // Derived client-side by useGlobalStats; never sent over the API
 export interface GlobalStats {
-  window: WindowSize;
+  config: WindowConfig;
   symbolsShown: number;
   symbolsTotal: number;
   meanCoverage: number;
@@ -216,19 +245,19 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 
 | Method | Route | Query params | Response type | Cached |
 |--------|-------|-------------|---------------|--------|
-| GET | `/api/symbol-summary` | `window` | `SymbolSummaryRow[]` | Yes |
-| GET | `/api/gap-stats` | `window` | `GapStatsRow[]` | Yes |
-| GET | `/api/year-month-coverage` | `window` | `YearMonthCoverageRow[]` | Yes |
-| GET | `/api/presence` | `window`, `symbols` (CSV, required) | `PresenceRow[]` | No |
-| GET | `/api/scan-intervals` | `window`, `symbols` (CSV, optional) | `ScanIntervalRow[]` | No |
-| GET | `/api/outside-window` | `window`, `symbols` (CSV, optional) | `OutsideWindowRow[]` | No |
+| GET | `/api/symbol-summary` | `pre`, `post` | `SymbolSummaryRow[]` | Yes |
+| GET | `/api/gap-stats` | `pre`, `post` | `GapStatsRow[]` | Yes |
+| GET | `/api/year-month-coverage` | `pre`, `post` | `YearMonthCoverageRow[]` | Yes |
+| GET | `/api/presence` | `pre`, `post`, `symbols` (JSON body, required) | `PresenceRow[]` | No |
+| GET | `/api/scan-intervals` | `pre`, `post`, `symbols` (JSON body, optional) | `ScanIntervalRow[]` | No |
+| GET | `/api/outside-window` | `pre`, `post`, `symbols` (JSON body, optional) | `OutsideWindowRow[]` | No |
 | GET | `/api/categories` | — | `SymbolCategory[]` | Yes |
 
 **Parameter rules:**
-- `window` is required on all windowed endpoints; valid values are `'1w' | '2w' | '4w' | '12w' | '24w'`; returns 400 if missing or invalid.
-- `symbols` is a comma-separated lowercase ticker list. When **required**, an empty or absent value returns 400. When **optional** (scan-intervals, outside-window), omitting it returns data for all symbols in the window.
+- `pre` and `post` are query params on all windowed endpoints. Valid values: `pre ∈ {1w, 2w, 4w, 12w, 24w} | null`; `post ∈ {1d, 2d, 3d, 1w, 2w} | null`. Pass `null` (the string `"null"`) to omit a side. At least one must be non-null; returns 400 if both are null or either has an invalid value.
+- `symbols` is passed in the JSON request body as a string array. When **required** (presence), an empty or absent value returns 400. When **optional** (scan-intervals, outside-window), omitting it returns data for all symbols.
 - All dates in responses are serialized as `'YYYY-MM-DD'` strings.
-- Cached endpoints are computed once per server lifetime (TTL = 0 in node-cache).
+- Cached endpoints are keyed by `windowConfigKey(config)` and computed once per server lifetime (TTL = 0 in node-cache).
 
 ---
 
@@ -255,7 +284,8 @@ coverage_explorer/
 │   │   │   ├── coverage.ts
 │   │   │   ├── gaps.ts
 │   │   │   ├── presence.ts
-│   │   │   └── categories.ts
+│   │   │   ├── categories.ts
+│   │   │   └── parseWindowConfig.ts
 │   │   └── queries/
 │   │       ├── symbolSummary.ts
 │   │       ├── gapStats.ts
@@ -320,7 +350,6 @@ coverage_explorer/
 │   │           ├── ScanCoverageScatter.tsx   ← Plot I
 │   │           ├── RollingCoverage.tsx       ← Plot J
 │   │           ├── YearlyCoverageBar.tsx     ← Plot K
-│   │           ├── WindowComparisonBar.tsx   ← Plot L
 │   │           ├── CoverageVsWindowLine.tsx  ← Plot M
 │   │           └── CrossWindowHeatmap.tsx    ← Plot N
 │   └── tests/

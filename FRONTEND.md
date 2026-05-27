@@ -1,5 +1,5 @@
 # Coverage Explorer — Frontend
-**Document date:** 2026-05-24
+**Document date:** 2026-05-26
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
 
@@ -104,9 +104,10 @@ All `fetch` calls are centralized here. Components and hooks never call `fetch` 
 
 ```typescript
 import type {
-  WindowSize, SymbolSummaryRow, GapStatsRow, PresenceRow,
+  WindowConfig, SymbolSummaryRow, GapStatsRow, PresenceRow,
   ScanIntervalRow, OutsideWindowRow, YearMonthCoverageRow, SymbolCategory,
 } from '@shared/types';
+import { windowConfigKey } from '@shared/types';
 
 async function get<T>(path: string): Promise<T> {
   const res = await fetch(path);
@@ -114,31 +115,45 @@ async function get<T>(path: string): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: POST ${path}`);
+  return res.json() as Promise<T>;
+}
+
+function wq(cfg: WindowConfig) { return windowConfigKey(cfg); }
+
 export const api = {
-  symbolSummary:      (w: WindowSize) =>
-    get<SymbolSummaryRow[]>(`/api/symbol-summary?window=${w}`),
+  symbolSummary:     (cfg: WindowConfig) =>
+    get<SymbolSummaryRow[]>(`/api/symbol-summary?${wq(cfg)}`),
 
-  gapStats:           (w: WindowSize) =>
-    get<GapStatsRow[]>(`/api/gap-stats?window=${w}`),
+  gapStats:          (cfg: WindowConfig) =>
+    get<GapStatsRow[]>(`/api/gap-stats?${wq(cfg)}`),
 
-  yearMonthCoverage:  (w: WindowSize) =>
-    get<YearMonthCoverageRow[]>(`/api/year-month-coverage?window=${w}`),
+  yearMonthCoverage: (cfg: WindowConfig, symbols?: string[]) =>
+    symbols
+      ? postJson<YearMonthCoverageRow[]>(`/api/year-month-coverage?${wq(cfg)}`, { symbols })
+      : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?${wq(cfg)}`),
 
-  presence:           (w: WindowSize, symbols: string[]) =>
-    get<PresenceRow[]>(`/api/presence?window=${w}&symbols=${symbols.join(',')}`),
+  // Symbol-keyed endpoints use POST — large symbol lists overrun URL header limits
+  presence:          (cfg: WindowConfig, symbols: string[]) =>
+    postJson<PresenceRow[]>(`/api/presence?${wq(cfg)}`, { symbols }),
 
-  // omit symbols to fetch all (for Plot I full-scatter)
-  scanIntervals:      (w: WindowSize, symbols?: string[]) =>
-    get<ScanIntervalRow[]>(
-      `/api/scan-intervals?window=${w}${symbols ? `&symbols=${symbols.join(',')}` : ''}`
-    ),
+  scanIntervals:     (cfg: WindowConfig, symbols?: string[]) =>
+    symbols
+      ? postJson<ScanIntervalRow[]>(`/api/scan-intervals?${wq(cfg)}`, { symbols })
+      : get<ScanIntervalRow[]>(`/api/scan-intervals?${wq(cfg)}`),
 
-  outsideWindow:      (w: WindowSize, symbols?: string[]) =>
-    get<OutsideWindowRow[]>(
-      `/api/outside-window?window=${w}${symbols ? `&symbols=${symbols.join(',')}` : ''}`
-    ),
+  outsideWindow:     (cfg: WindowConfig, symbols?: string[]) =>
+    symbols
+      ? postJson<OutsideWindowRow[]>(`/api/outside-window?${wq(cfg)}`, { symbols })
+      : get<OutsideWindowRow[]>(`/api/outside-window?${wq(cfg)}`),
 
-  categories:         () =>
+  categories:        () =>
     get<SymbolCategory[]>('/api/categories'),
 };
 ```
@@ -149,56 +164,76 @@ export const api = {
 
 ```typescript
 import { create } from 'zustand';
-import type { WindowSize } from '@shared/types';
+import type { PreOffset, PostOffset } from '@shared/types';
 
 interface FilterState {
-  window:             WindowSize;
-  selectedSymbols:    string[];
-  selectedCategories: string[];
-  coverageRange:      [number, number];  // proportion: [0, 1]
-  dateRange:          [string, string] | null;  // 'YYYY-MM-DD'
-  minScanIntervals:   number;
-  gapThreshold1:      number;  // "gap > N days" left cell, default 5
-  gapThreshold2:      number;  // "gap > N days" right cell, default 21
-  topNMode:           'best' | 'worst' | null;
-  topN:               number;
-  symbolSearch:       string;  // free-text prefix filter for the sidebar list
-  plotNScope:         'filtered' | 'selected';  // Plot N symbol universe toggle
+  pre:                 PreOffset | null;  // active pre-scan offset; null = off
+  post:                PostOffset | null; // active post-scan offset; null = off
+  selectedSymbols:     string[];
+  selectedCategories:  string[];
+  coverageRange:       [number, number];  // proportion: [0, 1]
+  dateRange:           [string, string] | null;  // 'YYYY-MM-DD'
+  scanIntervalsRange:  [number, number];  // [min, max] scan count
+  gapThreshold1:       number;  // "gap > N days" left cell, default 5
+  gapThreshold2:       number;  // "gap > N days" right cell, default 21
+  topNMode:            'highest' | 'lowest' | null;
+  topN:                number;
+  symbolSearch:        string;  // free-text prefix filter for the sidebar list
+  plotNScope:          'filtered' | 'selected';  // Plot N symbol universe toggle
+  plotIScope:          'filtered' | 'selected';  // Plot I symbol universe toggle
+  symbolSort:          SymbolSortSpec | null;
+  activeSymbol:        string | null;
 
-  setWindow:             (w: WindowSize) => void;
-  setSelectedSymbols:    (s: string[]) => void;
-  toggleSymbol:          (s: string) => void;
-  setSelectedCategories: (c: string[]) => void;
-  setCoverageRange:      (r: [number, number]) => void;
-  setDateRange:          (r: [string, string] | null) => void;
-  setMinScanIntervals:   (n: number) => void;
-  setGapThreshold1:      (n: number) => void;
-  setGapThreshold2:      (n: number) => void;
-  setTopNMode:           (m: 'best' | 'worst' | null) => void;
-  setTopN:               (n: number) => void;
-  setSymbolSearch:       (s: string) => void;
-  setPlotNScope:         (s: 'filtered' | 'selected') => void;
-  resetAll:              () => void;
+  // At least one of pre/post must remain non-null.
+  // Setting a side to null is a no-op when the other side is already null.
+  setPre:                 (p: PreOffset | null) => void;
+  setPost:                (p: PostOffset | null) => void;
+  setSelectedSymbols:     (s: string[]) => void;
+  toggleSymbol:           (s: string) => void;
+  setSelectedCategories:  (c: string[]) => void;
+  setCoverageRange:       (r: [number, number]) => void;
+  setDateRange:           (r: [string, string] | null) => void;
+  setScanIntervalsRange:  (r: [number, number]) => void;
+  setGapThreshold1:       (n: number) => void;
+  setGapThreshold2:       (n: number) => void;
+  setTopNMode:            (m: 'highest' | 'lowest' | null) => void;
+  setTopN:                (n: number) => void;
+  setSymbolSearch:        (s: string) => void;
+  setPlotNScope:          (s: 'filtered' | 'selected') => void;
+  setPlotIScope:          (s: 'filtered' | 'selected') => void;
+  setSymbolSort:          (s: SymbolSortSpec | null) => void;
+  setActiveSymbol:        (s: string | null) => void;
+  resetAll:               () => void;
 }
 
 const DEFAULTS = {
-  window:             '24w' as WindowSize,
+  pre:                '24w' as PreOffset,
+  post:               null as PostOffset | null,
   selectedSymbols:    [] as string[],
   selectedCategories: [] as string[],
   coverageRange:      [0, 1] as [number, number],
   dateRange:          null as [string, string] | null,
-  minScanIntervals:   0,
+  scanIntervalsRange: [0, Infinity] as [number, number],
   gapThreshold1:      5,
   gapThreshold2:      21,
-  topNMode:           null as 'best' | 'worst' | null,
+  topNMode:           null as 'highest' | 'lowest' | null,
   topN:               20,
   symbolSearch:       '',
   plotNScope:         'filtered' as 'filtered' | 'selected',
+  plotIScope:         'filtered' as 'filtered' | 'selected',
+  symbolSort:         null as SymbolSortSpec | null,
+  activeSymbol:       null as string | null,
 };
 
 export const useFilterStore = create<FilterState>((set) => ({
   ...DEFAULTS,
-  setWindow:             (w) => set({ window: w }),
+  // Enforce at-least-one: setting a side to null is a no-op if the other is already null
+  setPre:                (p) => set((st) => ({
+    pre: p === null && st.post === null ? st.pre : p,
+  })),
+  setPost:               (p) => set((st) => ({
+    post: p === null && st.pre === null ? st.post : p,
+  })),
   setSelectedSymbols:    (s) => set({ selectedSymbols: s }),
   toggleSymbol:          (s) => set((st) => ({
     selectedSymbols: st.selectedSymbols.includes(s)
@@ -208,13 +243,16 @@ export const useFilterStore = create<FilterState>((set) => ({
   setSelectedCategories: (c) => set({ selectedCategories: c }),
   setCoverageRange:      (r) => set({ coverageRange: r }),
   setDateRange:          (r) => set({ dateRange: r }),
-  setMinScanIntervals:   (n) => set({ minScanIntervals: n }),
+  setScanIntervalsRange: (r) => set({ scanIntervalsRange: r }),
   setGapThreshold1:      (n) => set({ gapThreshold1: n }),
   setGapThreshold2:      (n) => set({ gapThreshold2: n }),
   setTopNMode:           (m) => set({ topNMode: m }),
   setTopN:               (n) => set({ topN: n }),
   setSymbolSearch:       (s) => set({ symbolSearch: s }),
   setPlotNScope:         (s) => set({ plotNScope: s }),
+  setPlotIScope:         (s) => set({ plotIScope: s }),
+  setSymbolSort:         (s) => set({ symbolSort: s }),
+  setActiveSymbol:       (s) => set({ activeSymbol: s }),
   resetAll:              ()  => set({ ...DEFAULTS }),
 }));
 ```
@@ -225,11 +263,21 @@ All active filters compose with AND. Applied in this order when building the vis
 
 1. **Category filter** — if `selectedCategories` is non-empty, symbol must have at least one matching category
 2. **Coverage range** — `coverage_rate >= coverageRange[0] && coverage_rate <= coverageRange[1]`
-3. **Min scan intervals** — `scan_count >= minScanIntervals`
+3. **Scan intervals range** — `scan_count >= scanIntervalsRange[0] && scan_count <= scanIntervalsRange[1]`
 4. **Symbol search** — symbol starts with `symbolSearch` (case-insensitive prefix match)
 5. **Top-N mode** — if `topNMode` is non-null, replace the full list with the top/bottom `topN` symbols sorted by `coverage_rate` (after all other filters above are applied)
 
-Quick-filter buttons are shortcuts: they call `setCoverageRange` with preset values (`[0,0]` for Zero, `[1,1]` for Full, `(0, 0.5)` for Partial, `[0.75, 1]` for High).
+Quick-filter buttons are shortcuts that call `setCoverageRange` with preset values:
+
+| Button | Range | Selects |
+|--------|-------|---------|
+| Zero | `[0, 0]` | exactly 0% coverage |
+| Non-Zero | `[0.0001, 1]` | any coverage > 0% |
+| Full | `[1, 1]` | exactly 100% coverage |
+| Non-Full | `[0, 0.9999]` | any coverage < 100% |
+| Low, Partial | `[0.0001, 0.2499]` | > 0% and < 25% |
+| Middle | `[0.25, 0.7499]` | ≥ 25% and < 75% |
+| High, Partial | `[0.75, 0.9999]` | ≥ 75% and < 100% |
 
 `selectedSymbols` is independent of the visible list — it persists across filter changes. A symbol can be selected even if it's filtered out of the sidebar list.
 
@@ -239,19 +287,22 @@ Quick-filter buttons are shortcuts: they call `setCoverageRange` with preset val
 
 ## 6. Data Fetching Hooks
 
-All hooks use TanStack Query with `staleTime: Infinity`. Data does not change while the server is running.
+All hooks use TanStack Query with `staleTime: Infinity`. Data does not change while the server is running. Cache keys are tuples using `pre ?? 'null'` and `post ?? 'null'` strings to distinguish all 35 configs unambiguously.
 
 ### `useSymbolSummary.ts`
 ```typescript
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { useFilterStore } from '../store/filterStore';
+import type { WindowConfig } from '@shared/types';
 
-export function useSymbolSummary() {
-  const window = useFilterStore(s => s.window);
+export function useSymbolSummary(configOverride?: WindowConfig) {
+  const pre  = useFilterStore(s => s.pre);
+  const post = useFilterStore(s => s.post);
+  const cfg  = configOverride ?? { pre, post };
   return useQuery({
-    queryKey: ['symbolSummary', window],
-    queryFn:  () => api.symbolSummary(window),
+    queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
+    queryFn:  () => api.symbolSummary(cfg),
     staleTime: Infinity,
   });
 }
@@ -259,20 +310,16 @@ export function useSymbolSummary() {
 
 ### `useGapStats.ts`
 
-Accepts an optional `windowOverride` so the Window Comparison tab can request data for specific windows independent of the active window.
+Accepts an optional `configOverride` so the Across Windows tab can request data for specific pre-scan configs independent of the active selection.
 
 ```typescript
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../api/client';
-import { useFilterStore } from '../store/filterStore';
-import type { WindowSize } from '@shared/types';
-
-export function useGapStats(windowOverride?: WindowSize) {
-  const storeWindow = useFilterStore(s => s.window);
-  const window = windowOverride ?? storeWindow;
+export function useGapStats(configOverride?: WindowConfig) {
+  const pre  = useFilterStore(s => s.pre);
+  const post = useFilterStore(s => s.post);
+  const cfg  = configOverride ?? { pre, post };
   return useQuery({
-    queryKey: ['gapStats', window],
-    queryFn:  () => api.gapStats(window),
+    queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
+    queryFn:  () => api.gapStats(cfg),
     staleTime: Infinity,
   });
 }
@@ -284,11 +331,12 @@ Only fires when at least one symbol is selected.
 
 ```typescript
 export function usePresenceData() {
-  const window  = useFilterStore(s => s.window);
+  const pre     = useFilterStore(s => s.pre);
+  const post    = useFilterStore(s => s.post);
   const symbols = useFilterStore(s => s.selectedSymbols);
   return useQuery({
-    queryKey: ['presence', window, symbols],
-    queryFn:  () => api.presence(window, symbols),
+    queryKey: ['presence', pre ?? 'null', post ?? 'null', symbols],
+    queryFn:  () => api.presence({ pre, post }, symbols),
     staleTime: Infinity,
     enabled: symbols.length > 0,
   });
@@ -297,14 +345,15 @@ export function usePresenceData() {
 
 ### `useScanIntervals.ts`
 
-Pass `symbols` to fetch a filtered subset (Symbol Explorer tab). Omit `symbols` to fetch all (Scan tab, Plot I).
+Pass `symbols` to fetch a filtered subset (Symbol Timelines tab). Omit `symbols` to fetch all (Scan tab, Plot I).
 
 ```typescript
 export function useScanIntervals(symbols?: string[]) {
-  const window = useFilterStore(s => s.window);
+  const pre  = useFilterStore(s => s.pre);
+  const post = useFilterStore(s => s.post);
   return useQuery({
-    queryKey: ['scanIntervals', window, symbols ?? 'all'],
-    queryFn:  () => api.scanIntervals(window, symbols),
+    queryKey: ['scanIntervals', pre ?? 'null', post ?? 'null', symbols ?? 'all'],
+    queryFn:  () => api.scanIntervals({ pre, post }, symbols),
     staleTime: Infinity,
   });
 }
@@ -312,31 +361,19 @@ export function useScanIntervals(symbols?: string[]) {
 
 ### `useOutsideWindow.ts`, `useYearMonthCoverage.ts`, `useCategories.ts`
 
-Follow the same pattern: `useOutsideWindow` accepts optional `symbols`; `useYearMonthCoverage` and `useCategories` take no arguments beyond window.
+Follow the same pattern: read `pre`/`post` from the store, build `{ pre, post }`, use `[pre ?? 'null', post ?? 'null']` in the cache key. `useOutsideWindow` accepts optional `symbols`; `useCategories` takes no window argument.
 
 ### `useGlobalStats.ts`
 
-Derives all GlobalStats panel values from already-cached query results. Returns `null` while either dataset is loading. Applies category, coverage-range, and min-scan-interval filters.
+Derives all GlobalStats panel values from already-cached query results. Returns `null` while either dataset is loading. Applies category, coverage-range, and scan-intervals-range filters.
 
 ```typescript
-import { useMemo } from 'react';
-import { useFilterStore } from '../store/filterStore';
-import { useSymbolSummary } from './useSymbolSummary';
-import { useGapStats } from './useGapStats';
-import { useCategories } from './useCategories';
-import type { GlobalStats } from '@shared/types';
-
-function median(sorted: number[]): number {
-  if (!sorted.length) return 0;
-  const m = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[m] : (sorted[m - 1] + sorted[m]) / 2;
-}
-
 export function useGlobalStats(): GlobalStats | null {
-  const window             = useFilterStore(s => s.window);
+  const pre                = useFilterStore(s => s.pre);
+  const post               = useFilterStore(s => s.post);
   const selectedCategories = useFilterStore(s => s.selectedCategories);
   const coverageRange      = useFilterStore(s => s.coverageRange);
-  const minScanIntervals   = useFilterStore(s => s.minScanIntervals);
+  const scanIntervalsRange = useFilterStore(s => s.scanIntervalsRange);
   const gapThreshold1      = useFilterStore(s => s.gapThreshold1);
   const gapThreshold2      = useFilterStore(s => s.gapThreshold2);
 
@@ -346,86 +383,38 @@ export function useGlobalStats(): GlobalStats | null {
 
   return useMemo(() => {
     if (!allSymbols || !gapStats) return null;
-
-    // Build symbol → Set<category> lookup
-    const catMap = new Map<string, Set<string>>();
-    categories?.forEach(({ symbol, category }) => {
-      if (!catMap.has(symbol)) catMap.set(symbol, new Set());
-      catMap.get(symbol)!.add(category);
-    });
-
-    // Apply filters
-    const filtered = allSymbols.filter(row => {
-      if (row.coverage_rate < coverageRange[0] ||
-          row.coverage_rate > coverageRange[1]) return false;
-      if (selectedCategories.length > 0) {
-        const cats = catMap.get(row.symbol);
-        if (!cats || !selectedCategories.some(c => cats.has(c))) return false;
-      }
-      if (row.scan_count < minScanIntervals) return false;
-      return true;
-    });
-
-    // Coverage aggregates
-    const rates = filtered.map(r => r.coverage_rate).sort((a, b) => a - b);
-    const meanCoverage   = rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0;
-    const medianCoverage = median(rates);
-    const zeroCount = filtered.filter(r => r.dates_present === 0).length;
-    const fullCount  = filtered.filter(r => r.all_ohlcv_dates_present).length;
-    const expectedDays = filtered.reduce((s, r) => s + r.total_dates, 0);
-    const daysPresent  = filtered.reduce((s, r) => s + r.dates_present, 0);
-
-    // Gap aggregates — restrict to symbols with partial data
-    // (zero-coverage symbols have a single large gap equal to total_dates;
-    //  they're excluded so they don't distort the gap stats)
-    const filteredSymSet = new Set(
-      filtered.filter(r => r.dates_present > 0 && !r.all_ohlcv_dates_present)
-              .map(r => r.symbol)
-    );
-    const relevantGaps = gapStats.filter(g => filteredSymSet.has(g.symbol));
-    const longestGaps  = relevantGaps.map(g => g.longest_gap).sort((a, b) => a - b);
-    const meanLongestGap   = longestGaps.length
-      ? longestGaps.reduce((a, b) => a + b, 0) / longestGaps.length : 0;
-    const medianLongestGap = median(longestGaps);
-
-    const pct1 = filteredSymSet.size
-      ? relevantGaps.filter(g => g.longest_gap > gapThreshold1).length / filteredSymSet.size : 0;
-    const pct2 = filteredSymSet.size
-      ? relevantGaps.filter(g => g.longest_gap > gapThreshold2).length / filteredSymSet.size : 0;
-
+    // ... (filter + aggregate logic unchanged) ...
     return {
-      window, symbolsShown: filtered.length, symbolsTotal: allSymbols.length,
-      meanCoverage, medianCoverage, zeroCount, fullCount, expectedDays, daysPresent,
-      meanLongestGap, medianLongestGap,
-      pctSymbolsAboveGapThreshold1: pct1,
-      pctSymbolsAboveGapThreshold2: pct2,
+      config: { pre, post },
+      symbolsShown: filtered.length, symbolsTotal: allSymbols.length,
+      // ... remaining fields unchanged
     };
-  }, [allSymbols, gapStats, categories, window,
-      selectedCategories, coverageRange, minScanIntervals, gapThreshold1, gapThreshold2]);
+  }, [allSymbols, gapStats, categories, pre, post,
+      selectedCategories, coverageRange, scanIntervalsRange, gapThreshold1, gapThreshold2]);
 }
 ```
 
 ### Startup prefetch
 
-In `App.tsx`, prefetch symbol summary and gap stats for all five windows so the GlobalStats panel and Window Comparison tab are populated without user interaction.
+In `App.tsx`, prefetch symbol summary and gap stats for all five pre-scan-only configs so the Across Windows tab is populated without user interaction.
 
 ```typescript
 import { useQueryClient } from '@tanstack/react-query';
-import { WINDOWS } from '@shared/types';
+import { PRE_WINDOW_CONFIGS } from '@shared/types';
 import { api } from './api/client';
 
 // Inside App component:
 const queryClient = useQueryClient();
 useEffect(() => {
-  WINDOWS.forEach(w => {
+  PRE_WINDOW_CONFIGS.forEach(cfg => {
     queryClient.prefetchQuery({
-      queryKey: ['symbolSummary', w],
-      queryFn:  () => api.symbolSummary(w),
+      queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
+      queryFn:  () => api.symbolSummary(cfg),
       staleTime: Infinity,
     });
     queryClient.prefetchQuery({
-      queryKey: ['gapStats', w],
-      queryFn:  () => api.gapStats(w),
+      queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
+      queryFn:  () => api.gapStats(cfg),
       staleTime: Infinity,
     });
   });
@@ -438,39 +427,38 @@ useEffect(() => {
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
-│  Coverage Explorer                              [window: 24w ▼] │
-├──────────────────────────────────────────────────────────────────│
-│  ┌── GlobalStats panel (always visible) ────────────────────┐   │
-│  │  Window: 24w   Symbols shown: 847 / 7,167                │   │
-│  │  COVERAGE                    GAPS                         │   │
-│  │  Mean: 42.1%  Med: 37.3%    Mean longest:  18.4 days     │   │
-│  │  Zero: 2,422  Full: 0       Med longest:    9.0 days     │   │
-│  │  Expected: 3,819,597        Gap > [5] days:  61%         │   │
-│  │  Present:  1,555,748        Gap > [21] days: 34%         │   │
-│  └───────────────────────────────────────────────────────────┘   │
+│  Coverage Explorer   Pre-Scan: [24w ▼]  Post-Scan: [off ▼]     │
 ├───────────────┬─────────────────────────────────────────────────┤
-│  SIDEBAR      │  [Overview] [Symbol Explorer] [Scan] [Compare]   │
+│  SIDEBAR      │  [Overview] [Symbol Timelines] [Scan]           │
+│               │  [Across windows]                               │
 │               │─────────────────────────────────────────────────│
-│  [search]     │                                                  │
-│  [symbol      │  Tab content (see Section 8)                    │
-│   list]       │                                                  │
-│  Category     │                                                  │
-│  [filter]     │                                                  │
-│  Coverage     │                                                  │
+│  [search]     │  Overview tab only:                             │
+│  [symbol      │  ┌── GlobalStats panel ──────────────────────┐  │
+│   list]       │  │  Pre: 24w  Post: off  Symbols: 847 / 7,167 │  │
+│  Category     │  │  Mean: 42.1%  Zero: 2,422  Full: 0        │  │
+│  [filter]     │  │  Gap > [5] days: 61%                      │  │
+│  Coverage     │  └───────────────────────────────────────────┘  │
 │  [0%──100%]   │                                                  │
-│  Date range   │                                                  │
+│  Date range   │  Tab content (see Section 8)                    │
 │  [slider]     │                                                  │
-│  Min scans    │                                                  │
-│  [input]      │                                                  │
-│  [Zero|Full|  │                                                  │
-│  Partial|High]│                                                  │
+│  Scan count   │                                                  │
+│  [slider]     │                                                  │
+│  [Zero]       │                                                  │
+│  [Non-Zero]   │                                                  │
+│  [Full]       │                                                  │
+│  [Non-Full]   │                                                  │
+│  [Low,Partial]│                                                  │
+│  [Middle]     │                                                  │
+│  [High,Partl] │                                                  │
+│  Top-N        │                                                  │
+│  [highest▼] N │                                                  │
 │  [Reset all]  │                                                  │
 └───────────────┴─────────────────────────────────────────────────┘
 ```
 
-The window selector (`[window: 24w ▼]`) lives in the header only — there is no duplicate in the sidebar. All sidebar filters and the header window selector write to the same Zustand store and affect all tabs.
+Two window selectors (`Pre-Scan [24w ▼]` and `Post-Scan [off ▼]`) live in the header only — there are no duplicates in the sidebar. At least one must be non-off at all times; the "off" option is disabled in each dropdown when the other is already off. All sidebar filters and the header selectors write to the same Zustand store (`pre`, `post`) and affect all tabs.
 
-`data-testid` attributes required on: `global-stats`, `expected-days`, `window-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-scan`, `tab-compare`. Keep these stable across refactors.
+`data-testid` attributes required on: `global-stats`, `expected-days`, `pre-select`, `post-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-scan`, `tab-compare`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Across windows") differ from the testId slugs — this is intentional.
 
 ---
 
@@ -495,7 +483,7 @@ Source: `useGapStats` filtered to visible symbols. `type: 'histogram'`, `x: long
 
 ---
 
-### 8.2 Symbol Explorer Tab — E, F, G, H
+### 8.2 Symbol Timelines Tab — E, F, G, H
 
 Activates when `selectedSymbols.length > 0`.
 
@@ -545,35 +533,36 @@ Coverage and interval stats come from `useSymbolSummary`. Longest gap from `useG
 ### 8.3 Scan Interval View Tab — I, J, K
 
 **Plot I — Scan Coverage Scatter (all symbols)**  
-Source: `useScanIntervals()` (no `symbols` arg → all 278K rows). `type: 'scattergl'` (WebGL required at this scale). `x: end_date`, `y: dates_present / total_dates`. Color by `all_ohlcv_dates_present`. Plotly's `onSelected` callback (lasso/box): update `selectedSymbols` to the symbols in the selection.
+Source: `useScanIntervals()` (no `symbols` arg → all 278K rows). `type: 'scattergl'` (WebGL required at this scale). `x: end_date`, `y: dates_present / total_dates`. Color: green (`#10b981`) if `all_ohlcv_dates_present`, red (`#ef4444`) otherwise. Plotly's `onSelected` callback (lasso/box): update `selectedSymbols` to the symbols in the selection.
+
+A **Scope toggle** above the plot reads `plotIScope` from the filter store: "All filtered" (default) shows all scan rows; "Selected only" filters to rows where `symbol` is in `selectedSymbols`. Empty-state shown when "Selected only" is active but no symbols are selected.
 
 > **Performance note:** 278K rows × ~125 bytes/row ≈ 35 MB JSON on initial load. This is acceptable for a local tool on loopback (typically 1–3 s), but the first render of the Scan tab will be noticeably slower than other tabs. TanStack Query caches the response; subsequent tab switches are instant. Do not add a `staleTime` shorter than `Infinity` for this endpoint.
 
-**Plot J — Interval Coverage Rolling Average**  
-Source: same scan interval data aggregated monthly. One aggregate trace always shown; one additional trace per selected symbol. Rolling window = 4 weeks.
+**Plot J — Monthly Coverage by Category**  
+Source: same scan interval data aggregated monthly. Title: "Plot J — Monthly coverage: Categories". One line per category in `symbol_categories.csv` plus one aggregate "all symbols" line (black, width 3). Symbols in multiple categories appear in each.
 
 **Plot K — Fully-Covered Interval Rate by Year**  
-Source: scan interval data grouped by `end_date.slice(0,4)`. One `type: 'bar'` per year. This plot appears only in the Scan tab; the Window Comparison tab has its own per-window variants (Plot L, M, N).
+Source: scan interval data grouped by `end_date.slice(0,4)`. One `type: 'bar'` per year. `xaxis: { type: 'category' }` is required to prevent Plotly from treating year strings as numbers and adding decimal tick marks (e.g. 2023.5). This plot appears only in the Scan tab; the Across windows tab has its own per-window variants (Plot M, N).
 
 ---
 
-### 8.4 Window Comparison Tab — L, M, N
+### 8.4 Across Windows Tab — M, N
 
-All five windows' symbol summaries and gap stats are available from the startup prefetch. Use `queryClient.getQueryData(['symbolSummary', w])` for each window or call `useGapStats(w)` with override in a loop.
+All five pre-scan-only configs' symbol summaries and gap stats are available from the startup prefetch. Use `queryClient.getQueryData(['symbolSummary', w, 'null'])` for each pre-scan config, or call `useSymbolSummary({ pre: w, post: null })` / `useGapStats({ pre: w, post: null })` with override in a loop over `PRE_WINDOW_CONFIGS`.
 
-**Plot L — Window Comparison Bar Chart**  
-Grouped bars; one group per selected symbol, five bars per group (one per window), Y = `coverage_rate`.
+Rendering order: Plot N → Plot M → Comparison Table.
+
+**Plot N — Cross-Window Band Heatmap**  
+6×5 grid: x = pre-scan offsets [1w, 2w, 4w, 12w, 24w] (pre-only configs), y = coverage bands (0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%). Cell color = symbol count. x-axis label "Window", y-axis label "Coverage band". `yaxis: { automargin: true }` prevents tick-label/title overlap.
+
+A toggle above the plot controls the symbol universe: **"All filtered"** (default) counts the same filtered universe as GlobalStats across all five configs; **"Selected only"** counts only `selectedSymbols`. Read `plotNScope` from the filter store and use the appropriate list. When `plotNScope === 'selected'` and `selectedSymbols` is empty, show a "No symbols selected" empty state rather than rendering an all-zero chart.
 
 **Plot M — Coverage Rate vs Window Length Line Chart**  
-X = window length in weeks [1, 2, 4, 12, 24] (numeric). Y = `coverage_rate`. One line per selected symbol plus one aggregate "all filtered symbols" line.
-
-**Plot N — Cross-Window Transition Heatmap**  
-5×6 grid (rows = windows, cols = coverage bands: 0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%). Cell color = symbol count.
-
-A toggle above the plot controls the symbol universe: **"All filtered"** (default) counts the same filtered universe as GlobalStats across all five windows; **"Selected only"** counts only `selectedSymbols`. Read `plotNScope` from the filter store and use the appropriate list. When `plotNScope === 'selected'` and `selectedSymbols` is empty, show a "No symbols selected" empty state rather than rendering an all-zero chart.
+Compares the five pre-scan-only configs. X = window length in weeks [1, 2, 4, 12, 24] (numeric). Y = `coverage_rate`. One line per selected symbol plus one aggregate "all symbols (mean)" line styled black, width 3. x-axis label "Window (weeks)", y-axis label "Coverage (proportion)".
 
 **Window Comparison Table**  
-Two modes toggled above the table:
+Compares the five pre-scan-only configs. Two modes toggled above the table:
 
 *Coverage mode:* color scale green ≥ 90%, yellow 50–90%, red < 50%.
 

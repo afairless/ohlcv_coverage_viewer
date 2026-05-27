@@ -1,5 +1,5 @@
 # Coverage Explorer — Backend
-**Document date:** 2026-05-24
+**Document date:** 2026-05-26
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
 
@@ -105,14 +105,23 @@ export async function query<T>(sql: string): Promise<T[]> {
 }
 ```
 
-### Parquet path helper
+### Parquet path helpers
 
 ```typescript
-// Resolves to: analysis_pipeline/manual_gaps/output/<window>/<table>.parquet
+import type { PreOffset, PostOffset } from '@shared/types';
+
+// Resolves to: analysis_pipeline/ohlcv_gaps_by_scan/output/offset_-<pre>/<table>.parquet
 // __dirname = coverage_explorer/server/src/
 // 1 up → server/  |  2 up → coverage_explorer/  |  3 up → analysis_pipeline/
-export function parquetPath(window: string, table: string): string {
-  return resolve(__dirname, '../../..', 'manual_gaps', 'output', window, `${table}.parquet`);
+export function prePath(pre: PreOffset, table: string): string {
+  return resolve(__dirname, '../../..', 'ohlcv_gaps_by_scan', 'output',
+    `offset_-${pre}`, `${table}.parquet`);
+}
+
+// Resolves to: analysis_pipeline/ohlcv_gaps_by_scan/output/offset_<post>/<table>.parquet
+export function postPath(post: PostOffset, table: string): string {
+  return resolve(__dirname, '../../..', 'ohlcv_gaps_by_scan', 'output',
+    `offset_${post}`, `${table}.parquet`);
 }
 
 // Path to the user-editable categories file at the coverage_explorer/ root.
@@ -149,178 +158,159 @@ export async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 ## 5. SQL Queries — `server/src/queries/`
 
-Every query function accepts an optional `parquetOverride` argument. Tests pass fixture file paths here; production code omits the argument and uses `parquetPath()`.
+All query functions accept `config: WindowConfig` and dispatch to single-file or combined SQL depending on which offsets are active. Each function also accepts optional `parquetOverride` path(s) for tests.
 
 ### `symbolSummary.ts`
 
-Uses `ohlcv_prop_days_present_df` (pre-aggregated) rather than re-aggregating the 3.8M-row date table. Joins with `ohlcv_present_by_scan_df` to obtain per-symbol scan interval counts.
+Uses `ohlcv_prop_days_present_df` (pre-aggregated) rather than re-aggregating the large date table. Joins with `ohlcv_present_by_scan_df` to obtain per-symbol scan interval counts.
+
+Single-file (pre-only or post-only): straightforward SELECT with LEFT JOIN.
+
+Combined (both offsets active): FULL OUTER JOIN on `symbol` to merge the two summary tables, UNION ALL for scan intervals.
 
 ```typescript
-import { query, parquetPath } from '../db';
-import type { SymbolSummaryRow } from '@shared/types';
+import { query, prePath, postPath } from '../db';
+import type { WindowConfig, SymbolSummaryRow } from '@shared/types';
 
 export async function querySymbolSummary(
-  window: string,
-  parquetOverride?: { summary?: string; scans?: string }
+  config: WindowConfig,
+  parquetOverride?: { preSummary?: string; postSummary?: string;
+                      preScans?: string; postScans?: string }
 ): Promise<SymbolSummaryRow[]> {
-  const summaryFile = parquetOverride?.summary ?? parquetPath(window, 'ohlcv_prop_days_present_df');
-  const scansFile   = parquetOverride?.scans   ?? parquetPath(window, 'ohlcv_present_by_scan_df');
+  const { pre, post } = config;
+
+  if (pre && !post) {
+    // Pre-only — single file
+    const summaryFile = parquetOverride?.preSummary ?? prePath(pre, 'ohlcv_prop_days_present_df');
+    const scansFile   = parquetOverride?.preScans   ?? prePath(pre, 'ohlcv_present_by_scan_df');
+    return query<SymbolSummaryRow>(`
+      SELECT p.symbol, p.count::int AS total_dates, p.sum::int AS dates_present,
+             p.prop AS coverage_rate, (p.prop = 1.0) AS all_ohlcv_dates_present,
+             COALESCE(s.scan_count, 0)::int         AS scan_count,
+             COALESCE(s.scan_count_no_gaps, 0)::int AS scan_count_no_gaps
+      FROM read_parquet('${summaryFile}') p
+      LEFT JOIN (
+        SELECT symbol,
+               COUNT(*) FILTER (WHERE all_ohlcv_dates_present) AS scan_count_no_gaps,
+               COUNT(*)                                         AS scan_count
+        FROM read_parquet('${scansFile}') GROUP BY symbol
+      ) s ON p.symbol = s.symbol
+      ORDER BY p.symbol
+    `);
+  }
+
+  if (!pre && post) {
+    // Post-only — same query against postPath
+    const summaryFile = parquetOverride?.postSummary ?? postPath(post, 'ohlcv_prop_days_present_df');
+    const scansFile   = parquetOverride?.postScans   ?? postPath(post, 'ohlcv_present_by_scan_df');
+    // ... identical SQL substituting postPath files
+  }
+
+  // Combined — FULL OUTER JOIN on symbol for summary, UNION ALL for scans
+  const preSummary  = parquetOverride?.preSummary  ?? prePath(pre!, 'ohlcv_prop_days_present_df');
+  const postSummary = parquetOverride?.postSummary ?? postPath(post!, 'ohlcv_prop_days_present_df');
+  const preScans    = parquetOverride?.preScans    ?? prePath(pre!, 'ohlcv_present_by_scan_df');
+  const postScans   = parquetOverride?.postScans   ?? postPath(post!, 'ohlcv_present_by_scan_df');
   return query<SymbolSummaryRow>(`
-    SELECT p.symbol,
-           p.total_dates,
-           p.dates_present,
-           p.coverage_rate,
-           p.all_ohlcv_dates_present,
-           COALESCE(s.scan_count, 0)::int AS scan_count
-    FROM read_parquet('${summaryFile}') p
-    LEFT JOIN (
-      SELECT symbol, COUNT(*) AS scan_count
-      FROM read_parquet('${scansFile}')
-      GROUP BY symbol
-    ) s ON p.symbol = s.symbol
-    ORDER BY p.symbol
+    WITH prop AS (
+      SELECT COALESCE(a.symbol, b.symbol) AS symbol,
+             (COALESCE(a.count,0) + COALESCE(b.count,0))::int AS total_dates,
+             (COALESCE(a.sum,0)   + COALESCE(b.sum,0))::int   AS dates_present,
+             (COALESCE(a.sum,0)+COALESCE(b.sum,0))::double /
+               NULLIF((COALESCE(a.count,0)+COALESCE(b.count,0))::double,0) AS coverage_rate
+      FROM read_parquet('${preSummary}') a
+      FULL OUTER JOIN read_parquet('${postSummary}') b ON a.symbol = b.symbol
+    ),
+    scans AS (
+      SELECT symbol,
+             COUNT(DISTINCT end_date)                                    AS scan_count,
+             COUNT(DISTINCT end_date) FILTER (WHERE all_ohlcv_dates_present) AS scan_count_no_gaps
+      FROM (
+        SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${preScans}')
+        UNION ALL
+        SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${postScans}')
+      ) x GROUP BY symbol
+    )
+    SELECT p.symbol, p.total_dates, p.dates_present, p.coverage_rate,
+           (p.coverage_rate = 1.0)          AS all_ohlcv_dates_present,
+           COALESCE(s.scan_count,0)::int         AS scan_count,
+           COALESCE(s.scan_count_no_gaps,0)::int AS scan_count_no_gaps
+    FROM prop p LEFT JOIN scans s ON p.symbol = s.symbol ORDER BY p.symbol
   `);
 }
 ```
 
 ### `gapStats.ts`
 
-Gaps-and-islands SQL pattern. Only symbols with at least one missing day (`ohlcv_present = false`) appear in the result. Fully-covered symbols (no gaps) are absent from this table — callers must join with `SymbolSummaryRow` to distinguish them from zero-coverage symbols.
+Gaps-and-islands SQL pattern on `ohlcv_present_by_date_df`. Only symbols with at least one missing day appear in the result. Combined: UNION ALL + GROUP BY MAX(ohlcv_present) to deduplicate dates before running the islands logic.
 
 ```typescript
-import { query, parquetPath } from '../db';
-import type { GapStatsRow } from '@shared/types';
+import { query, prePath, postPath } from '../db';
+import type { WindowConfig, GapStatsRow } from '@shared/types';
 
 export async function queryGapStats(
-  window: string,
-  parquetOverride?: string
+  config: WindowConfig,
+  parquetOverride?: { pre?: string; post?: string }
 ): Promise<GapStatsRow[]> {
-  const file = parquetOverride ?? parquetPath(window, 'ohlcv_present_by_date_df');
+  // Build a source CTE: single file or UNION ALL + deduplicate
+  const sourceSQL = buildDateSourceSQL(config, parquetOverride, 'ohlcv_present_by_date_df');
   return query<GapStatsRow>(`
-    WITH gaps AS (
+    WITH src AS (${sourceSQL}),
+    gaps AS (
       SELECT symbol,
              ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date) -
-             ROW_NUMBER() OVER (PARTITION BY symbol, ohlcv_present ORDER BY date)
-               AS island_id
-      FROM read_parquet('${file}')
-      WHERE NOT ohlcv_present
+             ROW_NUMBER() OVER (PARTITION BY symbol, ohlcv_present ORDER BY date) AS island_id
+      FROM src WHERE NOT ohlcv_present
     ),
     run_lengths AS (
-      SELECT symbol, COUNT(*) AS run_length
-      FROM gaps
-      GROUP BY symbol, island_id
+      SELECT symbol, COUNT(*) AS run_length FROM gaps GROUP BY symbol, island_id
     )
     SELECT symbol,
            MAX(run_length)::int    AS longest_gap,
            COUNT(*)::int           AS n_gaps,
            AVG(run_length)::double AS mean_gap_length
-    FROM run_lengths
-    GROUP BY symbol
-    ORDER BY symbol
+    FROM run_lengths GROUP BY symbol ORDER BY symbol
   `);
 }
 ```
 
 ### `presenceData.ts`
 
-```typescript
-import { query, parquetPath } from '../db';
-import type { PresenceRow } from '@shared/types';
+Combined: UNION ALL the two date tables then GROUP BY MAX(ohlcv_present) so a date present in either window counts as present.
 
+```typescript
 export async function queryPresenceData(
-  window: string,
+  config: WindowConfig,
   symbols: string[],
-  parquetOverride?: string
+  parquetOverride?: { pre?: string; post?: string }
 ): Promise<PresenceRow[]> {
-  const file = parquetOverride ?? parquetPath(window, 'ohlcv_present_by_date_df');
   const inList = symbols.map(s => `'${s}'`).join(', ');
+  const sourceSQL = buildDateSourceSQL(config, parquetOverride, 'ohlcv_present_by_date_df',
+    `symbol IN (${inList})`);
   return query<PresenceRow>(`
-    SELECT symbol,
-           date::varchar     AS date,
-           ohlcv_present,
-           end_date::varchar AS end_date
-    FROM read_parquet('${file}')
-    WHERE symbol IN (${inList})
-    ORDER BY symbol, date
+    WITH src AS (${sourceSQL})
+    SELECT symbol, date::varchar AS date, ohlcv_present
+    FROM src ORDER BY symbol, date
   `);
 }
 ```
 
-### `scanIntervals.ts`
+### `scanIntervals.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts`
 
-`symbols = null` returns all symbols (used by Plot I's full-dataset scatter).
+Follow the same UNION ALL pattern for combined configs. `scanIntervals` passes `symbols = null` to fetch all (Plot I full scatter). `yearMonthCoverage` aggregates by year_month after deduplication.
 
-```typescript
-import { query, parquetPath } from '../db';
-import type { ScanIntervalRow } from '@shared/types';
+### `categories.ts`
 
-export async function queryScanIntervals(
-  window: string,
-  symbols: string[] | null,
-  parquetOverride?: string
-): Promise<ScanIntervalRow[]> {
-  const file = parquetOverride ?? parquetPath(window, 'ohlcv_present_by_scan_df');
-  const where = symbols
-    ? `WHERE symbol IN (${symbols.map(s => `'${s}'`).join(', ')})`
-    : '';
-  return query<ScanIntervalRow>(`
-    SELECT symbol,
-           end_date::varchar AS end_date,
-           total_dates,
-           dates_present,
-           all_ohlcv_dates_present
-    FROM read_parquet('${file}')
-    ${where}
-    ORDER BY symbol, end_date
-  `);
-}
-```
-
-### `outsideWindow.ts`
-
-Same optional-symbols pattern as `scanIntervals`.
+Unchanged — reads `symbol_categories.csv`, not a parquet file.
 
 ```typescript
-import { query, parquetPath } from '../db';
-import type { OutsideWindowRow } from '@shared/types';
+import { query, categoriesPath } from '../db';
+import type { SymbolCategory } from '@shared/types';
 
-export async function queryOutsideWindow(
-  window: string,
-  symbols: string[] | null,
-  parquetOverride?: string
-): Promise<OutsideWindowRow[]> {
-  const file = parquetOverride ?? parquetPath(window, 'ohlcv_with_no_scan_date_match_df');
-  const where = symbols
-    ? `WHERE symbol IN (${symbols.map(s => `'${s}'`).join(', ')})`
-    : '';
-  return query<OutsideWindowRow>(`
-    SELECT symbol, date::varchar AS date
-    FROM read_parquet('${file}')
-    ${where}
-  `);
-}
-```
-
-### `yearMonthCoverage.ts`
-
-Aggregates across all symbols. The response is cached server-side; sidebar filters are not applied — the heatmap always shows the whole-universe aggregate.
-
-```typescript
-import { query, parquetPath } from '../db';
-import type { YearMonthCoverageRow } from '@shared/types';
-
-export async function queryYearMonthCoverage(
-  window: string,
-  parquetOverride?: string
-): Promise<YearMonthCoverageRow[]> {
-  const file = parquetOverride ?? parquetPath(window, 'ohlcv_present_by_date_df');
-  return query<YearMonthCoverageRow>(`
-    SELECT strftime(date, '%Y-%m') AS year_month,
-           AVG(ohlcv_present::double) AS coverage_rate
-    FROM read_parquet('${file}')
-    GROUP BY year_month
-    ORDER BY year_month
-  `);
+export async function queryCategories(): Promise<SymbolCategory[]> {
+  return query<SymbolCategory>(
+    `SELECT symbol, category FROM read_csv('${categoriesPath}', header=true)`
+  );
 }
 ```
 
@@ -341,18 +331,23 @@ export async function queryCategories(): Promise<SymbolCategory[]> {
 
 ## 6. Routes — `server/src/routes/`
 
-All routes share a common validation pattern: check `window`, return 400 for invalid values. The `parseSymbols` helper is defined once in `presence.ts` and imported where needed.
+All windowed routes share a common validation helper `parseWindowConfig` defined in `parseWindowConfig.ts`. The `parseSymbols` helper is defined once in `presence.ts` and imported where needed.
+
+### `parseWindowConfig.ts`
 
 ```typescript
-// Shared helper — used in presence.ts, also exported for scan-intervals and outside-window
-// Allowlist guards against SQL injection: only letters, digits, hyphen, dot (covers BRK.B etc.)
-const TICKER_RE = /^[a-z0-9.\-]+$/;
+import type { ParsedQs } from 'qs';
+import { PRE_OFFSETS, POST_OFFSETS, type WindowConfig, type PreOffset, type PostOffset } from '@shared/types';
 
-export function parseSymbols(raw: unknown): string[] | null {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  const candidates = raw.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  const valid = candidates.filter(s => TICKER_RE.test(s));
-  return valid.length ? valid : null;
+export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
+  const preRaw  = typeof q.pre  === 'string' ? q.pre  : null;
+  const postRaw = typeof q.post === 'string' ? q.post : null;
+  const pre  = preRaw  && preRaw  !== 'null' ? preRaw  as PreOffset  : null;
+  const post = postRaw && postRaw !== 'null' ? postRaw as PostOffset : null;
+  if (pre  !== null && !PRE_OFFSETS.includes(pre))   return null;
+  if (post !== null && !POST_OFFSETS.includes(post)) return null;
+  if (pre === null && post === null) return null;  // at-least-one required
+  return { pre, post };
 }
 ```
 
@@ -363,26 +358,29 @@ import { Router } from 'express';
 import { cached } from '../cache';
 import { querySymbolSummary } from '../queries/symbolSummary';
 import { queryYearMonthCoverage } from '../queries/yearMonthCoverage';
-import { WINDOWS, type WindowSize } from '@shared/types';
+import { windowConfigKey } from '@shared/types';
+import { parseWindowConfig } from './parseWindowConfig';
 
 export const coverageRouter = Router();
 
-coverageRouter.get('/symbol-summary', async (req, res) => {
-  const { window } = req.query;
-  if (!WINDOWS.includes(window as WindowSize))
-    return res.status(400).json({ error: 'invalid window' });
-  const data = await cached(`symbol-summary:${window}`,
-    () => querySymbolSummary(window as string));
-  res.json(data);
+coverageRouter.get('/symbol-summary', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const data = await cached(`symbol-summary:${windowConfigKey(config)}`,
+      () => querySymbolSummary(config));
+    res.json(data);
+  } catch (err) { next(err); }
 });
 
-coverageRouter.get('/year-month-coverage', async (req, res) => {
-  const { window } = req.query;
-  if (!WINDOWS.includes(window as WindowSize))
-    return res.status(400).json({ error: 'invalid window' });
-  const data = await cached(`ym-coverage:${window}`,
-    () => queryYearMonthCoverage(window as string));
-  res.json(data);
+coverageRouter.get('/year-month-coverage', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const data = await cached(`ym-coverage:${windowConfigKey(config)}`,
+      () => queryYearMonthCoverage(config));
+    res.json(data);
+  } catch (err) { next(err); }
 });
 ```
 
@@ -392,17 +390,19 @@ coverageRouter.get('/year-month-coverage', async (req, res) => {
 import { Router } from 'express';
 import { cached } from '../cache';
 import { queryGapStats } from '../queries/gapStats';
-import { WINDOWS, type WindowSize } from '@shared/types';
+import { windowConfigKey } from '@shared/types';
+import { parseWindowConfig } from './parseWindowConfig';
 
 export const gapsRouter = Router();
 
-gapsRouter.get('/gap-stats', async (req, res) => {
-  const { window } = req.query;
-  if (!WINDOWS.includes(window as WindowSize))
-    return res.status(400).json({ error: 'invalid window' });
-  const data = await cached(`gap-stats:${window}`,
-    () => queryGapStats(window as string));
-  res.json(data);
+gapsRouter.get('/gap-stats', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const data = await cached(`gap-stats:${windowConfigKey(config)}`,
+      () => queryGapStats(config));
+    res.json(data);
+  } catch (err) { next(err); }
 });
 ```
 
@@ -413,40 +413,52 @@ import { Router } from 'express';
 import { queryPresenceData } from '../queries/presenceData';
 import { queryScanIntervals } from '../queries/scanIntervals';
 import { queryOutsideWindow } from '../queries/outsideWindow';
-import { WINDOWS, type WindowSize } from '@shared/types';
+import { parseWindowConfig } from './parseWindowConfig';
 
 export const presenceRouter = Router();
-export function parseSymbols(raw: unknown): string[] | null { ... } // defined above
 
-presenceRouter.get('/presence', async (req, res) => {
-  const { window, symbols } = req.query;
-  if (!WINDOWS.includes(window as WindowSize))
-    return res.status(400).json({ error: 'invalid window' });
-  const syms = parseSymbols(symbols);
-  if (!syms?.length)
-    return res.status(400).json({ error: 'symbols required' });
-  res.json(await queryPresenceData(window as string, syms));
+// Allowlist guards against SQL injection: only letters, digits, hyphen, dot (covers BRK.B etc.)
+const TICKER_RE = /^[a-z0-9.\-]+$/;
+export function parseSymbols(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) && typeof raw !== 'string') return null;
+  const candidates = (Array.isArray(raw) ? raw.join(',') : raw)
+    .split(',').map((s: string) => s.trim().toLowerCase()).filter(Boolean);
+  const valid = candidates.filter((s: string) => TICKER_RE.test(s));
+  return valid.length ? valid : null;
+}
+
+presenceRouter.post('/presence', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const syms = parseSymbols((req.body as { symbols?: unknown }).symbols);
+    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
+    res.json(await queryPresenceData(config, syms));
+  } catch (err) { next(err); }
 });
 
-presenceRouter.get('/scan-intervals', async (req, res) => {
-  const { window, symbols } = req.query;
-  if (!WINDOWS.includes(window as WindowSize))
-    return res.status(400).json({ error: 'invalid window' });
-  // symbols is optional — omit to get all symbols (Plot I full-scatter)
-  const syms = symbols !== undefined ? parseSymbols(symbols) : null;
-  if (symbols !== undefined && !syms?.length)
-    return res.status(400).json({ error: 'invalid symbols' });
-  res.json(await queryScanIntervals(window as string, syms));
+presenceRouter.post('/scan-intervals', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const body = req.body as { symbols?: unknown };
+    const syms = body.symbols !== undefined ? parseSymbols(body.symbols) : null;
+    if (body.symbols !== undefined && !syms?.length)
+      { res.status(400).json({ error: 'invalid symbols' }); return; }
+    res.json(await queryScanIntervals(config, syms));
+  } catch (err) { next(err); }
 });
 
-presenceRouter.get('/outside-window', async (req, res) => {
-  const { window, symbols } = req.query;
-  if (!WINDOWS.includes(window as WindowSize))
-    return res.status(400).json({ error: 'invalid window' });
-  const syms = symbols !== undefined ? parseSymbols(symbols) : null;
-  if (symbols !== undefined && !syms?.length)
-    return res.status(400).json({ error: 'invalid symbols' });
-  res.json(await queryOutsideWindow(window as string, syms));
+presenceRouter.post('/outside-window', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const body = req.body as { symbols?: unknown };
+    const syms = body.symbols !== undefined ? parseSymbols(body.symbols) : null;
+    if (body.symbols !== undefined && !syms?.length)
+      { res.status(400).json({ error: 'invalid symbols' }); return; }
+    res.json(await queryOutsideWindow(config, syms));
+  } catch (err) { next(err); }
 });
 ```
 
@@ -576,7 +588,7 @@ import { Database } from '@duckdb/node-api';
 import { resolve } from 'path';
 
 const OUTPUT_DIR = resolve(__dirname, '.');
-const REAL_DIR   = resolve(__dirname, '../../../../manual_gaps/output/24w');
+const REAL_DIR   = resolve(__dirname, '../../../../ohlcv_gaps_by_scan/output/24w');
 
 async function main() {
   const db = await Database.create(':memory:');
@@ -619,7 +631,7 @@ Commit the `.parquet` files. The `generate.ts` script is for maintenance, not fo
 
 ### Layer 2 — HTTP route tests (`server/tests/routes/`)
 
-Import `app` from `index.ts` and use `supertest`. These tests use the **real parquet files** in `manual_gaps/output/` — they are integration tests, not unit tests.
+Import `app` from `index.ts` and use `supertest`. These tests use the **real parquet files** in `ohlcv_gaps_by_scan/output/` — they are integration tests, not unit tests.
 
 ```typescript
 // server/tests/routes/coverage.test.ts
@@ -628,14 +640,19 @@ import request from 'supertest';
 import { app } from '../../src/index';
 
 describe('GET /api/symbol-summary', () => {
-  it('returns 400 for an invalid window', async () => {
-    const res = await request(app).get('/api/symbol-summary?window=99w');
+  it('returns 400 when both pre and post are null', async () => {
+    const res = await request(app).get('/api/symbol-summary?pre=null&post=null');
     expect(res.status).toBe(400);
     expect(res.body).toHaveProperty('error');
   });
 
-  it('returns a valid SymbolSummaryRow array', async () => {
-    const res = await request(app).get('/api/symbol-summary?window=1w');
+  it('returns 400 for an unknown pre offset', async () => {
+    const res = await request(app).get('/api/symbol-summary?pre=99w&post=null');
+    expect(res.status).toBe(400);
+  });
+
+  it('returns a valid SymbolSummaryRow array (pre-only)', async () => {
+    const res = await request(app).get('/api/symbol-summary?pre=1w&post=null');
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
     const row = res.body[0] as Record<string, unknown>;
@@ -647,29 +664,45 @@ describe('GET /api/symbol-summary', () => {
   });
 
   it('serves the same data on a second call (cache hit)', async () => {
-    const r1 = await request(app).get('/api/symbol-summary?window=1w');
-    const r2 = await request(app).get('/api/symbol-summary?window=1w');
+    const r1 = await request(app).get('/api/symbol-summary?pre=1w&post=null');
+    const r2 = await request(app).get('/api/symbol-summary?pre=1w&post=null');
     expect(r1.body).toEqual(r2.body);
+  });
+
+  it('returns 200 for post-only config', async () => {
+    const res = await request(app).get('/api/symbol-summary?pre=null&post=1d');
+    expect(res.status).toBe(200);
+  });
+
+  it('returns 200 for combined config', async () => {
+    const res = await request(app).get('/api/symbol-summary?pre=1w&post=1d');
+    expect(res.status).toBe(200);
   });
 });
 
-describe('GET /api/presence', () => {
+describe('POST /api/presence', () => {
   it('returns 400 when symbols is missing', async () => {
-    const res = await request(app).get('/api/presence?window=1w');
+    const res = await request(app)
+      .post('/api/presence?pre=1w&post=null')
+      .send({});
     expect(res.status).toBe(400);
   });
 
   it('returns only the requested symbols', async () => {
-    const res = await request(app).get('/api/presence?window=1w&symbols=spy,qqq');
+    const res = await request(app)
+      .post('/api/presence?pre=1w&post=null')
+      .send({ symbols: ['spy', 'qqq'] });
     expect(res.status).toBe(200);
     const syms = [...new Set((res.body as any[]).map(r => r.symbol))].sort();
     expect(syms).toEqual(['qqq', 'spy']);
   });
 });
 
-describe('GET /api/scan-intervals', () => {
+describe('POST /api/scan-intervals', () => {
   it('returns data for all symbols when symbols param is omitted', async () => {
-    const res = await request(app).get('/api/scan-intervals?window=1w');
+    const res = await request(app)
+      .post('/api/scan-intervals?pre=1w&post=null')
+      .send({});
     expect(res.status).toBe(200);
     const syms = new Set((res.body as any[]).map(r => r.symbol));
     expect(syms.size).toBeGreaterThan(100);
@@ -677,4 +710,4 @@ describe('GET /api/scan-intervals', () => {
 });
 ```
 
-**CI note:** Route tests require `manual_gaps/output/` to be present. If running in a CI environment without the real data, substitute a test-only Express app that overrides `parquetPath` to return fixture paths from `server/tests/fixtures/`.
+**CI note:** Route tests require `ohlcv_gaps_by_scan/output/` to be present (specifically `offset_-1w/` and `offset_1d/` for combined tests). If running in a CI environment without the real data, substitute a test-only Express app that overrides `prePath`/`postPath` to return fixture paths from `server/tests/fixtures/`.
