@@ -112,7 +112,7 @@ const TABS: Tab[] = [
   },
   {
     id: 'scan',
-    label: 'Scan',
+    label: 'Broad Trends',
     testId: 'tab-scan',
     render: () => <ScanTab />,
   },

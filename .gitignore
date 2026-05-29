@@ -11,3 +11,5 @@ playwright-report/
 test-results/
 .turbo/
 docs/research/security-evaluation.md
+reports/
+scripts/
