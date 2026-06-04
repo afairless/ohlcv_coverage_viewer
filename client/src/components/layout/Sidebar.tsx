@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Slider from 'rc-slider';
 import 'rc-slider/assets/index.css';
 import { useFilterStore } from '../../store/filterStore';
@@ -15,6 +15,7 @@ export function Sidebar() {
     topN,
     topNMode,
     toggleSymbol,
+    setSelectedSymbols,
     setSelectedCategories,
     setCoverageRange,
     setScanIntervalsRange,
@@ -98,6 +99,8 @@ export function Sidebar() {
     topN,
     catMap,
   ]);
+
+  const selectedSet = useMemo(() => new Set(selectedSymbols), [selectedSymbols]);
 
   function toggleCategory(cat: string) {
     if (selectedCategories.includes(cat)) {
