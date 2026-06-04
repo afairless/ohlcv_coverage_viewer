@@ -102,6 +102,21 @@ export function Sidebar() {
 
   const selectedSet = useMemo(() => new Set(selectedSymbols), [selectedSymbols]);
 
+  const [randomN, setRandomN] = useState(12);
+  const [lastValidN, setLastValidN] = useState(12);
+
+  const handleNChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const raw = Number(e.target.value);
+    if (Number.isFinite(raw) && Number.isInteger(raw) && raw >= 1 && raw <= 50) {
+      setRandomN(raw);
+      setLastValidN(raw);
+    } else if (e.target.value === '') {
+      setRandomN(NaN);
+    } else {
+      setRandomN(lastValidN);
+    }
+  };
+
   function toggleCategory(cat: string) {
     if (selectedCategories.includes(cat)) {
       setSelectedCategories(selectedCategories.filter((c) => c !== cat));
@@ -160,7 +175,7 @@ export function Sidebar() {
           }}
         >
           {visibleSymbols.map((r) => {
-            const checked = selectedSymbols.includes(r.symbol);
+            const checked = selectedSet.has(r.symbol);
             return (
               <li
                 key={r.symbol}
@@ -316,6 +331,30 @@ export function Sidebar() {
           value={topN}
           onChange={(e) => setTopN(Number(e.target.value) || 20)}
           style={{ width: '4em' }}
+        />
+      </div>
+
+      <hr style={{ margin: '0.25rem 0', border: 'none', borderTop: '1px solid #ddd' }} />
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <span style={{ fontWeight: 600 }}>Select Random</span>
+        <input
+          type="number"
+          min={1}
+          max={50}
+          value={Number.isFinite(randomN) ? randomN : ''}
+          onChange={handleNChange}
+          onBlur={() => { if (!Number.isFinite(randomN)) setRandomN(lastValidN); }}
+          style={{ width: '4em' }}
+          title="Number of symbols to randomly select"
+          aria-label="Number of symbols to select"
+          data-testid="select-random-n"
         />
       </div>
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -57,5 +57,42 @@ describe('Sidebar', () => {
     await waitFor(() => screen.getByText('Zero'));
     await user.click(screen.getByText('Zero'));
     expect(useFilterStore.getState().coverageRange).toEqual([0, 0]);
+  });
+
+  describe('Select Random N-input', () => {
+    it('renders the Select Random input with default value 12', async () => {
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => expect(screen.getByTestId('select-random-n')).toBeInTheDocument());
+      expect(screen.getByTestId('select-random-n')).toHaveValue(12);
+    });
+
+    it('accepts a valid number', async () => {
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByTestId('select-random-n'));
+      const input = screen.getByTestId('select-random-n');
+      await user.clear(input);
+      await user.type(input, '5');
+      expect(input).toHaveValue(5);
+    });
+
+    it('has min=1 and max=50 HTML attributes for browser-native clamping', async () => {
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByTestId('select-random-n'));
+      const input = screen.getByTestId('select-random-n');
+      expect(input).toHaveAttribute('min', '1');
+      expect(input).toHaveAttribute('max', '50');
+    });
+
+    it('recovers from empty value on blur, restoring last valid N', async () => {
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByTestId('select-random-n'));
+      const input = screen.getByTestId('select-random-n');
+      await user.clear(input);
+      expect(input).toHaveValue(null); // empty
+      await user.tab(); // blur
+      expect(input).toHaveValue(12); // restored to default
+    });
   });
 });
