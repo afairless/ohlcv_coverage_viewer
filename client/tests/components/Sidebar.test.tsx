@@ -1,5 +1,5 @@
 import type React from 'react';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -57,6 +57,117 @@ describe('Sidebar', () => {
     await waitFor(() => screen.getByText('Zero'));
     await user.click(screen.getByText('Zero'));
     expect(useFilterStore.getState().coverageRange).toEqual([0, 0]);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe('Select Random button', () => {
+    it('renders enabled in default state', async () => {
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => expect(screen.getByText(/spy/)).toBeInTheDocument());
+      expect(screen.getByTestId('select-random-button')).not.toBeDisabled();
+    });
+
+    it('selects up to min(N, V) when none are selected', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.01);
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByText(/spy/));
+      await user.click(screen.getByTestId('select-random-button'));
+      // N=12, V=3 → selects all 3 visible symbols
+      expect(useFilterStore.getState().selectedSymbols.length).toBe(3);
+    });
+
+    it('adds N - X symbols when X already selected', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.01);
+      useFilterStore.getState().setSelectedSymbols(['spy']);
+      // Override N to 3 via the input
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByTestId('select-random-n'));
+      const nInput = screen.getByTestId('select-random-n');
+      await user.clear(nInput);
+      await user.type(nInput, '3');
+      await user.click(screen.getByTestId('select-random-button'));
+      // X=1, N=3 → adds 2 more, total = 3
+      expect(useFilterStore.getState().selectedSymbols.length).toBe(3);
+    });
+
+    it('picks from visible symbols only', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.01);
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByText(/spy/));
+      // Filter to 'sp' so only spy is visible
+      await user.type(screen.getByTestId('symbol-search'), 'sp');
+      await user.click(screen.getByTestId('select-random-button'));
+      expect(useFilterStore.getState().selectedSymbols).toEqual(['spy']);
+    });
+
+    it('N input changes how many are selected', async () => {
+      vi.spyOn(Math, 'random').mockReturnValue(0.01);
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByTestId('select-random-n'));
+      const nInput = screen.getByTestId('select-random-n');
+      await user.clear(nInput);
+      await user.type(nInput, '2');
+      await user.click(screen.getByTestId('select-random-button'));
+      expect(useFilterStore.getState().selectedSymbols.length).toBe(2);
+    });
+
+    it('is disabled when no symbols visible', async () => {
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByText(/spy/));
+      // Set coverage to [0.5, 0.5] — excludes spy (0.98), qqq (0.98), nugt (0)
+      useFilterStore.getState().setCoverageRange([0.5, 0.5]);
+      await waitFor(() => {
+        expect(screen.getByTestId('select-random-button')).toBeDisabled();
+      });
+    });
+
+    it('is disabled when X >= N', async () => {
+      useFilterStore.getState().setSelectedSymbols(['spy', 'qqq', 'nugt']);
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => {
+        expect(screen.getByTestId('select-random-button')).toBeDisabled();
+      });
+    });
+
+    it('is disabled when all visible symbols are already selected', async () => {
+      useFilterStore.getState().setSelectedSymbols(['spy', 'qqq']);
+      useFilterStore.getState().setCoverageRange([0.5, 1]);
+      render(<Sidebar />, { wrapper: Providers });
+      // V=2 (spy, qqq), both selected, N=12 → U=0 but X < N
+      await waitFor(() => {
+        expect(screen.getByTestId('select-random-button')).toBeDisabled();
+      });
+    });
+
+    it('is disabled when N input is empty', async () => {
+      const user = userEvent.setup();
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => screen.getByTestId('select-random-n'));
+      const nInput = screen.getByTestId('select-random-n');
+      await user.clear(nInput);
+      // Button should be disabled because randomN is NaN
+      await waitFor(() => {
+        expect(screen.getByTestId('select-random-button')).toBeDisabled();
+      });
+    });
+
+    it('clicking disabled button does nothing', async () => {
+      const user = userEvent.setup();
+      useFilterStore.getState().setSelectedSymbols(['spy', 'qqq', 'nugt']);
+      render(<Sidebar />, { wrapper: Providers });
+      await waitFor(() => {
+        expect(screen.getByTestId('select-random-button')).toBeDisabled();
+      });
+      await user.click(screen.getByTestId('select-random-button'));
+      expect(useFilterStore.getState().selectedSymbols).toEqual(['spy', 'qqq', 'nugt']);
+    });
   });
 
   describe('Select Random N-input', () => {

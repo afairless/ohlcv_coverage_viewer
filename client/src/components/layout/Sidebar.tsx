@@ -117,6 +117,46 @@ export function Sidebar() {
     }
   };
 
+  const isSelectRandomDisabled =
+    visibleSymbols.length === 0 ||
+    !Number.isFinite(randomN) ||
+    selectedSymbols.length >= randomN ||
+    visibleSymbols.every((s) => selectedSet.has(s.symbol));
+
+  const disabledTitle =
+    !visibleSymbols.length
+      ? 'No symbols visible to pick from'
+      : !Number.isFinite(randomN)
+        ? 'Enter a number of symbols to select'
+        : selectedSymbols.length >= randomN
+          ? 'Already at or above selected-symbol target'
+          : 'All visible symbols already selected';
+
+  function handleSelectRandom() {
+    if (!Number.isFinite(randomN)) return;
+
+    const unselectedSet = new Set(selectedSymbols);
+    const unselected = visibleSymbols
+      .map((r) => r.symbol)
+      .filter((s) => !unselectedSet.has(s));
+
+    const clampedN = Math.min(50, Math.max(1, randomN));
+    const target = Math.max(0, clampedN - selectedSymbols.length);
+    const nToAdd = Math.min(target, unselected.length);
+
+    if (nToAdd <= 0) return;
+
+    // Fisher-Yates shuffle, take first nToAdd
+    const shuffled = [...unselected];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+
+    const added = shuffled.slice(0, nToAdd);
+    setSelectedSymbols([...selectedSymbols, ...added]);
+  }
+
   function toggleCategory(cat: string) {
     if (selectedCategories.includes(cat)) {
       setSelectedCategories(selectedCategories.filter((c) => c !== cat));
@@ -343,7 +383,15 @@ export function Sidebar() {
           justifyContent: 'space-between',
         }}
       >
-        <span style={{ fontWeight: 600 }}>Select Random</span>
+        <button
+          onClick={handleSelectRandom}
+          disabled={isSelectRandomDisabled}
+          aria-label="Select random symbols from the visible list"
+          title={isSelectRandomDisabled ? disabledTitle : undefined}
+          data-testid="select-random-button"
+        >
+          Select Random
+        </button>
         <input
           type="number"
           min={1}
