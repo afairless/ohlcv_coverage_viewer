@@ -1,36 +1,64 @@
-import { query, prePath, postPath } from '../db';
-import type { PresenceRow, WindowConfig } from '@shared/types';
+import { query, prePath, postPath } from "../db";
+import type { PresenceRow, WindowConfig } from "@shared/types";
 
 export interface PresenceDataOverride {
-  preFile?: string;
-  postFile?: string;
+	preFile?: string;
+	postFile?: string;
+}
+
+/** Check whether a parquet file has a given column via DESCRIBE. */
+async function hasColumn(file: string, column: string): Promise<boolean> {
+	const rows = await query<{ column_name: string }>(`
+    SELECT column_name
+    FROM (DESCRIBE SELECT * FROM read_parquet('${file}'))
+    WHERE column_name = '${column}'
+  `);
+	return rows.length > 0;
 }
 
 export async function queryPresenceData(
-  config: WindowConfig,
-  symbols: string[],
-  override?: PresenceDataOverride,
+	config: WindowConfig,
+	symbols: string[],
+	override?: PresenceDataOverride,
 ): Promise<PresenceRow[]> {
-  const { pre, post } = config;
-  const inList = symbols.map((s) => `'${s}'`).join(', ');
+	const { pre, post } = config;
+	const inList = symbols.map((s) => `'${s}'`).join(", ");
 
-  if (pre && !post) {
-    const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_date_df');
-    return singleFile(file, inList);
-  }
+	if (pre && !post) {
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+		return singleFile(file, inList);
+	}
 
-  if (!pre && post) {
-    const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_date_df');
-    return singleFile(file, inList);
-  }
+	if (!pre && post) {
+		const file =
+			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df");
+		return singleFile(file, inList);
+	}
 
-  const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_date_df');
-  const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_date_df');
-  return combinedFiles(preFile, postFile, inList);
+	const preFile =
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df");
+	const postFile =
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df");
+	return combinedFiles(preFile, postFile, inList);
 }
 
-function singleFile(file: string, inList: string) {
-  return query<PresenceRow>(`
+async function singleFile(
+	file: string,
+	inList: string,
+): Promise<PresenceRow[]> {
+	const hasDownloadError = await hasColumn(file, "download_error");
+	if (hasDownloadError) {
+		return query<PresenceRow>(`
+      SELECT symbol,
+             date::varchar AS date,
+             ohlcv_present,
+             COALESCE(download_error, false) AND NOT ohlcv_present AS download_error
+      FROM read_parquet('${file}')
+      WHERE symbol IN (${inList})
+      ORDER BY symbol, date
+    `);
+	}
+	return query<PresenceRow>(`
     SELECT symbol,
            date::varchar AS date,
            ohlcv_present
@@ -40,8 +68,35 @@ function singleFile(file: string, inList: string) {
   `);
 }
 
-function combinedFiles(preFile: string, postFile: string, inList: string) {
-  return query<PresenceRow>(`
+async function combinedFiles(
+	preFile: string,
+	postFile: string,
+	inList: string,
+): Promise<PresenceRow[]> {
+	const preHasCol = await hasColumn(preFile, "download_error");
+	const postHasCol = await hasColumn(postFile, "download_error");
+
+	if (preHasCol && postHasCol) {
+		return query<PresenceRow>(`
+      SELECT symbol,
+             date::varchar AS date,
+             MAX(ohlcv_present::int)::boolean AS ohlcv_present,
+             BOOL_OR(COALESCE(download_error, false))
+               AND NOT MAX(ohlcv_present::int)::boolean AS download_error
+      FROM (
+        SELECT symbol, date, ohlcv_present, download_error FROM read_parquet('${preFile}')
+        WHERE symbol IN (${inList})
+        UNION ALL
+        SELECT symbol, date, ohlcv_present, download_error FROM read_parquet('${postFile}')
+        WHERE symbol IN (${inList})
+      ) x
+      GROUP BY symbol, date
+      ORDER BY symbol, date
+    `);
+	}
+
+	// Fallback: if either file lacks the column, omit download_error
+	return query<PresenceRow>(`
     SELECT symbol,
            date::varchar AS date,
            MAX(ohlcv_present::int)::boolean AS ohlcv_present
