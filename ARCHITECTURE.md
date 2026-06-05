@@ -1,5 +1,5 @@
 # Coverage Explorer — Architecture
-**Document date:** 2026-05-26  
+**Document date:** 2026-06-04  
 **Status:** Current
 
 Read this document first. It defines the system contract — shared types, API routes, and data sources — that both the backend and frontend depend on. Implementation details live in `BACKEND.md` and `FRONTEND.md`.
@@ -99,6 +99,7 @@ Row count: 7,167 per window. **Used by `/api/symbol-summary` — do not use the 
 | `symbol` | Varchar | |
 | `date` | Date | Trading day |
 | `ohlcv_present` | Boolean | True if OHLCV data exists for this day |
+| `download_error` | Boolean | Optional; true when OHLCV fetch failed, present only in pipeline runs that track this |
 | `end_date` | Date | Scan event boundary date |
 
 Row counts: 775K (1w) → 3.8M (24w). Used by `/api/presence`, `/api/gap-stats`, `/api/year-month-coverage`.
@@ -210,6 +211,7 @@ export interface PresenceRow {
   symbol: string;
   date: string;              // 'YYYY-MM-DD'
   ohlcv_present: boolean;
+  download_error?: boolean;  // optional; true when OHLCV fetch failed; present only when parquet has the column
 }
 
 // Returned by /api/scan-intervals
@@ -265,6 +267,7 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 
 | Method | Route | Query params | Response type | Cached |
 |--------|-------|-------------|---------------|--------|
+| GET | `/api/health` | — | `{ status: string }` | No |
 | GET | `/api/symbol-summary` | `pre`, `post` | `SymbolSummaryRow[]` | Yes |
 | GET | `/api/gap-stats` | `pre`, `post` | `GapStatsRow[]` | Yes |
 | GET | `/api/year-month-coverage` | `pre`, `post` | `YearMonthCoverageRow[]` | Yes |
@@ -272,6 +275,8 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 | GET | `/api/scan-intervals` | `pre`, `post`, `symbols` (JSON body, optional) | `ScanIntervalRow[]` | No |
 | GET | `/api/outside-window` | `pre`, `post`, `symbols` (JSON body, optional) | `OutsideWindowRow[]` | No |
 | GET | `/api/categories` | — | `SymbolCategory[]` | Yes |
+
+`/api/health` returns `{ status: 'ok' }` and is used for health checks. It has no caching and no window parameters.
 
 **Parameter rules:**
 - `pre` and `post` are query params on all windowed endpoints. Valid values: `pre ∈ {1w, 2w, 4w, 12w, 24w} | null`; `post ∈ {1d, 2d, 3d, 1w, 2w} | null`. Pass `null` (the string `"null"`) to omit a side. At least one must be non-null; returns 400 if both are null or either has an invalid value.
@@ -317,7 +322,12 @@ ohlcv_missing_viz/
 │   └── tests/
 │       ├── fixtures/
 │       │   ├── generate.ts
-│       │   └── *.parquet
+│       │   ├── offset_-1w/*.parquet
+│       │   ├── offset_1d/*.parquet
+│       │   ├── tiny_24w_presence.parquet
+│       │   ├── tiny_24w_presence_with_error.parquet
+│       │   ├── tiny_24w_scans.parquet
+│       │   └── tiny_24w_summary.parquet
 │       ├── queries/
 │       │   ├── symbolSummary.test.ts
 │       │   ├── gapStats.test.ts
@@ -395,9 +405,15 @@ ohlcv_missing_viz/
 │   └── e2e/
 │       └── app.spec.ts
 ├── symbol_categories.csv
+├── reports/
+│   └── month_end_gaps.txt
+├── scripts/
+│   └── month_end_gaps.py
 └── docs/
     └── research/
-        └── browser-only-vs-nodejs-backend-testing.md
+        ├── browser-only-vs-nodejs-backend-testing.md
+        ├── download-error-timeline-plan.md
+        └── select-random-button.md
 ```
 
 ---

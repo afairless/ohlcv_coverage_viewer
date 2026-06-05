@@ -1,5 +1,5 @@
 # Coverage Explorer — Backend
-**Document date:** 2026-05-26
+**Document date:** 2026-06-04
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
 
@@ -18,8 +18,9 @@ Read `ARCHITECTURE.md` first for shared types, the API contract, and data source
     "test":  "vitest run"
   },
   "dependencies": {
-    "@duckdb/node-api": "^1.1.0",
+    "@duckdb/node-api": "^1.5.3-r.1",
     "express":          "^4.19.0",
+    "express-rate-limit": "^8.5.2",
     "node-cache":       "^5.1.0"
   },
   "devDependencies": {
@@ -29,6 +30,7 @@ Read `ARCHITECTURE.md` first for shared types, the API contract, and data source
     "supertest":        "^7.0.0",
     "tsx":              "^4.0.0",
     "typescript":       "^5.0.0",
+    "vite-tsconfig-paths": "^5.0.0",
     "vitest":           "^3.0.0"
   }
 }
@@ -101,6 +103,23 @@ export async function query<T>(sql: string): Promise<T[]> {
   }
 }
 ```
+
+### Column detection helper
+
+Since the upstream pipeline may or may not include the `download_error` column in `ohlcv_present_by_date_df.parquet`, a helper queries the parquet schema via `DESCRIBE` at runtime:
+
+```typescript
+export async function hasColumn(file: string, column: string): Promise<boolean> {
+  const rows = await query<{ column_name: string }>(`
+    SELECT column_name
+    FROM (DESCRIBE SELECT * FROM read_parquet('${file}'))
+    WHERE column_name = '${column}'
+  `);
+  return rows.length > 0;
+}
+```
+
+This enables backwards-compatible fallback: if the parquet lacks `download_error`, the server omits the field from the response.
 
 ### Parquet path helpers
 
@@ -273,24 +292,80 @@ export async function queryGapStats(
 
 ### `presenceData.ts`
 
-Combined: UNION ALL the two date tables then GROUP BY MAX(ohlcv_present) so a date present in either window counts as present.
+Presence data queries include a **runtime schema check** for the `download_error` column. The server first calls `hasColumn()` on the source parquet file(s) and conditionally selects the column if it exists. This provides backwards compatibility with older parquet files that predate the download-error column.
+
+Single-file (pre-only or post-only):
 
 ```typescript
-export async function queryPresenceData(
-  config: WindowConfig,
-  symbols: string[],
-  parquetOverride?: { pre?: string; post?: string }
-): Promise<PresenceRow[]> {
-  const inList = symbols.map(s => `'${s}'`).join(', ');
-  const sourceSQL = buildDateSourceSQL(config, parquetOverride, 'ohlcv_present_by_date_df',
-    `symbol IN (${inList})`);
+export interface PresenceDataOverride {
+  preFile?: string;
+  postFile?: string;
+}
+
+async function singleFile(file: string, inList: string): Promise<PresenceRow[]> {
+  const hasDownloadError = await hasColumn(file, 'download_error');
+  if (hasDownloadError) {
+    return query<PresenceRow>(`
+      SELECT symbol, date::varchar AS date, ohlcv_present,
+             COALESCE(download_error, false) AND NOT ohlcv_present AS download_error
+      FROM read_parquet('${file}')
+      WHERE symbol IN (${inList})
+      ORDER BY symbol, date
+    `);
+  }
   return query<PresenceRow>(`
-    WITH src AS (${sourceSQL})
     SELECT symbol, date::varchar AS date, ohlcv_present
-    FROM src ORDER BY symbol, date
+    FROM read_parquet('${file}')
+    WHERE symbol IN (${inList})
+    ORDER BY symbol, date
   `);
 }
 ```
+
+Combined (both offsets active): UNION ALL the two date tables then GROUP BY with `MAX(ohlcv_present)` and `BOOL_OR(download_error)`. The `download_error` column is emitted only when **both** source files have it.
+
+```typescript
+async function combinedFiles(
+  preFile: string, postFile: string, inList: string
+): Promise<PresenceRow[]> {
+  const preHasCol  = await hasColumn(preFile, 'download_error');
+  const postHasCol = await hasColumn(postFile, 'download_error');
+
+  if (preHasCol && postHasCol) {
+    return query<PresenceRow>(`
+      SELECT symbol, date::varchar AS date,
+             MAX(ohlcv_present::int)::boolean AS ohlcv_present,
+             BOOL_OR(COALESCE(download_error, false))
+               AND NOT MAX(ohlcv_present::int)::boolean AS download_error
+      FROM (
+        SELECT symbol, date, ohlcv_present, download_error
+        FROM read_parquet('${preFile}') WHERE symbol IN (${inList})
+        UNION ALL
+        SELECT symbol, date, ohlcv_present, download_error
+        FROM read_parquet('${postFile}') WHERE symbol IN (${inList})
+      ) x
+      GROUP BY symbol, date
+      ORDER BY symbol, date
+    `);
+  }
+
+  return query<PresenceRow>(`
+    SELECT symbol, date::varchar AS date,
+           MAX(ohlcv_present::int)::boolean AS ohlcv_present
+    FROM (
+      SELECT symbol, date, ohlcv_present FROM read_parquet('${preFile}')
+      WHERE symbol IN (${inList})
+      UNION ALL
+      SELECT symbol, date, ohlcv_present FROM read_parquet('${postFile}')
+      WHERE symbol IN (${inList})
+    ) x
+    GROUP BY symbol, date
+    ORDER BY symbol, date
+  `);
+}
+```
+
+`queryPresenceData` dispatches to `singleFile` or `combinedFiles` based on the `WindowConfig`, just like other query functions.
 
 ### `scanIntervals.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts`
 
@@ -473,15 +548,40 @@ categoriesRouter.get('/categories', async (_req, res) => {
 });
 ```
 
+### `/api/health` (inline in index.ts)
+
+A simple health-check endpoint returns `{ status: 'ok' }`. It is registered directly in `index.ts` before the route imports.
+
+```typescript
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+```
+
 ---
 
 ## 7. Express Entry Point — `server/src/index.ts`
 
 `app` is exported separately from `listen()` so supertest tests can import the app without binding a port.
 
+### Middleware stack (in order)
+
+1. **Security headers** — global middleware sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `X-XSS-Protection: 1; mode=block` on all responses.
+2. **Rate limiting** — `/api/*` routes are limited to 100 requests per 15-minute window (`express-rate-limit`). Standard headers are enabled; legacy headers are disabled.
+3. **JSON body parser** — `express.json({ limit: '1mb' })` for POST endpoints that accept large symbol lists.
+4. **Health check** — `GET /api/health` returns `{ status: 'ok' }`, registered before route imports.
+5. **Route imports** — `coverageRouter`, `gapsRouter`, `presenceRouter`, `categoriesRouter` mounted under `/api`.
+6. **Global error handler** — logs the error stack to stderr, returns 500 JSON. In production (`NODE_ENV = production`), the error message is suppressed to `'internal server error'` to avoid leaking internals.
+7. **Production static serving** — serves `client/dist/` on all non-API routes.
+
+### Binding
+
+When run directly (`require.main === module`), the server binds to **`127.0.0.1:3001`** (not `0.0.0.0`) to prevent LAN exposure.
+
 ```typescript
 import express from 'express';
 import { resolve } from 'path';
+import rateLimit from 'express-rate-limit';
 import { coverageRouter } from './routes/coverage';
 import { gapsRouter } from './routes/gaps';
 import { presenceRouter } from './routes/presence';
@@ -489,29 +589,54 @@ import { categoriesRouter } from './routes/categories';
 
 export const app = express();
 
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-XSS-Protection', '1; mode=block');
+  next();
+});
+
+app.use(
+  '/api',
+  rateLimit({ windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false }),
+);
+
+app.use(express.json({ limit: '1mb' }));
+
+app.get('/api/health', (_req, res) => {
+  res.json({ status: 'ok' });
+});
+
 app.use('/api', coverageRouter);
 app.use('/api', gapsRouter);
 app.use('/api', presenceRouter);
 app.use('/api', categoriesRouter);
 
-// Global JSON error handler — ensures all 5xx responses are JSON, not HTML
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error(err);
-  res.status(500).json({ error: err.message ?? 'internal server error' });
+  console.error(err.stack ?? err);
+  const msg =
+    process.env.NODE_ENV === 'production'
+      ? 'internal server error'
+      : (err.message ?? 'internal server error');
+  res.status(500).json({ error: msg });
 });
 
-// In production: serve the built React app from this same process
 if (process.env.NODE_ENV === 'production') {
   const distPath = resolve(__dirname, '../../client/dist');
   app.use(express.static(distPath));
   app.get('*', (_req, res) => res.sendFile(resolve(distPath, 'index.html')));
 }
 
-// Only bind the port when run directly (not imported by tests)
 if (require.main === module) {
-  app.listen(3001, () => console.log('Coverage Explorer backend on :3001'));
+  app.listen(3001, '127.0.0.1', () => {
+    console.log('Coverage Explorer backend on 127.0.0.1:3001');
+  });
 }
 ```
+
+### Production build note
+
+`sourcemap: false` is set in `client/vite.config.ts` to prevent source maps from being served in production.
 
 ---
 
@@ -572,7 +697,7 @@ describe('queryGapStats', () => {
 **What to test per query file:**
 - `symbolSummary`: `coverage_rate` equals `dates_present / total_dates`; `scan_count` matches the count of intervals for that symbol; symbols with zero coverage appear with `dates_present = 0`
 - `gapStats`: fully-covered symbols absent; consecutive missing days form one run not N; zero-coverage symbols appear as a single large run
-- `presenceData`: symbol filter works; result ordered by symbol then date; `date` and `end_date` are strings, not Date objects
+- `presenceData`: symbol filter works; result ordered by symbol then date; `date` is a `YYYY-MM-DD` string, not a Date; **download-error column present → `download_error` field is a boolean; missing column (backwards compat) → field is undefined**
 - `yearMonthCoverage`: months with no data are absent from the result; `coverage_rate` is between 0 and 1
 
 ### Fixture generation — `server/tests/fixtures/generate.ts`
@@ -581,44 +706,62 @@ Run once to create committed test fixtures. Regenerate only when the parquet sch
 
 ```typescript
 // npx tsx server/tests/fixtures/generate.ts
-import { Database } from '@duckdb/node-api';
+import { DuckDBInstance } from '@duckdb/node-api';
 import { resolve } from 'path';
+import { mkdirSync } from 'fs';
 
-const OUTPUT_DIR = resolve(__dirname, '.');
-const REAL_DIR   = resolve(__dirname, '../../../../ohlcv_gaps_by_scan/output/24w');
+const FIXTURE_DIR = resolve(__dirname, '.');
+const REAL_BASE = resolve(__dirname, '../../../../ohlcv_gaps_by_scan/output');
+
+const SYMBOLS = `('spy','qqq','nugt','ashr','gern')`;
+
+async function copySubset(conn, srcDir, destDir) {
+  mkdirSync(destDir, { recursive: true });
+  for (const table of ['ohlcv_present_by_date_df', 'ohlcv_prop_days_present_df',
+                       'ohlcv_present_by_scan_df', 'ohlcv_with_no_scan_date_match_df']) {
+    await conn.run(`COPY (
+      SELECT * FROM read_parquet('${srcDir}/${table}.parquet')
+      WHERE symbol IN ${SYMBOLS}
+    ) TO '${destDir}/${table}.parquet' (FORMAT PARQUET)`);
+  }
+}
 
 async function main() {
-  const db = await Database.create(':memory:');
+  const db = await DuckDBInstance.create(':memory:');
   const conn = await db.connect();
 
-  // Real symbols: spy (full), qqq (near-full), nugt (zero), osg (gap in middle)
-  // Plus a synthetic 'tst' row sequence with a known 5-day and 2-day gap
-  // for deterministic gap-stats assertions.
-  const symbols = `('spy','qqq','nugt','osg','arct')`;
+  const pre24wDir = `${REAL_BASE}/offset_-24w`;
 
-  await conn.run(`
-    COPY (
-      SELECT * FROM read_parquet('${REAL_DIR}/ohlcv_present_by_date_df.parquet')
-      WHERE symbol IN ${symbols}
-    ) TO '${OUTPUT_DIR}/tiny_24w_presence.parquet' (FORMAT PARQUET)
-  `);
+  // Legacy: explicitly exclude download_error for backwards-compat test
+  await conn.run(`COPY (
+    SELECT symbol, date, ohlcv_present, month
+    FROM read_parquet('${pre24wDir}/ohlcv_present_by_date_df.parquet')
+    WHERE symbol IN ${SYMBOLS}
+  ) TO '${FIXTURE_DIR}/tiny_24w_presence.parquet' (FORMAT PARQUET)`);
 
-  await conn.run(`
-    COPY (
-      SELECT * FROM read_parquet('${REAL_DIR}/ohlcv_prop_days_present_df.parquet')
-      WHERE symbol IN ${symbols}
-    ) TO '${OUTPUT_DIR}/tiny_24w_summary.parquet' (FORMAT PARQUET)
-  `);
+  // Other legacy fixtures
+  await conn.run(`COPY (
+    SELECT * FROM read_parquet('${pre24wDir}/ohlcv_prop_days_present_df.parquet')
+    WHERE symbol IN ${SYMBOLS}
+  ) TO '${FIXTURE_DIR}/tiny_24w_summary.parquet' (FORMAT PARQUET)`);
 
-  await conn.run(`
-    COPY (
-      SELECT * FROM read_parquet('${REAL_DIR}/ohlcv_present_by_scan_df.parquet')
-      WHERE symbol IN ${symbols}
-    ) TO '${OUTPUT_DIR}/tiny_24w_scans.parquet' (FORMAT PARQUET)
-  `);
+  await conn.run(`COPY (
+    SELECT * FROM read_parquet('${pre24wDir}/ohlcv_present_by_scan_df.parquet')
+    WHERE symbol IN ${SYMBOLS}
+  ) TO '${FIXTURE_DIR}/tiny_24w_scans.parquet' (FORMAT PARQUET)`);
 
-  await conn.close();
-  console.log('Fixtures written to', OUTPUT_DIR);
+  // Fixture WITH download_error column (real data includes it)
+  await conn.run(`COPY (
+    SELECT * FROM read_parquet('${pre24wDir}/ohlcv_present_by_date_df.parquet')
+    WHERE symbol IN ${SYMBOLS}
+  ) TO '${FIXTURE_DIR}/tiny_24w_presence_with_error.parquet' (FORMAT PARQUET)`);
+
+  // WindowConfig-aware structured fixtures
+  await copySubset(conn, `${REAL_BASE}/offset_-1w`, `${FIXTURE_DIR}/offset_-1w`);
+  await copySubset(conn, `${REAL_BASE}/offset_1d`, `${FIXTURE_DIR}/offset_1d`);
+
+  conn.closeSync();
+  console.log('Fixtures written to', FIXTURE_DIR);
 }
 
 main();

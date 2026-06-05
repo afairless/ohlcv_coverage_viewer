@@ -1,5 +1,5 @@
 # Coverage Explorer — Frontend
-**Document date:** 2026-05-26
+**Document date:** 2026-06-04
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
 
@@ -335,7 +335,7 @@ export function usePresenceData() {
   const post    = useFilterStore(s => s.post);
   const symbols = useFilterStore(s => s.selectedSymbols);
   return useQuery({
-    queryKey: ['presence', pre ?? 'null', post ?? 'null', symbols],
+    queryKey: ['presence', pre ?? 'null', post ?? 'null', [...symbols].sort()],
     queryFn:  () => api.presence({ pre, post }, symbols),
     staleTime: Infinity,
     enabled: symbols.length > 0,
@@ -434,7 +434,7 @@ useEffect(() => {
 ┌─────────────────────────────────────────────────────────────────┐
 │  Coverage Explorer   Pre-Scan: [24w ▼]  Post-Scan: [off ▼]     │
 ├───────────────┬─────────────────────────────────────────────────┤
-│  SIDEBAR      │  [Overview] [Symbol Timelines] [Scan]           │
+│  SIDEBAR      │  [Overview] [Symbol Timelines] [Broad Trends]   │
 │               │  [Across windows]                               │
 │               │─────────────────────────────────────────────────│
 │  [search]     │  Overview tab only:                             │
@@ -457,13 +457,14 @@ useEffect(() => {
 │  [High,Partl] │                                                  │
 │  Top-N        │                                                  │
 │  [highest▼] N │                                                  │
-│  [Reset all]  │                                                  │
+│  Select Random [N] [Button] │
+  [Reset all]  │                                                  │
 └───────────────┴─────────────────────────────────────────────────┘
 ```
 
 Two window selectors (`Pre-Scan [24w ▼]` and `Post-Scan [off ▼]`) live in the header only — there are no duplicates in the sidebar. At least one must be non-off at all times; the "off" option is disabled in each dropdown when the other is already off. All sidebar filters and the header selectors write to the same Zustand store (`pre`, `post`) and affect all tabs.
 
-`data-testid` attributes required on: `global-stats`, `expected-days`, `pre-select`, `post-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-scan`, `tab-compare`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Across windows") differ from the testId slugs — this is intentional.
+`data-testid` attributes required on: `global-stats`, `expected-days`, `pre-select`, `post-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-scan`, `tab-compare`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Broad Trends", "Across windows") differ from the testId slugs — this is intentional.
 
 ---
 
@@ -494,17 +495,24 @@ Plots E, F, and H require at least one selected symbol. Plot I is always visible
 
 **Plot E — Presence/Absence Timeline**  
 Source: `usePresenceData` + `useOutsideWindow`. Core plot — see `buildTimelineMatrix()` in Section 10.  
-`type: 'heatmap'`, `colorscale: [[0,'red'],[0.5,'#cccccc'],[1,'green']]`, `showscale: false`, `zmin: 0`, `zmax: 2`.  
-- Z=2: date in scan window, OHLCV present (green)  
-- Z=0: date in scan window, OHLCV absent (red)  
-- Z=1: date outside all scan windows (gray, default on)  
-- Z=null: rendered as blank (date exists in neither dataset for this symbol)
 
-Per-plot controls: scan boundary markers toggle (vertical lines at each unique `end_date`); outside-window gray toggle (default on); day/week/month aggregation toggle.
+Colorscale with three sentinel zones (zmin: -2, zmax: 1):
 
-When `dateRange` is non-null, draw a semi-transparent Plotly shape overlay (vrect) spanning the two dates. The full timeline remains visible — the overlay is purely visual. Clicking anywhere on the plot outside the heatmap cells, or clicking a "Clear date range" button that appears when `dateRange` is set, calls `setDateRange(null)` to remove the overlay.
+| Value | Meaning | Color |
+|-------|---------|-------|
+| -2 | Download error (OHLCV fetch failed, daily res. only) | Black |
+| -1 | Date outside all scan windows | Gray |
+| 0 | In scan window, OHLCV absent | Red |
+| 0–1 | Coverage ratio in bucket (present / total) | Red → Yellow → Green |
+| null | Date exists in neither dataset for this symbol | Blank |
 
-For > ~30 symbols the heatmap becomes unreadable — show a warning and suggest switching to Plot G.
+This replaces the old discrete Z={0,1,2} scheme with a continuous [0,1] coverage ratio per bucket. The gray sentinel at z=-1 and black sentinel at z=-2 are clamped via `zmin: -2, zmax: 1` with hard stops in the colorscale.
+
+Per-plot controls: resolution dropdown (Day / Week / Month / 30-day); "Clear date range" button when `dateRange` is set. Outside-window overlay is always on.
+
+When `dateRange` is non-null, a semi-transparent Plotly shape overlay (vrect) spans the two dates. The full timeline remains visible — the overlay is purely visual.
+
+For > ~30 symbols the heatmap becomes unreadable — show a warning.
 
 **Plot F — Scan Interval Coverage Bar Chart**  
 Source: `useScanIntervals(selectedSymbols)`. One bar per interval for the active symbol. `type: 'bar'`, `x: end_date`, `y: dates_present / total_dates`. Color: `gradientColor(coverage_rate)` from `client/src/utils/coverageGradient.ts` — red (0%) → yellow (50%) → green (100%). `xRange` prop pins the x-axis to the same date extent as Plots E and I. `onClick`: set `dateRange` to the scan-end date, which draws an overlay on Plot E highlighting that interval.
@@ -538,7 +546,7 @@ Coverage and interval stats come from `useSymbolSummary`. Longest gap from `useG
 
 ---
 
-### 8.3 Scan Interval View Tab — J, K
+### 8.3 Broad Trends Tab — J, K (tab label: "Broad Trends", component: `ScanTab`, testId: `tab-scan`)
 
 **Plot J — Monthly Coverage by Category**  
 Source: same scan interval data aggregated monthly. Title: "Plot J — Monthly coverage: Categories". One line per category in `symbol_categories.csv` plus one aggregate "all symbols" line (black, width 3). Symbols in multiple categories appear in each.
@@ -654,47 +662,68 @@ export function computeGapRuns(rows: PresenceRow[]): number[] {
 
 ### `buildTimelineMatrix` — `client/src/utils/timeline.ts`
 
-Used by Plot E. Builds the Z matrix for `type: 'heatmap'`.
+Used by Plot E. Builds the Z matrix for `type: 'heatmap'`. Supports multiple temporal resolutions (day, week, month, 30-day) and two sentinel values for special cell states.
+
+**Sentinel constants:**
 
 ```typescript
-import type { PresenceRow, OutsideWindowRow } from '@shared/types';
+export const OUTSIDE_WINDOW_Z = -1;   // Gray cells: dates outside all scan windows
+export const DOWNLOAD_ERROR_Z = -2;   // Black cells: OHLCV fetch failed (daily only)
+```
 
-export interface TimelineMatrix {
-  x: string[];           // sorted date strings 'YYYY-MM-DD'
-  y: string[];           // symbol list (Y axis)
-  z: (number | null)[][];// [symbolIndex][dateIndex] — 0/1/2/null
-}
+**Resolution types:**
 
+```typescript
+export type TimelineResolution = 'day' | 'week' | 'month' | '30day';
+```
+
+- `day` — one bucket per calendar day. Download errors are tracked via `absentWithError`; a cell with any download_error row outputs `DOWNLOAD_ERROR_Z`.
+- `week` / `month` — ISO week or calendar-month buckets. Coverage = present / total. Download errors merge into the coverage ratio.
+- `30day` — fixed-size 30-day buckets anchored at the earliest date in the dataset.
+
+**Bucket utility functions:**
+
+```typescript
+export function bucketDate(date: string, resolution: TimelineResolution, anchor?: string): string;
+export function bucketStartDate(key: string, resolution: TimelineResolution): string;
+```
+
+`bucketDate` maps a date to its bucket key. `bucketStartDate` reverses the mapping so the x-axis can use continuous date typing and align with Plot F.
+
+**`buildTimelineMatrix` adds a `resolution` parameter and uses coverage ratios instead of discrete Z values:**
+
+```typescript
 export function buildTimelineMatrix(
   presenceRows: PresenceRow[],
   outsideRows: OutsideWindowRow[],
   symbols: string[],
-  showOutsideWindow: boolean
+  showOutsideWindow: boolean,
+  resolution: TimelineResolution = 'day'
 ): TimelineMatrix {
-  // Collect all dates from both sources
-  const dateSet = new Set<string>(presenceRows.map(r => r.date));
-  if (showOutsideWindow) outsideRows.forEach(r => dateSet.add(r.date));
-  const x = Array.from(dateSet).sort();
+  // Group by (symbol, bucket), tracking present count, total count,
+  // and whether any day in the bucket has download_error=true
+  const inScanCounts = new Map<
+    string, { present: number; total: number; absentWithError: boolean }
+  >();
 
-  // Build lookup maps
-  // presenceMap: "symbol|date" → 0 (absent) or 2 (present)
-  const presenceMap = new Map<string, number>();
-  presenceRows.forEach(r =>
-    presenceMap.set(`${r.symbol}|${r.date}`, r.ohlcv_present ? 2 : 0)
-  );
-  // outsideSet: "symbol|date" — dates outside all scan windows
-  const outsideSet = new Set<string>(
-    outsideRows.map(r => `${r.symbol}|${r.date}`)
-  );
+  for (const r of presenceRows) {
+    const b = bucketDate(r.date, resolution, anchor);
+    const cur = inScanCounts.get(`${r.symbol}|${b}`)
+      ?? { present: 0, total: 0, absentWithError: false };
+    cur.total++;
+    if (r.ohlcv_present) cur.present++;
+    if (resolution === 'day' && r.download_error) cur.absentWithError = true;
+    inScanCounts.set(`${r.symbol}|${b}`, cur);
+  }
 
-  const z = symbols.map(sym =>
-    x.map(date => {
-      const key = `${sym}|${date}`;
-      if (presenceMap.has(key)) return presenceMap.get(key)!;
-      if (showOutsideWindow && outsideSet.has(key)) return 1;
-      return null; // date exists for another symbol but not this one
-    })
-  );
+  // Build Z: coverage ratio (0–1), DOWNLOAD_ERROR_Z, OUTSIDE_WINDOW_Z, or null
+  const z = symbols.map(sym => x.map(b => {
+    const inScan = inScanCounts.get(`${sym}|${b}`);
+    if (inScan && inScan.absentWithError) return DOWNLOAD_ERROR_Z;
+    if (inScan && inScan.total > 0) return inScan.present / inScan.total;
+    if (showOutsideWindow && outsideOnly.has(key)) return OUTSIDE_WINDOW_Z;
+    return null;
+  }));
 
   return { x, y: symbols, z };
 }

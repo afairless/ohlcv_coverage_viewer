@@ -31,6 +31,16 @@ npm run build          # production client bundle in client/dist
 The backend expects to find parquet output at
 `../ohlcv_gaps_by_scan/output/<window>/*.parquet` relative to this directory.
 
+## Security features
+
+The server runs with several hardening measures:
+
+- **Binds to 127.0.0.1** only (not 0.0.0.0) to prevent LAN exposure
+- **HTTP security headers**: `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`
+- **Rate limiting**: `/api/*` routes limited to 100 requests per 15 minutes
+- **Production error suppression**: error details are replaced with `'internal server error'`
+- **Source maps disabled** in production builds
+
 ## Architecture overview
 
 ```
@@ -38,6 +48,7 @@ The backend expects to find parquet output at
 │ Browser (React, Vite) │ ◄──────────────► │ Node / Express server    │
 │ Plotly · Zustand ·    │  /api/...        │ @duckdb/node-api         │
 │ TanStack Query        │                  │ node-cache (TTL=0)       │
+│                       │                  │ express-rate-limit       │
 └───────────────────────┘                  └──────────────────────────┘
         ▲                                            ▲
    Vite dev server                            parquet files on disk
@@ -47,6 +58,8 @@ The backend expects to find parquet output at
 Development: two processes run side-by-side; Vite proxies `/api/*` to
 Express. Production: `vite build` produces `client/dist/`, which Express
 serves on a single port.
+
+**Tab note:** The third tab is labeled **"Broad Trends"** in the UI (previously "Scan"). The component, testId, and code references still use `ScanTab` / `tab-scan`.
 
 ## Project layout
 
