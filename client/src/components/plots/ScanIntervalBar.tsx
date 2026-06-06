@@ -32,6 +32,15 @@ export function ScanIntervalBar({
       <Plot
         data={[
           {
+            type: 'scatter' as const,
+            mode: 'markers',
+            x: rows.map((r) => r.end_date),
+            y: rows.map(() => -0.03),
+            marker: { symbol: 'line-ns', size: 8, color: '#333' },
+            hovertemplate: 'Scan ending %{x}<extra></extra>',
+            showlegend: false,
+          },
+          {
             type: 'bar' as const,
             x: rows.map((r) => r.end_date),
             y: ys,
@@ -62,7 +71,7 @@ export function ScanIntervalBar({
             type: 'date',
             range: xRange ?? undefined,
           },
-          yaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
+          yaxis: { title: { text: 'coverage rate' }, range: [-0.05, 1] },
         }}
         style={{ width: '100%' }}
         onClick={(e) => {
