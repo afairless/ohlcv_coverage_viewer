@@ -50,6 +50,7 @@ export function ScanIntervalBar({
               'Scan ending %{x}<br>' +
               'Coverage: %{customdata[0]} / %{customdata[1]} trade days = %{y:.1%}' +
               '<extra></extra>',
+            showlegend: false,
           },
         ]}
         layout={{
@@ -71,7 +72,7 @@ export function ScanIntervalBar({
             type: 'date',
             range: xRange ?? undefined,
           },
-          yaxis: { title: { text: 'coverage rate' }, range: [-0.05, 1] },
+          yaxis: { title: { text: 'coverage rate' }, range: [-0.05, 1], autorange: false },
         }}
         style={{ width: '100%' }}
         onClick={(e) => {

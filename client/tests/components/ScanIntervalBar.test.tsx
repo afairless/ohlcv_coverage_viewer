@@ -108,6 +108,9 @@ describe('ScanIntervalBar', () => {
     expect(rugTrace.type).toBe('scatter');
     expect(rugTrace.mode).toBe('markers');
     expect(rugTrace.showlegend).toBe(false);
+    const barTrace = traces[1] as Record<string, unknown>;
+    expect(barTrace.type).toBe('bar');
+    expect(barTrace.showlegend).toBe(false);
     const marker = rugTrace.marker as Record<string, unknown>;
     expect(marker.symbol).toBe('line-ns');
     expect(marker.size).toBe(8);
@@ -130,8 +133,9 @@ describe('ScanIntervalBar', () => {
     render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
     await waitFor(() => expect(capturedLayout).not.toBeNull());
     const layout = capturedLayout as Record<string, unknown>;
-    const yaxis = layout.yaxis as { range: number[] };
+    const yaxis = layout.yaxis as { range: number[]; autorange: boolean };
     expect(yaxis.range).toEqual([-0.05, 1]);
+    expect(yaxis.autorange).toBe(false);
   });
 
   it('click on rug tick sets dateRange', async () => {
