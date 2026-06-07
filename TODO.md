@@ -1,83 +1,45 @@
-# Rug Plot for Plot F — Implementation Plan
+# Plot F Rug — Fix Invisible `line-ns` Markers
 
-Add a simulated rug trace (scatter markers at y=-0.03) to the ScanIntervalBar
-component (Plot F) so that zero-coverage scan dates are visible as tick marks
-below the bar chart.
+Fix the rug trace's `line-ns` markers in `ScanIntervalBar` (Plot F) by adding
+`marker.line` config so the vertical stroke markers are visible below the bar
+chart.
 
-**Spec:** `docs/research/plot-f-rug.md`
+**Root cause:** `symbol: 'line-ns'` is a 1D SVG path with no fillable area.
+`marker.color` sets SVG `fill` (inert on a line), but `marker.line.color` sets
+SVG `stroke` — which was missing. `marker.line.width` was also absent, defaulting
+to `0`, so no stroke was applied at all. See `docs/research/plot-f-rug-fix.md`
+for full analysis.
 
-**Branch:** `agent/plot-f-rug` (create before starting Step 1)
-
-## Prerequisites
-
-Before starting Step 1, run:
-
-```bash
-git checkout -b agent/plot-f-rug
-```
-
-## Commits
+**Docs:** `docs/research/plot-f-rug-fix.md`
 
 | # | Commit message | Logical unit | Key deliverables | Tests |
 |---|---|---|---|---|
-| 1 | `feat(plot-f): Add rug scatter trace to ScanIntervalBar` | Rug trace on bar chart | `client/src/components/plots/ScanIntervalBar.tsx` — add scatter trace at y=-0.03, extend yaxis range to [-0.05, 1] | run existing test suite (regression) |
-| 2 | `test(plot-f): Add ScanIntervalBar component tests` | Component test file | `client/tests/components/ScanIntervalBar.test.tsx` — 6 test cases covering rug presence, config, click behavior, empty/loading states | unit |
+| 1 | `fix(plot-f): Add marker.line config to make rug ticks visible` | Rug marker fix | `client/src/components/plots/ScanIntervalBar.tsx` — add `line: { color: '#333', width: 1.5 }` to rug trace marker; `client/tests/components/ScanIntervalBar.test.tsx` — add `marker.line.color` and `marker.line.width` assertions | unit |
 
-### Step 1 — Add rug trace
+## Step 1 — Add `marker.line` to rug trace and update tests
 
-**Files to change:** `client/src/components/plots/ScanIntervalBar.tsx`
+**Files to change:**
 
-Changes:
-1. After the bar trace in the `data` array, add a scatter trace:
-   - `type: 'scatter'`
-   - `mode: 'markers'`
-   - `x: rows.map((r) => r.end_date)` — same x values as bars
-   - `y: rows.map(() => -0.03)` — constant y slightly below zero
-   - `marker: { symbol: 'line-ns', size: 8, color: '#333' }`
-   - `hovertemplate: 'Scan ending %{x}<extra></extra>'`
-   - `showlegend: false`
-2. Extend `yaxis.range` from `[0, 1]` to `[-0.05, 1]`.
+| File | Change |
+|------|--------|
+| `client/src/components/plots/ScanIntervalBar.tsx` | Expand single-line `marker` object to multi-line with `line: { color: '#333', width: 1.5 }` as a sibling of `symbol`, `size`, `color`. |
+| `client/tests/components/ScanIntervalBar.test.tsx` | Insert two assertions after the existing `expect(marker.color).toBe("#333")`: `expect(markerLine.color).toBe("#333")` and `expect(markerLine.width).toBe(1.5)`, before the `yValues` assertions. |
 
-**Test:** `npm run test` — all existing tests must pass. No new test file yet.
-
-### Step 2 — Add component tests
-
-**Files to create:** `client/tests/components/ScanIntervalBar.test.tsx`
-
-Uses the approach from `docs/research/plot-f-rug.md` §Testing:
-- Override the global `react-plotly.js` mock (from `setup.ts`) in this test file
-  to capture `data` and `layout` props from the rendered `<Plot>` component.
-- Use a `Wrapper` component with `QueryClientProvider` and `QueryClient` with
-  `retry: false`.
-- Call `useFilterStore.getState().resetAll()` in `beforeEach`.
-
-**Test scenarios** (6 tests):
-
-| # | Test name | What it asserts |
-|---|---|---|
-| 1 | `renders rug trace alongside bar trace` | `data` array has 2 elements: bar + scatter |
-| 2 | `rug trace has correct configuration` | scatter type, mode, symbol, y=-0.03, showlegend=false |
-| 3 | `yaxis range is extended to include rug` | `layout.yaxis.range` is `[-0.05, 1]` |
-| 4 | `renders empty state when no active symbol` | Shows "Select a symbol to see scan intervals.", no plot |
-| 5 | `renders loading state when data is undefined` | Shows "Loading...", no plot |
-| 6 | `click on rug tick sets dateRange` | `setDateRange` is called with the scan's end_date |
-
-**Fixture:** Use the `scanIntervalFixture` from the spec (3 rows: spy with
-coverage rates ~98%, 0%, 50%).
-
-**Test:** `npm run test -w client` — all tests pass.
+**No other files need changes.** The fix is purely additive config — all existing
+edge cases (empty rows, single row, null activeSymbol, undefined data) remain
+safe.
 
 ## Per-step workflow (from incremental-development skill)
 
-For each step, execute this loop before moving to the next:
+Execute this loop for the step, then stop:
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  1. Implement  ──  code and tests for this step only    │
-│  2. Test       ──  run tests, fix failures, re-run      │
+│  1. Implement  ──  code changes for this step only      │
+│  2. Test       ──  `npx vitest run client/tests/components/ScanIntervalBar.test.tsx`  │
 │  3. Verify     ──  lint, type-check, no warnings        │
 │  4. Review     ──  git status, git diff                 │
 │  5. Commit     ──  conventional message, confirm        │
-│  6. ⚠️ STOP    ──  do NOT start next step yet           │
+│  6. ⚠️ STOP    ──  do NOT start next step               │
 └─────────────────────────────────────────────────────────┘
 ```
