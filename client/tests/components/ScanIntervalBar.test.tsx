@@ -115,6 +115,9 @@ describe('ScanIntervalBar', () => {
     expect(marker.symbol).toBe('line-ns');
     expect(marker.size).toBe(8);
     expect(marker.color).toBe('#333');
+    const markerLine = marker.line as Record<string, unknown>;
+        expect(markerLine.color).toBe('#333');
+        expect(markerLine.width).toBe(1.5);
     const yValues = rugTrace.y as number[];
     expect(yValues[0]).toBe(-0.03);
     expect(yValues[1]).toBe(-0.03);

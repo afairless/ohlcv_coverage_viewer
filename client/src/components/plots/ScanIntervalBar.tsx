@@ -36,7 +36,12 @@ export function ScanIntervalBar({
             mode: 'markers',
             x: rows.map((r) => r.end_date),
             y: rows.map(() => -0.03),
-            marker: { symbol: 'line-ns', size: 8, color: '#333' },
+            marker: {
+							symbol: 'line-ns',
+							size: 8,
+							color: '#333',
+							line: { color: '#333', width: 1.5 },
+						},
             hovertemplate: 'Scan ending %{x}<extra></extra>',
             showlegend: false,
           },
