@@ -18,9 +18,10 @@ const row = (
   all_ohlcv_dates_present: dates_present === total_dates,
 });
 
-const cat = (symbol: string, category: string): SymbolCategory => ({
+const cat = (symbol: string, sub_sector: string): SymbolCategory => ({
   symbol,
-  category,
+  sector: 'Test Sector',
+  sub_sector,
 });
 
 describe('rollingCoverageByCategory', () => {

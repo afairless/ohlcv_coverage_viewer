@@ -21,9 +21,9 @@ describe('api client', () => {
 
   it('categories works', async () => {
     const rows = await api.categories();
-    expect(rows.find((r) => r.symbol === 'spy')!.category).toBe(
-      'Broad Market ETF',
-    );
+    const spy = rows.find((r) => r.symbol === 'spy')!;
+    expect(spy.sector).toBe('Finance and Insurance');
+    expect(spy.sub_sector).toBe('Funds, Trusts, and Other Financial Vehicles');
   });
 
   it('scanIntervals (no symbols) goes over GET', async () => {
