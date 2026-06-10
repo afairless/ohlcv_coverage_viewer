@@ -223,6 +223,32 @@ export function Sidebar() {
 		setSelectedSymbols([...selectedSymbols, ...added]);
 	}
 
+	const allSubSectors = useMemo(() => {
+		const set = new Set<string>();
+		for (const { subSectorNames } of sectorTree.values()) {
+			for (const sub of subSectorNames) set.add(sub);
+		}
+		return set;
+	}, [sectorTree]);
+
+	const selectAllState: "checked" | "unchecked" | "indeterminate" = useMemo(() => {
+		if (allSubSectors.size === 0) return "unchecked";
+		const selectedCount = [...allSubSectors].filter((sub) =>
+			selectedCategories.includes(sub),
+		).length;
+		if (selectedCount === 0) return "unchecked";
+		if (selectedCount === allSubSectors.size) return "checked";
+		return "indeterminate";
+	}, [allSubSectors, selectedCategories]);
+
+	function toggleSelectAll() {
+		if (selectAllState === "checked") {
+			setSelectedCategories([]);
+		} else {
+			setSelectedCategories([...allSubSectors]);
+		}
+	}
+
 	function toggleCategory(cat: string) {
 		if (selectedCategories.includes(cat)) {
 			setSelectedCategories(selectedCategories.filter((c) => c !== cat));
@@ -319,7 +345,7 @@ export function Sidebar() {
 						fontWeight: 600,
 					}}
 				>
-					<span>Category</span>
+					<span>Sectors</span>
 					<button
 						type="button"
 						data-testid="clear-categories"
@@ -333,6 +359,27 @@ export function Sidebar() {
 						Clear
 					</button>
 				</div>
+				<label
+					style={{
+						display: "flex",
+						alignItems: "center",
+						padding: "0.2rem 0.4rem",
+						fontSize: "0.8rem",
+						borderBottom: "1px solid #eee",
+						cursor: "pointer",
+						userSelect: "none",
+					}}
+				>
+					<input
+						type="checkbox"
+						checked={selectAllState === "checked"}
+						ref={(el) => {
+							if (el) el.indeterminate = selectAllState === "indeterminate";
+						}}
+						onChange={toggleSelectAll}
+					/>{" "}
+					Select all
+				</label>
 				<div
 					data-testid="category-list"
 					style={{

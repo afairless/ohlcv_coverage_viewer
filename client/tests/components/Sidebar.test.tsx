@@ -61,7 +61,14 @@ describe("Sidebar", () => {
 		expect(useFilterStore.getState().coverageRange).toEqual([0, 0]);
 	});
 
-	describe("Category tree", () => {
+	describe("Sector tree", () => {
+		it("renders Sectors header", async () => {
+			render(<Sidebar />, { wrapper: Providers });
+			await waitFor(() =>
+				expect(screen.getByText("Sectors")).toBeInTheDocument(),
+			);
+		});
+
 		it("renders sectors as collapsible headers", async () => {
 			render(<Sidebar />, { wrapper: Providers });
 			await waitFor(() =>
@@ -131,6 +138,58 @@ describe("Sidebar", () => {
 				.querySelector('input[type="checkbox"]') as HTMLInputElement;
 			expect(fiCheckbox).not.toBeNull();
 			expect(fiCheckbox.indeterminate).toBe(true);
+		});
+
+		describe("Select all", () => {
+			it("renders Select all checkbox", async () => {
+				render(<Sidebar />, { wrapper: Providers });
+				await waitFor(() =>
+					expect(screen.getByText("Select all")).toBeInTheDocument(),
+				);
+			});
+
+			it("Select all selects every sub-sector", async () => {
+				const user = userEvent.setup();
+				render(<Sidebar />, { wrapper: Providers });
+				await waitFor(() => screen.getByText("Select all"));
+				const checkbox = screen.getByText("Select all").closest("label")
+					?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+				expect(checkbox).not.toBeNull();
+				await user.click(checkbox);
+				const state = useFilterStore.getState().selectedCategories;
+				expect(state).toContain("Chemical Manufacturing");
+				expect(state).toContain("Funds, Trusts, and Other Financial Vehicles");
+				expect(state).toContain("Securities and Commodity Exchanges");
+			});
+
+			it("Select all after all selected deselects everything", async () => {
+				const user = userEvent.setup();
+				render(<Sidebar />, { wrapper: Providers });
+				await waitFor(() => screen.getByText("Select all"));
+				const checkbox = screen.getByText("Select all").closest("label")
+					?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+				expect(checkbox).not.toBeNull();
+				// Click to select all
+				await user.click(checkbox);
+				expect(useFilterStore.getState().selectedCategories.length).toBe(3);
+				// Click again to deselect all
+				await user.click(checkbox);
+				expect(useFilterStore.getState().selectedCategories).toEqual([]);
+			});
+
+			it("Select all shows indeterminate after partial selection", async () => {
+				render(<Sidebar />, { wrapper: Providers });
+				await waitFor(() => screen.getByText("Select all"));
+				// Select one sub-sector via the store
+				act(() => {
+					useFilterStore
+						.getState()
+						.setSelectedCategories(["Chemical Manufacturing"]);
+				});
+				const checkbox = screen.getByText("Select all").closest("label")
+					?.querySelector('input[type="checkbox"]') as HTMLInputElement;
+				expect(checkbox.indeterminate).toBe(true);
+			});
 		});
 	});
 
