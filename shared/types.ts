@@ -105,7 +105,8 @@ export interface YearMonthCoverageRow {
 // Returned by /api/categories
 export interface SymbolCategory {
 	symbol: string;
-	category: string;
+	sector: string;
+	sub_sector: string;
 }
 
 // Derived client-side by useGlobalStats; never sent over the API
