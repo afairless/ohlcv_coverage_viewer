@@ -21,9 +21,9 @@ export function OverviewTab() {
   const filtered = useMemo(() => {
     if (!rows) return [];
     const catMap = new Map<string, Set<string>>();
-    (cats ?? []).forEach(({ symbol, category }) => {
+    (cats ?? []).forEach(({ symbol, sub_sector }) => {
       if (!catMap.has(symbol)) catMap.set(symbol, new Set());
-      catMap.get(symbol)!.add(category);
+      catMap.get(symbol)!.add(sub_sector);
     });
     return rows.filter((r) => {
       if (
