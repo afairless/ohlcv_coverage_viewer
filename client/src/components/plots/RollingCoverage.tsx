@@ -32,8 +32,8 @@ export function RollingCoverage() {
             text:
               'Plot J — Monthly coverage: Categories' +
               '<br><sub>' +
-              'one line per category in symbol_categories.csv; symbols in ' +
-              'multiple categories count in each' +
+              'one line per sub-sector in symbol_industry_df.parquet; symbols in ' +
+              'multiple sub-sectors count in each' +
               '</sub>',
           },
           height: 360,
