@@ -1,11 +1,11 @@
-import { query, categoriesPath } from '../db';
+import { query, categoriesParquetPath } from '../db';
 import type { SymbolCategory } from '@shared/types';
 
 export async function queryCategories(
   pathOverride?: string,
 ): Promise<SymbolCategory[]> {
-  const file = pathOverride ?? categoriesPath;
+  const file = pathOverride ?? categoriesParquetPath;
   return query<SymbolCategory>(
-    `SELECT symbol, category FROM read_csv('${file}', header=true)`,
+    `SELECT DISTINCT LOWER(symbol) AS symbol, sector, COALESCE("sub-sector", sector) AS sub_sector FROM '${file}' ORDER BY symbol`,
   );
 }
