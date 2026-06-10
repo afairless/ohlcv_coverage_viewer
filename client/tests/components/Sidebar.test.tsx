@@ -44,7 +44,9 @@ describe("Sidebar", () => {
 
 	it("Clear button empties selectedCategories", async () => {
 		const user = userEvent.setup();
-		useFilterStore.getState().setSelectedCategories(["Funds, Trusts, and Other Financial Vehicles"]);
+		useFilterStore
+			.getState()
+			.setSelectedCategories(["Funds, Trusts, and Other Financial Vehicles"]);
 		render(<Sidebar />, { wrapper: Providers });
 		await waitFor(() => screen.getByTestId("clear-categories"));
 		await user.click(screen.getByTestId("clear-categories"));
@@ -94,9 +96,7 @@ describe("Sidebar", () => {
 		it("sector-level checkbox toggles all its sub-sectors", async () => {
 			const user = userEvent.setup();
 			render(<Sidebar />, { wrapper: Providers });
-			await waitFor(() =>
-				screen.getByTestId("sector-header-Manufacturing"),
-			);
+			await waitFor(() => screen.getByTestId("sector-header-Manufacturing"));
 			// Click the Manufacturing sector checkbox to select Chemical Manufacturing
 			const mfgCheckbox = screen
 				.getByTestId("sector-header-Manufacturing")
