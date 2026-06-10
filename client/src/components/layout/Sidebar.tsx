@@ -339,6 +339,8 @@ export function Sidebar() {
 							<div key={sector}>
 								{/* Sector header row */}
 								<div
+									data-testid={`sector-header-${sector}`}
+									onClick={() => toggleSector(sector)}
 									style={{
 										display: "flex",
 										alignItems: "center",
@@ -348,7 +350,6 @@ export function Sidebar() {
 										fontWeight: 600,
 										fontSize: "0.8rem",
 									}}
-									onClick={() => toggleSector(sector)}
 								>
 									<span style={{ marginRight: "0.3rem", width: "1em" }}>
 										{expanded ? "\u25BC" : "\u25B6"}

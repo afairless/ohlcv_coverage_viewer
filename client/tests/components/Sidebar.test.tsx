@@ -44,7 +44,7 @@ describe("Sidebar", () => {
 
 	it("Clear button empties selectedCategories", async () => {
 		const user = userEvent.setup();
-		useFilterStore.getState().setSelectedCategories(["Broad Market ETF"]);
+		useFilterStore.getState().setSelectedCategories(["Funds, Trusts, and Other Financial Vehicles"]);
 		render(<Sidebar />, { wrapper: Providers });
 		await waitFor(() => screen.getByTestId("clear-categories"));
 		await user.click(screen.getByTestId("clear-categories"));
@@ -57,6 +57,81 @@ describe("Sidebar", () => {
 		await waitFor(() => screen.getByText("Zero"));
 		await user.click(screen.getByText("Zero"));
 		expect(useFilterStore.getState().coverageRange).toEqual([0, 0]);
+	});
+
+	describe("Category tree", () => {
+		it("renders sectors as collapsible headers", async () => {
+			render(<Sidebar />, { wrapper: Providers });
+			await waitFor(() =>
+				expect(
+					screen.getByTestId("sector-header-Finance and Insurance"),
+				).toBeInTheDocument(),
+			);
+			expect(
+				screen.getByTestId("sector-header-Manufacturing"),
+			).toBeInTheDocument();
+		});
+
+		it("clicking sector header expands sub-sector list", async () => {
+			const user = userEvent.setup();
+			render(<Sidebar />, { wrapper: Providers });
+			await waitFor(() =>
+				screen.getByTestId("sector-header-Finance and Insurance"),
+			);
+			// Sub-sector should not be visible before expansion
+			expect(
+				screen.queryByText("Funds, Trusts, and Other Financial Vehicles"),
+			).not.toBeInTheDocument();
+			// Click the sector header div to expand
+			await user.click(
+				screen.getByTestId("sector-header-Finance and Insurance"),
+			);
+			expect(
+				screen.getByText("Funds, Trusts, and Other Financial Vehicles"),
+			).toBeInTheDocument();
+		});
+
+		it("sector-level checkbox toggles all its sub-sectors", async () => {
+			const user = userEvent.setup();
+			render(<Sidebar />, { wrapper: Providers });
+			await waitFor(() =>
+				screen.getByTestId("sector-header-Manufacturing"),
+			);
+			// Click the Manufacturing sector checkbox to select Chemical Manufacturing
+			const mfgCheckbox = screen
+				.getByTestId("sector-header-Manufacturing")
+				.querySelector('input[type="checkbox"]') as HTMLInputElement;
+			expect(mfgCheckbox).not.toBeNull();
+			await user.click(mfgCheckbox);
+			expect(useFilterStore.getState().selectedCategories).toContain(
+				"Chemical Manufacturing",
+			);
+			// Click again to deselect all
+			await user.click(mfgCheckbox);
+			expect(useFilterStore.getState().selectedCategories).toEqual([]);
+		});
+
+		it("partial sub-sector selection shows indeterminate sector checkbox", async () => {
+			const user = userEvent.setup();
+			render(<Sidebar />, { wrapper: Providers });
+			await waitFor(() =>
+				screen.getByTestId("sector-header-Finance and Insurance"),
+			);
+			// Click to expand the Finance and Insurance sector
+			await user.click(
+				screen.getByTestId("sector-header-Finance and Insurance"),
+			);
+			// Select exactly one of the two sub-sectors
+			await user.click(
+				screen.getByText("Funds, Trusts, and Other Financial Vehicles"),
+			);
+			// The sector checkbox should be indeterminate
+			const fiCheckbox = screen
+				.getByTestId("sector-header-Finance and Insurance")
+				.querySelector('input[type="checkbox"]') as HTMLInputElement;
+			expect(fiCheckbox).not.toBeNull();
+			expect(fiCheckbox.indeterminate).toBe(true);
+		});
 	});
 
 	afterEach(() => {

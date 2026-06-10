@@ -44,7 +44,7 @@ export const gapStatsFixture: GapStatsRow[] = [
 export const categoriesFixture: SymbolCategory[] = [
   { symbol: 'nugt', sector: 'Manufacturing', sub_sector: 'Chemical Manufacturing' },
   { symbol: 'spy', sector: 'Finance and Insurance', sub_sector: 'Funds, Trusts, and Other Financial Vehicles' },
-  { symbol: 'qqq', sector: 'Finance and Insurance', sub_sector: 'Funds, Trusts, and Other Financial Vehicles' },
+  { symbol: 'qqq', sector: 'Finance and Insurance', sub_sector: 'Securities and Commodity Exchanges' },
 ];
 
 const PRE_VALUES = ['1w', '2w', '4w', '12w', '24w'];
