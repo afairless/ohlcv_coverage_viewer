@@ -28,9 +28,9 @@ export function useGlobalStats(): GlobalStats | null {
     if (!allSymbols || !gapStats) return null;
 
     const catMap = new Map<string, Set<string>>();
-    categories?.forEach(({ symbol, category }) => {
+    categories?.forEach(({ symbol, sub_sector }) => {
       if (!catMap.has(symbol)) catMap.set(symbol, new Set());
-      catMap.get(symbol)!.add(category);
+      catMap.get(symbol)!.add(sub_sector);
     });
 
     const filtered = allSymbols.filter((row) => {

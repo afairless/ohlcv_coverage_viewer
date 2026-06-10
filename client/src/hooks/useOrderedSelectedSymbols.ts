@@ -73,9 +73,9 @@ function buildIndex(
   const summaryMap = new Map((summary ?? []).map((r) => [r.symbol, r]));
   const gapMap = new Map((gaps ?? []).map((g) => [g.symbol, g]));
   const catMap = new Map<string, string[]>();
-  for (const { symbol, category } of cats ?? []) {
+  for (const { symbol, sub_sector } of cats ?? []) {
     const arr = catMap.get(symbol) ?? [];
-    arr.push(category);
+    arr.push(sub_sector);
     catMap.set(symbol, arr);
   }
   const extents = new Map<string, { first: string; last: string }>();

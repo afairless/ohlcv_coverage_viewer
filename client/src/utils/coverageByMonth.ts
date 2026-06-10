@@ -27,9 +27,9 @@ export function rollingCoverageByCategory(
 ): MonthlyCoverageGroup[] {
   // symbol → list of categories (deduped)
   const symbolToCategories = new Map<string, string[]>();
-  for (const { symbol, category } of categories) {
+  for (const { symbol, sub_sector } of categories) {
     const arr = symbolToCategories.get(symbol) ?? [];
-    if (!arr.includes(category)) arr.push(category);
+    if (!arr.includes(sub_sector)) arr.push(sub_sector);
     symbolToCategories.set(symbol, arr);
   }
 
