@@ -1,4 +1,4 @@
-import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
+import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
 import { resolve } from 'path';
 import type { PreOffset, PostOffset } from '@shared/types';
 
@@ -63,4 +63,13 @@ export const categoriesPath = resolve(
   __dirname,
   '../..',
   'symbol_categories.csv',
+);
+
+// Path to the industry parquet table (sector/sub-sector classifications).
+// __dirname = ohlcv_missing_viz/server/src/
+// 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/  |  4 up → stock_data03/
+export const categoriesParquetPath = resolve(
+  __dirname,
+  '../../../..',
+  '2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet',
 );
