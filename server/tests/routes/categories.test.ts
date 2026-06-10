@@ -3,22 +3,25 @@ import request from 'supertest';
 import { app } from '../../src/index';
 
 describe('GET /api/categories', () => {
-  it('returns an array of {symbol, category} rows', async () => {
+  it('returns an array of {symbol, sector, sub_sector} rows with lowercase symbols', async () => {
     const res = await request(app).get('/api/categories');
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
     expect(res.body.length).toBeGreaterThan(0);
     for (const row of res.body) {
       expect(typeof row.symbol).toBe('string');
-      expect(typeof row.category).toBe('string');
+      expect(row.symbol).toBe(row.symbol.toLowerCase());
+      expect(typeof row.sector).toBe('string');
+      expect(typeof row.sub_sector).toBe('string');
     }
   });
 
-  it('includes the seeded spy → Broad Market ETF pairing', async () => {
+  it('includes spy with Finance and Insurance sector', async () => {
     const res = await request(app).get('/api/categories');
-    const spy = (res.body as { symbol: string; category: string }[]).find(
+    const spy = (res.body as { symbol: string; sector: string; sub_sector: string }[]).find(
       (r) => r.symbol === 'spy',
     );
-    expect(spy?.category).toBe('Broad Market ETF');
+    expect(spy).toBeDefined();
+    expect(spy!.sector).toBe('Finance and Insurance');
   });
 });

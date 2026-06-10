@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolve } from 'path';
-import { query, prePath, postPath, categoriesPath } from '../src/db';
+import { query, prePath, postPath, categoriesPath, categoriesParquetPath } from '../src/db';
 
 describe('db helpers', () => {
   it('returns rows from an inline SELECT', async () => {
@@ -45,6 +45,12 @@ describe('db helpers', () => {
   it('categoriesPath points to the project root CSV', () => {
     expect(categoriesPath).toBe(
       resolve(__dirname, '../../symbol_categories.csv'),
+    );
+  });
+
+  it('categoriesParquetPath points to the industry parquet file', () => {
+    expect(categoriesParquetPath).toBe(
+      resolve(__dirname, '../../../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet'),
     );
   });
 });
