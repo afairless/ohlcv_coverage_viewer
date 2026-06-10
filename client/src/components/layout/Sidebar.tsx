@@ -28,19 +28,64 @@ export function Sidebar() {
 	const { data: symbols } = useSymbolSummary();
 	const { data: cats } = useCategories();
 
-	const categoryOptions = useMemo(
-		() => [...new Set((cats ?? []).map((c) => c.category))].sort(),
-		[cats],
-	);
-
 	const catMap = useMemo(() => {
 		const m = new Map<string, Set<string>>();
-		(cats ?? []).forEach(({ symbol, category }) => {
+		(cats ?? []).forEach(({ symbol, sub_sector }) => {
 			if (!m.has(symbol)) m.set(symbol, new Set());
-			m.get(symbol)!.add(category);
+			m.get(symbol)!.add(sub_sector);
 		});
 		return m;
 	}, [cats]);
+
+	const sectorTree = useMemo(() => {
+		const map = new Map<string, { subSectorNames: string[]; symbols: string[] }>();
+		(cats ?? []).forEach(({ symbol, sector, sub_sector }) => {
+			let entry = map.get(sector);
+			if (!entry) {
+				entry = { subSectorNames: [], symbols: [] };
+				map.set(sector, entry);
+			}
+			if (!entry.subSectorNames.includes(sub_sector)) {
+				entry.subSectorNames.push(sub_sector);
+			}
+			if (!entry.symbols.includes(symbol)) {
+				entry.symbols.push(symbol);
+			}
+		});
+		for (const entry of map.values()) {
+			entry.subSectorNames.sort();
+		}
+		return new Map([...map.entries()].sort());
+	}, [cats]);
+
+	const [expandedSectors, setExpandedSectors] = useState<Set<string>>(new Set());
+
+	function toggleSector(sector: string) {
+		setExpandedSectors((prev) => {
+			const next = new Set(prev);
+			if (next.has(sector)) next.delete(sector);
+			else next.add(sector);
+			return next;
+		});
+	}
+
+	function toggleSectorSelection(_sector: string, subSectorNames: string[]) {
+		const allSelected = subSectorNames.every((sub) => selectedCategories.includes(sub));
+		if (allSelected) {
+			setSelectedCategories(selectedCategories.filter((c) => !subSectorNames.includes(c)));
+		} else {
+			const current = new Set(selectedCategories);
+			for (const sub of subSectorNames) current.add(sub);
+			setSelectedCategories([...current]);
+		}
+	}
+
+	function sectorCheckState(_sector: string, subSectorNames: string[]): 'checked' | 'unchecked' | 'indeterminate' {
+		const selectedCount = subSectorNames.filter((sub) => selectedCategories.includes(sub)).length;
+		if (selectedCount === 0) return 'unchecked';
+		if (selectedCount === subSectorNames.length) return 'checked';
+		return 'indeterminate';
+	}
 
 	const scanCountMax = useMemo(() => {
 		if (!symbols?.length) return 0;
@@ -279,24 +324,70 @@ export function Sidebar() {
 					style={{
 						border: "1px solid #eee",
 						borderRadius: 3,
-						padding: "0.25rem 0.4rem",
-						maxHeight: "6rem",
+						padding: "0.25rem 0",
+						maxHeight: "12rem",
 						overflowY: "auto",
 					}}
 				>
-					{categoryOptions.length === 0 && (
-						<div style={{ color: "#888" }}>None loaded</div>
+					{sectorTree.size === 0 && (
+						<div style={{ color: "#888", padding: "0.25rem 0.4rem" }}>None loaded</div>
 					)}
-					{categoryOptions.map((c) => (
-						<label key={c} style={{ display: "block" }}>
-							<input
-								type="checkbox"
-								checked={selectedCategories.includes(c)}
-								onChange={() => toggleCategory(c)}
-							/>{" "}
-							{c}
-						</label>
-					))}
+					{[...sectorTree.entries()].map(([sector, { subSectorNames, symbols }]) => {
+						const expanded = expandedSectors.has(sector);
+						const checkState = sectorCheckState(sector, subSectorNames);
+						return (
+							<div key={sector}>
+								{/* Sector header row */}
+								<div
+									style={{
+										display: "flex",
+										alignItems: "center",
+										padding: "0.15rem 0.4rem",
+										cursor: "pointer",
+										userSelect: "none",
+										fontWeight: 600,
+										fontSize: "0.8rem",
+									}}
+									onClick={() => toggleSector(sector)}
+								>
+									<span style={{ marginRight: "0.3rem", width: "1em" }}>
+										{expanded ? "\u25BC" : "\u25B6"}
+									</span>
+									<label
+										onClick={(e) => { e.stopPropagation(); toggleSectorSelection(sector, subSectorNames); }}
+										style={{ flex: 1, cursor: "pointer" }}
+									>
+										<input
+											type="checkbox"
+											checked={checkState === "checked"}
+											ref={(el) => { if (el) el.indeterminate = checkState === "indeterminate"; }}
+											onChange={() => toggleSectorSelection(sector, subSectorNames)}
+										/>{" "}
+										{sector}
+									</label>
+									<span style={{ color: "#888", fontSize: "0.75rem" }}>
+										{symbols.length}
+									</span>
+								</div>
+
+								{/* Sub-sector list (collapsible) */}
+								{expanded && (
+									<div style={{ paddingLeft: "1.5rem" }}>
+										{subSectorNames.map((sub) => (
+											<label key={sub} style={{ display: "block", fontSize: "0.78rem" }}>
+												<input
+													type="checkbox"
+													checked={selectedCategories.includes(sub)}
+													onChange={() => toggleCategory(sub)}
+												/>{" "}
+												{sub}
+											</label>
+										))}
+									</div>
+								)}
+							</div>
+						);
+					})}
 				</div>
 			</div>
 
