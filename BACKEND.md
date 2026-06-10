@@ -140,9 +140,14 @@ export function postPath(post: PostOffset, table: string): string {
     `offset_${post}`, `${table}.parquet`);
 }
 
-// Path to the user-editable categories file at the ohlcv_missing_viz/ root.
-// 1 up → server/  |  2 up → ohlcv_missing_viz/
-export const categoriesPath = resolve(__dirname, '../..', 'symbol_categories.csv');
+// Path to the industry parquet table (sector/sub-sector classifications).
+// __dirname = ohlcv_missing_viz/server/src/
+// 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/  |  4 up → stock_data03/
+export const categoriesParquetPath = resolve(
+  __dirname,
+  '../../../..',
+  '2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet',
+);
 ```
 
 ---
@@ -373,28 +378,16 @@ Follow the same UNION ALL pattern for combined configs. `scanIntervals` passes `
 
 ### `categories.ts`
 
-Unchanged — reads `symbol_categories.csv`, not a parquet file.
+Reads the industry parquet table to build a sector → sub-sector tree.
+`LOWER(symbol)` normalizes UPPERCASE symbols from the industry parquet to lowercase matching all other pipeline tables. `COALESCE("sub-sector", sector)` handles 466 symbols with null sub-sector by falling back to the sector name.
 
 ```typescript
-import { query, categoriesPath } from '../db';
+import { query, categoriesParquetPath } from '../db';
 import type { SymbolCategory } from '@shared/types';
 
 export async function queryCategories(): Promise<SymbolCategory[]> {
   return query<SymbolCategory>(
-    `SELECT symbol, category FROM read_csv('${categoriesPath}', header=true)`
-  );
-}
-```
-
-### `categories.ts`
-
-```typescript
-import { query, categoriesPath } from '../db';
-import type { SymbolCategory } from '@shared/types';
-
-export async function queryCategories(): Promise<SymbolCategory[]> {
-  return query<SymbolCategory>(
-    `SELECT symbol, category FROM read_csv('${categoriesPath}', header=true)`
+    `SELECT DISTINCT LOWER(symbol) AS symbol, sector, COALESCE("sub-sector", sector) AS sub_sector FROM '${categoriesParquetPath}' ORDER BY symbol`
   );
 }
 ```

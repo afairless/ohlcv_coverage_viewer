@@ -80,7 +80,7 @@ ohlcv_missing_viz/
 │   │   └── plots/               14 Plotly visualizations (A–O, excl. L)
 │   └── tests/                   Layer 3 (Vitest + MSW + jsdom)
 ├── tests/e2e/                   Layer 4 (Playwright)
-└── symbol_categories.csv        User-editable category seed
+└── (reads industry parquet from sibling pipeline)
 ```
 
 ## Testing layers

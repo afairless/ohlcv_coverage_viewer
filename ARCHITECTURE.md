@@ -237,8 +237,9 @@ export interface YearMonthCoverageRow {
 
 // Returned by /api/categories
 export interface SymbolCategory {
-  symbol: string;
-  category: string;
+  symbol: string;     // lowercase (LOWER(symbol) in SQL)
+  sector: string;
+  sub_sector: string;  // non-null (COALESCE guarantees a value)
 }
 
 // Derived client-side by useGlobalStats; never sent over the API
@@ -404,7 +405,7 @@ ohlcv_missing_viz/
 ├── tests/
 │   └── e2e/
 │       └── app.spec.ts
-├── symbol_categories.csv
+├── (reads industry parquet froeads industry parquet from sibling pipeline)"]}]
 ├── reports/
 │   └── month_end_gaps.txt
 ├── scripts/

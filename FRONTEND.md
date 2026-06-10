@@ -549,7 +549,7 @@ Coverage and interval stats come from `useSymbolSummary`. Longest gap from `useG
 ### 8.3 Broad Trends Tab — J, K (tab label: "Broad Trends", component: `ScanTab`, testId: `tab-scan`)
 
 **Plot J — Monthly Coverage by Category**  
-Source: same scan interval data aggregated monthly. Title: "Plot J — Monthly coverage: Categories". One line per category in `symbol_categories.csv` plus one aggregate "all symbols" line (black, width 3). Symbols in multiple categories appear in each.
+Source: same scan interval data aggregated monthly. Title: "Plot J — Monthly coverage: Categories". One line per sub-sector in `symbol_industry_df.parquet` plus one aggregate "all symbols" line (black, width 3). Symbols in multiple sub-sectors appear in each.
 
 **Plot K — Fully-Covered Interval Rate by Year**  
 Source: scan interval data grouped by `end_date.slice(0,4)`. One `type: 'bar'` per year. `xaxis: { type: 'category' }` is required to prevent Plotly from treating year strings as numbers and adding decimal tick marks (e.g. 2023.5). This plot appears only in the Scan tab; the Across windows tab has its own per-window variants (Plot M, N).
@@ -608,7 +608,7 @@ Compares the five pre-scan-only configs. Two modes toggled above the table:
 
 ## 9. Symbol Categories File
 
-`symbol_categories.csv` lives at the `ohlcv_missing_viz/` project root. Format: `symbol,category`, one row per pair; symbols may appear multiple times (once per category). Any symbol absent from the file shows "Uncategorized" in the stats card. Changes take effect on next server restart.
+Category data is sourced from `stock_data03/2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet`, loaded once per server lifetime. The SQL query normalizes symbol case (`LOWER`) and handles null sub-sectors via `COALESCE`. The frontend receives `{ symbol, sector, sub_sector }` rows. Any symbol absent from the parquet shows "Uncategorized" in the stats card.
 
 The Sidebar's category multi-select is populated from `[...new Set(categories.map(c => c.category))]` on the `useCategories()` result.
 

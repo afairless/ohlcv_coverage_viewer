@@ -57,14 +57,6 @@ export function postPath(post: PostOffset, table: string): string {
   );
 }
 
-// Path to the user-editable categories file at the coverage_explorer/ root.
-// 1 up → server/  |  2 up → coverage_explorer/
-export const categoriesPath = resolve(
-  __dirname,
-  '../..',
-  'symbol_categories.csv',
-);
-
 // Path to the industry parquet table (sector/sub-sector classifications).
 // __dirname = ohlcv_missing_viz/server/src/
 // 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/  |  4 up → stock_data03/

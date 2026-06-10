@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolve } from 'path';
-import { query, prePath, postPath, categoriesPath, categoriesParquetPath } from '../src/db';
+import { query, prePath, postPath, categoriesParquetPath } from '../src/db';
 
 describe('db helpers', () => {
   it('returns rows from an inline SELECT', async () => {
@@ -39,12 +39,6 @@ describe('db helpers', () => {
         __dirname,
         '../../../ohlcv_gaps_by_scan/output/offset_1d/ohlcv_present_by_date_df.parquet',
       ),
-    );
-  });
-
-  it('categoriesPath points to the project root CSV', () => {
-    expect(categoriesPath).toBe(
-      resolve(__dirname, '../../symbol_categories.csv'),
     );
   });
 
