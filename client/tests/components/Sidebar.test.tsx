@@ -152,7 +152,9 @@ describe("Sidebar", () => {
 				const user = userEvent.setup();
 				render(<Sidebar />, { wrapper: Providers });
 				await waitFor(() => screen.getByText("Select all"));
-				const checkbox = screen.getByText("Select all").closest("label")
+				const checkbox = screen
+					.getByText("Select all")
+					.closest("label")
 					?.querySelector('input[type="checkbox"]') as HTMLInputElement;
 				expect(checkbox).not.toBeNull();
 				await user.click(checkbox);
@@ -166,7 +168,9 @@ describe("Sidebar", () => {
 				const user = userEvent.setup();
 				render(<Sidebar />, { wrapper: Providers });
 				await waitFor(() => screen.getByText("Select all"));
-				const checkbox = screen.getByText("Select all").closest("label")
+				const checkbox = screen
+					.getByText("Select all")
+					.closest("label")
 					?.querySelector('input[type="checkbox"]') as HTMLInputElement;
 				expect(checkbox).not.toBeNull();
 				// Click to select all
@@ -186,7 +190,9 @@ describe("Sidebar", () => {
 						.getState()
 						.setSelectedCategories(["Chemical Manufacturing"]);
 				});
-				const checkbox = screen.getByText("Select all").closest("label")
+				const checkbox = screen
+					.getByText("Select all")
+					.closest("label")
 					?.querySelector('input[type="checkbox"]') as HTMLInputElement;
 				expect(checkbox.indeterminate).toBe(true);
 			});

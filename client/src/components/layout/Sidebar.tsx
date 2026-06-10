@@ -231,15 +231,16 @@ export function Sidebar() {
 		return set;
 	}, [sectorTree]);
 
-	const selectAllState: "checked" | "unchecked" | "indeterminate" = useMemo(() => {
-		if (allSubSectors.size === 0) return "unchecked";
-		const selectedCount = [...allSubSectors].filter((sub) =>
-			selectedCategories.includes(sub),
-		).length;
-		if (selectedCount === 0) return "unchecked";
-		if (selectedCount === allSubSectors.size) return "checked";
-		return "indeterminate";
-	}, [allSubSectors, selectedCategories]);
+	const selectAllState: "checked" | "unchecked" | "indeterminate" =
+		useMemo(() => {
+			if (allSubSectors.size === 0) return "unchecked";
+			const selectedCount = [...allSubSectors].filter((sub) =>
+				selectedCategories.includes(sub),
+			).length;
+			if (selectedCount === 0) return "unchecked";
+			if (selectedCount === allSubSectors.size) return "checked";
+			return "indeterminate";
+		}, [allSubSectors, selectedCategories]);
 
 	function toggleSelectAll() {
 		if (selectAllState === "checked") {
