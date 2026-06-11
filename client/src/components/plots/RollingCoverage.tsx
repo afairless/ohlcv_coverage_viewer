@@ -30,7 +30,7 @@ export function RollingCoverage() {
 				layout={{
 					title: {
 						text:
-							"Plot J — Monthly coverage: Categories" +
+							"Plot J — Monthly coverage: Sectors" +
 							"<br><sub>" +
 							"one line per sub-sector in symbol_industry_df.parquet; symbols in " +
 							"multiple sub-sectors count in each" +
