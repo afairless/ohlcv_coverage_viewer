@@ -346,7 +346,7 @@ export function Sidebar() {
 						fontWeight: 600,
 					}}
 				>
-					<span>Sectors</span>
+					<span>Sector</span>
 					<button
 						type="button"
 						data-testid="clear-categories"

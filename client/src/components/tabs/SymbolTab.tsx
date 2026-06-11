@@ -31,7 +31,7 @@ const COLUMNS: {
   },
   {
     id: 'category',
-    label: 'Category',
+    label: 'Sector',
     align: 'left',
     render: (r) => (r.categories.length ? r.categories.join(', ') : 'Uncategorized'),
   },

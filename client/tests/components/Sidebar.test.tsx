@@ -65,7 +65,7 @@ describe("Sidebar", () => {
 		it("renders Sectors header", async () => {
 			render(<Sidebar />, { wrapper: Providers });
 			await waitFor(() =>
-				expect(screen.getByText("Sectors")).toBeInTheDocument(),
+				expect(screen.getByText("Sector")).toBeInTheDocument(),
 			);
 		});
 
