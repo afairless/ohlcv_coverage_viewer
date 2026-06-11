@@ -5,6 +5,7 @@ import { coverageRouter } from './routes/coverage';
 import { gapsRouter } from './routes/gaps';
 import { presenceRouter } from './routes/presence';
 import { categoriesRouter } from './routes/categories';
+import { getServerConfig, getConfigBaseDir } from './config';
 
 export const app = express();
 
@@ -52,14 +53,16 @@ app.use(
 );
 
 if (process.env.NODE_ENV === 'production') {
-  const distPath = resolve(__dirname, '../../client/dist');
+  const cfg = getServerConfig();
+  const distPath = resolve(getConfigBaseDir(), cfg.clientDistDir ?? 'client/dist');
   app.use(express.static(distPath));
   app.get('*', (_req, res) => res.sendFile(resolve(distPath, 'index.html')));
 }
 
 if (require.main === module) {
-  app.listen(3001, '127.0.0.1', () => {
+  const cfg = getServerConfig();
+  app.listen(cfg.port, cfg.host, () => {
     // eslint-disable-next-line no-console
-    console.log('Coverage Explorer backend on 127.0.0.1:3001');
+    console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
   });
 }
