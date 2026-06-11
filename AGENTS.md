@@ -53,6 +53,17 @@ npm run test:e2e      # Playwright E2E (requires both servers)
 npm run build         # vite build for production
 ```
 
+> **Config file:** `server.config.json` is read at server startup. Changes require a server restart to take effect.
+
+> **Config override:** Set `CONFIG_PATH` environment variable to point to an alternate config file for CI/testing.
+
+### Key files
+
+| File | Purpose |
+|------|---------|
+| `server.config.json` | External config — data source paths, host, port, client dist dir |
+| `server/src/config.ts` | Config loader — marker-file root discovery, comment stripping, path validation |
+
 ## Key architectural rules
 
 - **Filters compose with AND**: category → coverage range → min scan intervals → symbol search → top-N. See `FRONTEND.md` §5.

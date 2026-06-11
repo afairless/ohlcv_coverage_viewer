@@ -76,7 +76,14 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 
 ## 4. Data Sources
 
-All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`. The Express server reads them from `../ohlcv_gaps_by_scan/output/` relative to the `ohlcv_missing_viz/` directory root.
+All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`. The Express server reads them from paths configured in `server.config.json` (at the project root). The relevant config keys are:
+
+| Key | Default | Purpose |
+|-----|---------|---------|
+| `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory for all per-offset parquet tables |
+| `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry/sector classification table |
+
+All paths in the config file are relative to the project root (`ohlcv_missing_viz/`). The `prePath()` and `postPath()` helpers in `server/src/db.ts` resolve against `ohlcvGapOutputDir`; `categoriesParquetPath` resolves against `categoriesParquet`. See `server/src/config.ts` for the loader implementation.
 
 ### Per-offset tables (ten directories, four tables each)
 

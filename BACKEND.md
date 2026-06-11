@@ -123,32 +123,32 @@ This enables backwards-compatible fallback: if the parquet lacks `download_error
 
 ### Parquet path helpers
 
+Parquet paths are no longer hardcoded with `__dirname` arithmetic. They are read from `server.config.json` at the project root via the `server/src/config.ts` module. `db.ts` re-exports the config helpers with the same signatures, so no query or route file needs an import change.
+
+The config schema is:
+
+| Key | Example | Purpose |
+|-----|---------|--------|
+| `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory for offset parquet tables |
+| `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry classification table |
+| `host` | `"127.0.0.1"` | Express listen host |
+| `port` | `3001` | Express listen port |
+| `clientDistDir` | `"client/dist"` | Production static build directory |
+
+All directory paths in the config are relative to the project root (`ohlcv_missing_viz/`).
+
 ```typescript
-import type { PreOffset, PostOffset } from '@shared/types';
+import { prePath, postPath, categoriesParquetPath } from '../db';
 
-// Resolves to: analysis_pipeline/ohlcv_gaps_by_scan/output/offset_-<pre>/<table>.parquet
-// __dirname = ohlcv_missing_viz/server/src/
-// 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/
-export function prePath(pre: PreOffset, table: string): string {
-  return resolve(__dirname, '../../..', 'ohlcv_gaps_by_scan', 'output',
-    `offset_-${pre}`, `${table}.parquet`);
-}
-
-// Resolves to: analysis_pipeline/ohlcv_gaps_by_scan/output/offset_<post>/<table>.parquet
-export function postPath(post: PostOffset, table: string): string {
-  return resolve(__dirname, '../../..', 'ohlcv_gaps_by_scan', 'output',
-    `offset_${post}`, `${table}.parquet`);
-}
-
-// Path to the industry parquet table (sector/sub-sector classifications).
-// __dirname = ohlcv_missing_viz/server/src/
-// 1 up → server/  |  2 up → ohlcv_missing_viz/  |  3 up → analysis_pipeline/  |  4 up → stock_data03/
-export const categoriesParquetPath = resolve(
-  __dirname,
-  '../../../..',
-  '2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet',
-);
+// prePath(pre, table) returns:
+//   <projectRoot>/<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet
+// postPath(post, table) returns:
+//   <projectRoot>/<ohlcvGapOutputDir>/offset_<post>/<table>.parquet
+// categoriesParquetPath is a const string (not a function) for compatibility
+// with the `pathOverride ?? categoriesParquetPath` pattern in query files.
 ```
+
+See `server/src/config.ts` for the full loader implementation (marker-file root discovery, `CONFIG_PATH` env var override, JSONC comment stripping, `fs.existsSync` validation).
 
 ---
 
