@@ -1,68 +1,76 @@
-import express from 'express';
-import { resolve } from 'path';
-import rateLimit from 'express-rate-limit';
-import { coverageRouter } from './routes/coverage';
-import { gapsRouter } from './routes/gaps';
-import { presenceRouter } from './routes/presence';
-import { categoriesRouter } from './routes/categories';
-import { getServerConfig, getConfigBaseDir } from './config';
+import express from "express";
+import { resolve } from "path";
+import rateLimit from "express-rate-limit";
+import { coverageRouter } from "./routes/coverage";
+import { gapsRouter } from "./routes/gaps";
+import { presenceRouter } from "./routes/presence";
+import { categoriesRouter } from "./routes/categories";
+import { getServerConfig, getConfigBaseDir } from "./config";
 
 export const app = express();
 
 app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
-  next();
+	res.setHeader("X-Content-Type-Options", "nosniff");
+	res.setHeader("X-Frame-Options", "DENY");
+	res.setHeader("X-XSS-Protection", "1; mode=block");
+	next();
 });
 
 app.use(
-  '/api',
-  rateLimit({ windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false }),
+	"/api",
+	rateLimit({
+		windowMs: 15 * 60 * 1000,
+		max: 100,
+		standardHeaders: true,
+		legacyHeaders: false,
+	}),
 );
 
 // Endpoints that accept a large symbol list (e.g. POST /api/year-month-coverage
 // when the sidebar filter shrinks the universe) put it in the JSON body to
 // avoid the per-URL header limit Node enforces by default.
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: "1mb" }));
 
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+app.get("/api/health", (_req, res) => {
+	res.json({ status: "ok" });
 });
 
-app.use('/api', coverageRouter);
-app.use('/api', gapsRouter);
-app.use('/api', presenceRouter);
-app.use('/api', categoriesRouter);
+app.use("/api", coverageRouter);
+app.use("/api", gapsRouter);
+app.use("/api", presenceRouter);
+app.use("/api", categoriesRouter);
 
 app.use(
-  (
-    err: Error,
-    _req: express.Request,
-    res: express.Response,
-    _next: express.NextFunction,
-  ) => {
-    // eslint-disable-next-line no-console
-    console.error(err.stack ?? err);
-    const msg =
-      process.env.NODE_ENV === 'production'
-        ? 'internal server error'
-        : (err.message ?? 'internal server error');
-    res.status(500).json({ error: msg });
-  },
+	(
+		err: Error,
+		_req: express.Request,
+		res: express.Response,
+		_next: express.NextFunction,
+	) => {
+		// eslint-disable-next-line no-console
+		console.error(err.stack ?? err);
+		const msg =
+			process.env.NODE_ENV === "production"
+				? "internal server error"
+				: (err.message ?? "internal server error");
+		res.status(500).json({ error: msg });
+	},
 );
 
-if (process.env.NODE_ENV === 'production') {
-  const cfg = getServerConfig();
-  const distPath = resolve(getConfigBaseDir(), cfg.clientDistDir ?? 'client/dist');
-  app.use(express.static(distPath));
-  app.get('*', (_req, res) => res.sendFile(resolve(distPath, 'index.html')));
+if (process.env.NODE_ENV === "production") {
+	const cfg = getServerConfig();
+	const distPath = resolve(
+		getConfigBaseDir(),
+		cfg.clientDistDir ?? "client/dist",
+	);
+	app.use(express.static(distPath));
+	app.get("*", (_req, res) => res.sendFile(resolve(distPath, "index.html")));
 }
 
 if (require.main === module) {
-  const cfg = getServerConfig();
-  app.listen(cfg.port, cfg.host, () => {
-    // eslint-disable-next-line no-console
-    console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
-  });
+	const cfg = getServerConfig();
+	app.listen(cfg.port, cfg.host, () => {
+		// eslint-disable-next-line no-console
+		console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
+	});
 }

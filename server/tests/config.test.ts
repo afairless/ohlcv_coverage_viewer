@@ -63,8 +63,7 @@ describe("config loader", () => {
 				tempConfig,
 				JSON.stringify({
 					ohlcvGapOutputDir: "server/tests/fixtures",
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					// host intentionally omitted
 					port: 3001,
 				}),

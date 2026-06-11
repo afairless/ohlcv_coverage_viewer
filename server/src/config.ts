@@ -202,7 +202,12 @@ export function getServerConfig(): ServerConfig {
  */
 export function prePath(pre: PreOffset, table: string): string {
 	ensureLoaded();
-	return resolve(_configBaseDir, _config!.ohlcvGapOutputDir, `offset_-${pre}`, `${table}.parquet`);
+	return resolve(
+		_configBaseDir,
+		_config!.ohlcvGapOutputDir,
+		`offset_-${pre}`,
+		`${table}.parquet`,
+	);
 }
 
 /**
@@ -211,7 +216,12 @@ export function prePath(pre: PreOffset, table: string): string {
  */
 export function postPath(post: PostOffset, table: string): string {
 	ensureLoaded();
-	return resolve(_configBaseDir, _config!.ohlcvGapOutputDir, `offset_${post}`, `${table}.parquet`);
+	return resolve(
+		_configBaseDir,
+		_config!.ohlcvGapOutputDir,
+		`offset_${post}`,
+		`${table}.parquet`,
+	);
 }
 
 /**
