@@ -31,6 +31,7 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 
 ### Caching
 - Aggregate/scoped queries (symbol-summary, gap-stats, ym-coverage, categories) use `cached()` with `stdTTL: 0` (never expire).
+- **Note:** `POST /api/year-month-coverage` (the symbol-filtered variant) is **not cached** per-request — the route explicitly skips the response cache. TanStack Query on the client memoizes by query key, so repeat lookups with the same symbol set are still cheap.
 - Symbol-specific endpoints (presence, scan-intervals, outside-window) are **not cached**.
 - Do not change cache TTL — parquet data is read-only for the server lifetime.
 

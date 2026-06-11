@@ -1,5 +1,5 @@
 # Coverage Explorer — Architecture
-**Document date:** 2026-06-04  
+**Document date:** 2026-06-11  
 **Status:** Current
 
 Read this document first. It defines the system contract — shared types, API routes, and data sources — that both the backend and frontend depend on. Implementation details live in `BACKEND.md` and `FRONTEND.md`.
@@ -266,24 +266,31 @@ export interface GlobalStats {
 
 All endpoints are served under `/api`. The frontend proxy routes `/api/*` from Vite port 5173 to Express port 3001.
 
-| Method | Route | Query params | Response type | Cached |
-|--------|-------|-------------|---------------|--------|
+| Method | Route | Query params / Body | Response type | Cached |
+|--------|-------|---------------------|---------------|--------|
 | GET | `/api/health` | — | `{ status: string }` | No |
-| GET | `/api/symbol-summary` | `pre`, `post` | `SymbolSummaryRow[]` | Yes |
-| GET | `/api/gap-stats` | `pre`, `post` | `GapStatsRow[]` | Yes |
-| GET | `/api/year-month-coverage` | `pre`, `post` | `YearMonthCoverageRow[]` | Yes |
-| GET | `/api/presence` | `pre`, `post`, `symbols` (JSON body, required) | `PresenceRow[]` | No |
-| GET | `/api/scan-intervals` | `pre`, `post`, `symbols` (JSON body, optional) | `ScanIntervalRow[]` | No |
-| GET | `/api/outside-window` | `pre`, `post`, `symbols` (JSON body, optional) | `OutsideWindowRow[]` | No |
+| GET | `/api/symbol-summary` | `pre`, `post` (query) | `SymbolSummaryRow[]` | Yes |
+| GET | `/api/gap-stats` | `pre`, `post` (query) | `GapStatsRow[]` | Yes |
+| GET | `/api/year-month-coverage` | `pre`, `post` (query) | `YearMonthCoverageRow[]` | Yes |
+| POST | `/api/year-month-coverage` | `pre`, `post` (query); `symbols` (JSON body, optional) | `YearMonthCoverageRow[]` | No |
+| GET | `/api/presence` | `pre`, `post`, `symbols` (query, required) | `PresenceRow[]` | No |
+| POST | `/api/presence` | `pre`, `post` (query); `symbols` (JSON body, required) | `PresenceRow[]` | No |
+| GET | `/api/scan-intervals` | `pre`, `post`, `symbols` (query, optional) | `ScanIntervalRow[]` | No |
+| POST | `/api/scan-intervals` | `pre`, `post` (query); `symbols` (JSON body, optional) | `ScanIntervalRow[]` | No |
+| GET | `/api/outside-window` | `pre`, `post`, `symbols` (query, optional) | `OutsideWindowRow[]` | No |
+| POST | `/api/outside-window` | `pre`, `post` (query); `symbols` (JSON body, optional) | `OutsideWindowRow[]` | No |
 | GET | `/api/categories` | — | `SymbolCategory[]` | Yes |
 
 `/api/health` returns `{ status: 'ok' }` and is used for health checks. It has no caching and no window parameters.
 
 **Parameter rules:**
 - `pre` and `post` are query params on all windowed endpoints. Valid values: `pre ∈ {1w, 2w, 4w, 12w, 24w} | null`; `post ∈ {1d, 2d, 3d, 1w, 2w} | null`. Pass `null` (the string `"null"`) to omit a side. At least one must be non-null; returns 400 if both are null or either has an invalid value.
-- `symbols` is passed in the JSON request body as a string array. When **required** (presence), an empty or absent value returns 400. When **optional** (scan-intervals, outside-window), omitting it returns data for all symbols.
+- Endpoints accept symbols in one of two ways:
+  - **GET variants** — `symbols` as a comma-separated query parameter string (e.g. `?symbols=spy,qqq`). Suitable for small symbol lists.
+  - **POST variants** — `symbols` in the JSON request body as a string array. Required when the symbol list may exceed URL header limits (e.g. bin-click or lasso selections with hundreds of tickers).
+  - When **required** (presence), an empty or absent value returns 400. When **optional** (scan-intervals, outside-window, year-month-coverage POST), omitting it returns data for all symbols.
 - All dates in responses are serialized as `'YYYY-MM-DD'` strings.
-- Cached endpoints are keyed by `windowConfigKey(config)` and computed once per server lifetime (TTL = 0 in node-cache).
+- Cached endpoints are keyed by `windowConfigKey(config)` and computed once per server lifetime (TTL = 0 in node-cache). The `POST /api/year-month-coverage` variant is **not cached** (TanStack Query memoizes by key on the client).
 
 ---
 
@@ -329,6 +336,9 @@ ohlcv_missing_viz/
 │       │   ├── tiny_24w_presence_with_error.parquet
 │       │   ├── tiny_24w_scans.parquet
 │       │   └── tiny_24w_summary.parquet
+│       ├── cache.test.ts
+│       ├── db.test.ts
+│       ├── smoke.test.ts
 │       ├── queries/
 │       │   ├── symbolSummary.test.ts
 │       │   ├── gapStats.test.ts
@@ -368,6 +378,7 @@ ohlcv_missing_viz/
 │   │   │   ├── useActiveSymbol.ts
 │   │   │   ├── useOrderedSelectedSymbols.ts
 │   │   │   └── useSymbolTabDateRange.ts
+│   │   ├── Plot.tsx                   ← react-plotly.js re-export
 │   │   └── components/
 │   │       ├── layout/
 │   │       │   ├── Sidebar.tsx
@@ -380,7 +391,7 @@ ohlcv_missing_viz/
 │   │       │   └── WindowTab.tsx
 │   │       └── plots/
 │   │           ├── CoverageHistogram.tsx     ← Plot A
-│   │           ├── CoverageBandDonut.tsx     ← Plot B
+│   │           ├── CoverageBandTreemap.tsx   ← Plot B
 │   │           ├── YearMonthHeatmap.tsx      ← Plot C
 │   │           ├── SymbolRankBar.tsx         ← Plot D
 │   │           ├── GapHistogram.tsx          ← Plot O / H
@@ -395,13 +406,27 @@ ohlcv_missing_viz/
 │       ├── setup.ts
 │       ├── mswServer.ts
 │       ├── handlers.ts
+│       ├── smoke.test.tsx
+│       ├── api/
+│       │   └── client.test.ts
+│       ├── store/
+│       │   └── filterStore.test.ts
+│       ├── utils/
+│       │   ├── gaps.test.ts
+│       │   ├── timeline.test.ts
+│       │   ├── heatmap.test.ts
+│       │   ├── coverageByMonth.test.ts
+│       │   ├── coverageGradient.test.ts
+│       │   └── windowConfig.test.ts
 │       ├── components/
 │       │   ├── GlobalStats.test.tsx
 │       │   ├── PresenceTimeline.test.tsx
+│       │   ├── ScanIntervalBar.test.tsx
 │       │   └── Sidebar.test.tsx
 │       └── hooks/
-│           ├── useSymbolSummary.test.ts
-│           └── useGapStats.test.ts
+│           ├── useActiveSymbol.test.ts
+│           ├── useGapStats.test.tsx
+│           └── useSymbolSummary.test.tsx
 ├── tests/
 │   └── e2e/
 │       └── app.spec.ts

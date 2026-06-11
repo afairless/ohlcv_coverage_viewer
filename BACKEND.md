@@ -1,5 +1,5 @@
 # Coverage Explorer — Backend
-**Document date:** 2026-06-04
+**Document date:** 2026-06-11
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
 
@@ -447,6 +447,23 @@ coverageRouter.get('/year-month-coverage', async (req, res, next) => {
     res.json(data);
   } catch (err) { next(err); }
 });
+
+// Symbol-filtered variant. The symbol list can run past Node's default header
+// cap, so callers pass it in a JSON body instead of the query string.
+// Per-symbol-set queries skip the response cache; TanStack Query on the
+// client memoizes by key so repeat lookups are still cheap.
+coverageRouter.post('/year-month-coverage', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const raw = (req.body as { symbols?: unknown }).symbols;
+    const symbols = Array.isArray(raw)
+      ? parseSymbols(raw.join(','))
+      : parseSymbols(raw);
+    if (!symbols?.length) { res.status(400).json({ error: 'symbols required' }); return; }
+    res.json(await queryYearMonthCoverage(config, symbols));
+  } catch (err) { next(err); }
+});
 ```
 
 ### `gaps.ts`
@@ -485,18 +502,60 @@ export const presenceRouter = Router();
 // Allowlist guards against SQL injection: only letters, digits, hyphen, dot (covers BRK.B etc.)
 const TICKER_RE = /^[a-z0-9.\-]+$/;
 export function parseSymbols(raw: unknown): string[] | null {
-  if (!Array.isArray(raw) && typeof raw !== 'string') return null;
-  const candidates = (Array.isArray(raw) ? raw.join(',') : raw)
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  const candidates = raw
     .split(',').map((s: string) => s.trim().toLowerCase()).filter(Boolean);
   const valid = candidates.filter((s: string) => TICKER_RE.test(s));
   return valid.length ? valid : null;
 }
 
-presenceRouter.post('/presence', async (req, res, next) => {
+// Helper to extract symbols from a JSON request body (handles both string and array forms)
+function bodySymbols(body: unknown): string[] | null {
+  const raw = (body as { symbols?: unknown } | null | undefined)?.symbols;
+  if (Array.isArray(raw)) return parseSymbols(raw.join(','));
+  return parseSymbols(raw);
+}
+
+// GET variants — symbols passed as comma-separated query param. Suitable for small lists.
+presenceRouter.get('/presence', async (req, res, next) => {
   try {
     const config = parseWindowConfig(req.query);
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const syms = parseSymbols((req.body as { symbols?: unknown }).symbols);
+    const syms = parseSymbols(req.query.symbols);
+    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
+    res.json(await queryPresenceData(config, syms));
+  } catch (err) { next(err); }
+});
+
+presenceRouter.get('/scan-intervals', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const { symbols } = req.query;
+    const syms = symbols !== undefined ? parseSymbols(symbols) : null;
+    if (symbols !== undefined && !syms?.length) { res.status(400).json({ error: 'invalid symbols' }); return; }
+    res.json(await queryScanIntervals(config, syms));
+  } catch (err) { next(err); }
+});
+
+presenceRouter.get('/outside-window', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig(req.query);
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const { symbols } = req.query;
+    const syms = symbols !== undefined ? parseSymbols(symbols) : null;
+    if (symbols !== undefined && !syms?.length) { res.status(400).json({ error: 'invalid symbols' }); return; }
+    res.json(await queryOutsideWindow(config, syms));
+  } catch (err) { next(err); }
+});
+
+// POST variants — symbols in JSON body. Required when the symbol list may exceed
+// URL header limits (e.g. bin-click or lasso selections with hundreds of tickers).
+presenceRouter.post('/presence', async (req, res, next) => {
+  try {
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
+    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const syms = bodySymbols(req.body);
     if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
     res.json(await queryPresenceData(config, syms));
   } catch (err) { next(err); }
@@ -504,24 +563,20 @@ presenceRouter.post('/presence', async (req, res, next) => {
 
 presenceRouter.post('/scan-intervals', async (req, res, next) => {
   try {
-    const config = parseWindowConfig(req.query);
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const body = req.body as { symbols?: unknown };
-    const syms = body.symbols !== undefined ? parseSymbols(body.symbols) : null;
-    if (body.symbols !== undefined && !syms?.length)
-      { res.status(400).json({ error: 'invalid symbols' }); return; }
+    const syms = bodySymbols(req.body);
+    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
     res.json(await queryScanIntervals(config, syms));
   } catch (err) { next(err); }
 });
 
 presenceRouter.post('/outside-window', async (req, res, next) => {
   try {
-    const config = parseWindowConfig(req.query);
+    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const body = req.body as { symbols?: unknown };
-    const syms = body.symbols !== undefined ? parseSymbols(body.symbols) : null;
-    if (body.symbols !== undefined && !syms?.length)
-      { res.status(400).json({ error: 'invalid symbols' }); return; }
+    const syms = bodySymbols(req.body);
+    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
     res.json(await queryOutsideWindow(config, syms));
   } catch (err) { next(err); }
 });
@@ -646,6 +701,89 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
   },
+});
+```
+
+### Layer 0 — Unit tests (`server/tests/`)
+
+```typescript
+// server/tests/smoke.test.ts
+import { describe, it, expect } from 'vitest';
+import request from 'supertest';
+import { app } from '../src/index';
+
+describe('smoke: server boots', () => {
+  it('responds 200 on /api/health', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'ok' });
+  });
+});
+
+// server/tests/cache.test.ts
+import { describe, it, expect, beforeEach } from 'vitest';
+import { cached, clearCache } from '../src/cache';
+
+describe('cached()', () => {
+  beforeEach(() => clearCache());
+
+  it('returns the same value on a second call without re-invoking the loader', async () => {
+    let calls = 0;
+    const load = async () => { calls++; return { n: 42 }; };
+    const a = await cached('key1', load);
+    const b = await cached('key1', load);
+    expect(a).toEqual({ n: 42 });
+    expect(b).toEqual({ n: 42 });
+    expect(calls).toBe(1);
+  });
+
+  it('keys are independent', async () => {
+    let calls = 0;
+    const load = async () => ++calls;
+    await cached('a', load);
+    await cached('b', load);
+    expect(calls).toBe(2);
+  });
+});
+
+// server/tests/db.test.ts
+import { describe, it, expect } from 'vitest';
+import { resolve } from 'path';
+import { query, prePath, postPath, categoriesParquetPath } from '../src/db';
+
+describe('db helpers', () => {
+  it('returns rows from an inline SELECT', async () => {
+    const rows = await query<{ a: number; b: string }>(
+      `SELECT 1::int AS a, 'x' AS b UNION ALL SELECT 2, 'y'`,
+    );
+    expect(rows).toEqual([
+      { a: 1, b: 'x' },
+      { a: 2, b: 'y' },
+    ]);
+  });
+
+  it('converts Date to YYYY-MM-DD string and BigInt to number', async () => {
+    const rows = await query<{ d: string; n: number }>(
+      `SELECT DATE '2024-02-29' AS d, 12345::bigint AS n`,
+    );
+    expect(rows[0].d).toBe('2024-02-29');
+    expect(typeof rows[0].n).toBe('number');
+    expect(rows[0].n).toBe(12345);
+  });
+
+  it('prePath resolves under ohlcv_gaps_by_scan/output with offset_- prefix', () => {
+    const p = prePath('24w', 'ohlcv_present_by_date_df');
+    expect(p).toBe(resolve(__dirname, '../../../ohlcv_gaps_by_scan/output/offset_-24w/ohlcv_present_by_date_df.parquet'));
+  });
+
+  it('postPath resolves under ohlcv_gaps_by_scan/output without negative sign', () => {
+    const p = postPath('1d', 'ohlcv_present_by_date_df');
+    expect(p).toBe(resolve(__dirname, '../../../ohlcv_gaps_by_scan/output/offset_1d/ohlcv_present_by_date_df.parquet'));
+  });
+
+  it('categoriesParquetPath points to the industry parquet file', () => {
+    expect(categoriesParquetPath).toBe(resolve(__dirname, '../../../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet'));
+  });
 });
 ```
 

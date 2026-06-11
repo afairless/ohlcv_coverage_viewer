@@ -1,5 +1,5 @@
 # Coverage Explorer — Frontend
-**Document date:** 2026-06-04
+**Document date:** 2026-06-11
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
 
@@ -15,19 +15,24 @@ Read `ARCHITECTURE.md` first for shared types, the API contract, and data source
   "scripts": {
     "dev":   "vite",
     "build": "vite build",
+    "preview": "vite preview",
     "test":  "vitest run"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.0.0",
+    "buffer":               "^6.0.3",
     "plotly.js":             "^2.35.0",
+    "rc-slider":             "^11.1.9",
     "react":                 "^19.0.0",
     "react-dom":             "^19.0.0",
     "react-plotly.js":       "^2.6.0",
     "zustand":               "^5.0.0"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^6.4.0",
     "@testing-library/react":    "^16.0.0",
     "@testing-library/user-event": "^14.0.0",
+    "@types/plotly.js":          "^2.33.0",
     "@types/react":              "^19.0.0",
     "@types/react-dom":          "^19.0.0",
     "@types/react-plotly.js":    "^2.6.0",
@@ -166,26 +171,43 @@ export const api = {
 import { create } from 'zustand';
 import type { PreOffset, PostOffset } from '@shared/types';
 
+export type SymbolSortColumn =
+  | 'symbol'
+  | 'category'
+  | 'total_days'
+  | 'covered_days'
+  | 'coverage_pct'
+  | 'missing_days'
+  | 'scan_intervals'
+  | 'scan_no_gaps'
+  | 'scan_no_gaps_pct'
+  | 'days_gap'
+  | 'first_date'
+  | 'last_date';
+
+export interface SymbolSortSpec {
+  column: SymbolSortColumn;
+  direction: 'asc' | 'desc';
+}
+
 interface FilterState {
-  pre:                 PreOffset | null;  // active pre-scan offset; null = off
-  post:                PostOffset | null; // active post-scan offset; null = off
+  pre:                 PreOffset | null;
+  post:                PostOffset | null;
   selectedSymbols:     string[];
   selectedCategories:  string[];
-  coverageRange:       [number, number];  // proportion: [0, 1]
-  dateRange:           [string, string] | null;  // 'YYYY-MM-DD'
-  scanIntervalsRange:  [number, number];  // [min, max] scan count
-  gapThreshold1:       number;  // "gap > N days" left cell, default 5
-  gapThreshold2:       number;  // "gap > N days" right cell, default 21
+  coverageRange:       [number, number];
+  dateRange:           [string, string] | null;
+  scanIntervalsRange:  [number, number];
+  gapThreshold1:       number;
+  gapThreshold2:       number;
   topNMode:            'highest' | 'lowest' | null;
   topN:                number;
-  symbolSearch:        string;  // free-text prefix filter for the sidebar list
-  plotNScope:          'filtered' | 'selected';  // Plot N symbol universe toggle
-  plotIScope:          'filtered' | 'selected';  // Plot I symbol universe toggle
+  symbolSearch:        string;
+  plotNScope:          'filtered' | 'selected';
+  plotIScope:          'filtered' | 'selected';
   symbolSort:          SymbolSortSpec | null;
   activeSymbol:        string | null;
 
-  // At least one of pre/post must remain non-null.
-  // Setting a side to null is a no-op when the other side is already null.
   setPre:                 (p: PreOffset | null) => void;
   setPost:                (p: PostOffset | null) => void;
   setSelectedSymbols:     (s: string[]) => void;
@@ -202,18 +224,19 @@ interface FilterState {
   setPlotNScope:          (s: 'filtered' | 'selected') => void;
   setPlotIScope:          (s: 'filtered' | 'selected') => void;
   setSymbolSort:          (s: SymbolSortSpec | null) => void;
+  toggleSymbolSort:       (column: SymbolSortColumn) => void;
   setActiveSymbol:        (s: string | null) => void;
   resetAll:               () => void;
 }
 
-const DEFAULTS = {
-  pre:                '24w' as PreOffset,
+export const DEFAULTS = {
+  pre:                '24w' as PreOffset | null,
   post:               null as PostOffset | null,
   selectedSymbols:    [] as string[],
   selectedCategories: [] as string[],
   coverageRange:      [0, 1] as [number, number],
   dateRange:          null as [string, string] | null,
-  scanIntervalsRange: [0, Infinity] as [number, number],
+  scanIntervalsRange: [0, Number.POSITIVE_INFINITY] as [number, number],
   gapThreshold1:      5,
   gapThreshold2:      21,
   topNMode:           null as 'highest' | 'lowest' | null,
@@ -227,7 +250,6 @@ const DEFAULTS = {
 
 export const useFilterStore = create<FilterState>((set) => ({
   ...DEFAULTS,
-  // Enforce at-least-one: setting a side to null is a no-op if the other is already null
   setPre:                (p) => set((st) => ({
     pre: p === null && st.post === null ? st.pre : p,
   })),
@@ -252,6 +274,16 @@ export const useFilterStore = create<FilterState>((set) => ({
   setPlotNScope:         (s) => set({ plotNScope: s }),
   setPlotIScope:         (s) => set({ plotIScope: s }),
   setSymbolSort:         (s) => set({ symbolSort: s }),
+  toggleSymbolSort:      (column) => set((st) => {
+    const current = st.symbolSort;
+    if (!current || current.column !== column) {
+      return { symbolSort: { column, direction: 'asc' } };
+    }
+    if (current.direction === 'asc') {
+      return { symbolSort: { column, direction: 'desc' } };
+    }
+    return { symbolSort: null };
+  }),
   setActiveSymbol:       (s) => set({ activeSymbol: s }),
   resetAll:              ()  => set({ ...DEFAULTS }),
 }));
@@ -361,7 +393,7 @@ export function useScanIntervals(symbols?: string[]) {
 
 ### `useOutsideWindow.ts`, `useYearMonthCoverage.ts`, `useCategories.ts`
 
-Follow the same pattern: read `pre`/`post` from the store, build `{ pre, post }`, use `[pre ?? 'null', post ?? 'null']` in the cache key. `useOutsideWindow` accepts optional `symbols`; `useCategories` takes no window argument.
+Follow the same pattern: read `pre`/`post` from the store, build `{ pre, post }`, use `[pre ?? 'null', post ?? 'null']` in the cache key. `useOutsideWindow` accepts optional `symbols`; `useYearMonthCoverage` also accepts optional `symbols` (when provided, sends a POST request to the symbol-filtered variant); `useCategories` takes no window argument.
 
 ### `useGlobalStats.ts`
 
@@ -437,34 +469,53 @@ useEffect(() => {
 │  SIDEBAR      │  [Overview] [Symbol Timelines] [Broad Trends]   │
 │               │  [Across windows]                               │
 │               │─────────────────────────────────────────────────│
-│  [search]     │  Overview tab only:                             │
-│  [symbol      │  ┌── GlobalStats panel ──────────────────────┐  │
-│   list]       │  │  Pre: 24w  Post: off  Symbols: 847 / 7,167 │  │
-│  Category     │  │  Mean: 42.1%  Zero: 2,422  Full: 0        │  │
-│  [filter]     │  │  Gap > [5] days: 61%                      │  │
-│  Coverage     │  └───────────────────────────────────────────┘  │
-│  [0%──100%]   │                                                  │
-│  Date range   │  Tab content (see Section 8)                    │
-│  [slider]     │                                                  │
-│  Scan count   │                                                  │
-│  [slider]     │                                                  │
-│  [Zero]       │                                                  │
-│  [Non-Zero]   │                                                  │
-│  [Full]       │                                                  │
+│  [symbol      │  Overview tab only:                             │
+│   search]     │  ┌── GlobalStats panel ──────────────────────┐  │
+│  Symbol list  │  │  Pre: 24w  Post: off  Symbols: 847 / 7,167 │  │
+│  (checkboxes) │  │  Mean: 42.1%  Zero: 2,422  Full: 0        │  │
+│  with coverage│  │  Gap > [5] days: 61%                      │  │
+│  % label      │  └───────────────────────────────────────────┘  │
+│  ───────────  │                                                  │
+│  Sector       │  Tab content (see Section 8)                    │
+│  [▸ Sector ▼] │                                                  │
+│    ☐ Select   │                                                  │
+│      all      │                                                  │
+│    ☐ sub-sec  │                                                  │
+│    ☐ sub-sec  │                                                  │
+│  [▸ Sector ▼] │                                                  │
+│    [Clear]    │                                                  │
+│  ───────────  │                                                  │
+│  Coverage     │                                                  │
+│  [0%═════100%]│                                                  │
+│  (rc-slider)  │                                                  │
+│  ───────────  │                                                  │
+│  Scan inter-  │                                                  │
+│  vals [0═N]   │                                                  │
+│  (rc-slider)  │                                                  │
+│  ───────────  │                                                  │
+│  Quick filter │                                                  │
+│  [Zero] [Non- │                                                  │
+│  Zero] [Full] │                                                  │
 │  [Non-Full]   │                                                  │
-│  [Low,Partial]│                                                  │
+│  [Low,Part]   │                                                  │
 │  [Middle]     │                                                  │
-│  [High,Partl] │                                                  │
+│  [High,Part]  │                                                  │
+│  ───────────  │                                                  │
 │  Top-N        │                                                  │
 │  [highest▼] N │                                                  │
-│  Select Random [N] [Button] │
-  [Reset all]  │                                                  │
+│  ───────────  │                                                  │
+│  Select Random│                                                  │
+│  [Button] [N] │                                                  │
+│  ───────────  │                                                  │
+│  [Reset all]  │                                                  │
 └───────────────┴─────────────────────────────────────────────────┘
 ```
 
 Two window selectors (`Pre-Scan [24w ▼]` and `Post-Scan [off ▼]`) live in the header only — there are no duplicates in the sidebar. At least one must be non-off at all times; the "off" option is disabled in each dropdown when the other is already off. All sidebar filters and the header selectors write to the same Zustand store (`pre`, `post`) and affect all tabs.
 
-`data-testid` attributes required on: `global-stats`, `expected-days`, `pre-select`, `post-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-scan`, `tab-compare`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Broad Trends", "Across windows") differ from the testId slugs — this is intentional.
+The sidebar uses [`rc-slider`](https://github.com/schrodinger/rc-slider) for the Coverage range and Scan intervals range sliders (not native HTML `<input type="range">`). Categories are displayed as an expandable sector tree: each sector header can be clicked to expand/collapse its list of sub-sectors; the checkbox on each sector header controls all its sub-sectors (tri-state: checked, indeterminate, unchecked). A "Select all" checkbox at the top toggles every sub-sector on/off at once, and a "Clear" button deselects all. The "Select Random" button picks `N` unselected symbols from the currently visible list using Fisher-Yates shuffle.
+
+`data-testid` attributes required on: `global-stats`, `expected-days`, `pre-select`, `post-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-scan`, `tab-compare`, `symbol-list`, `category-list`, `clear-categories`, `select-random-button`, `select-random-n`, `gap-threshold-1`, `gap-threshold-2`, `pct-above-threshold-1`, `pct-above-threshold-2`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Broad Trends", "Across windows") differ from the testId slugs — this is intentional.
 
 ---
 
@@ -475,8 +526,8 @@ Two window selectors (`Pre-Scan [24w ▼]` and `Post-Scan [off ▼]`) live in th
 **Plot A — Coverage Distribution Histogram**  
 Source: `useSymbolSummary` filtered client-side to visible symbols. `type: 'histogram'`, `x: coverage_rate[]`, `xbins.size: 0.05`. Color the zero-coverage bin distinctly. `onClick` handler: set `selectedSymbols` to the symbols in the clicked bin.
 
-**Plot B — Coverage Band Donut**  
-Source: same. `type: 'pie'`, six slices: 0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%. `onClick`: call `setCoverageRange` with the clicked band's bounds.
+**Plot B — Coverage Band Treemap**  
+Source: same. `type: 'treemap'`, six bands: 0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%. Cell area = symbol count, colour = gradientColor(t) from `coverageGradient.ts` (red → yellow → green). Each cell shows label, count, and percentage of total. `onClick`: call `setCoverageRange` with the clicked band's bounds.
 
 **Plot C — Year-Month Coverage Heatmap**  
 Source: `useYearMonthCoverage`. Use `buildYearMonthMatrix()` (Section 10) to pivot flat rows into a 2D grid. `type: 'heatmap'`, x = month labels (1–12), y = year labels, z = coverage rates (null for missing months). `onClick`: call `setDateRange` with the first and last day of the clicked month.
@@ -589,20 +640,7 @@ A toggle above the plot controls the symbol universe: **"All filtered"** (defaul
 Compares the five pre-scan-only configs. X = window length in weeks [1, 2, 4, 12, 24] (numeric). Y = `coverage_rate`. One line per selected symbol plus one aggregate "all symbols (mean)" line styled black, width 3. x-axis label "Window (weeks)", y-axis label "Coverage (proportion)".
 
 **Window Comparison Table**  
-Compares the five pre-scan-only configs. Two modes toggled above the table:
-
-*Coverage mode:* color scale green ≥ 90%, yellow 50–90%, red < 50%.
-
-| Symbol | 1w | 2w | 4w | 12w | 24w |
-|--------|----|----|-----|-----|-----|
-| spy    | 100.0% | 100.0% | 99.9% | 98.9% | 98.0% |
-
-*Longest-gap mode:* `—` for zero-coverage symbols (`dates_present === 0`); color green = 0, yellow = 1–5, red > 5.
-
-| Symbol | 1w | 2w | 4w | 12w | 24w |
-|--------|----|----|-----|-----|-----|
-| spy    | 0  | 0  | 1  | 3   | 3   |
-| nugt   | —  | —  | —  | —   | —   |
+Compares the five pre-scan-only configs. Reads cached `symbolSummary` data from `queryClient.getQueryData()`; each cell shows the coverage percentage with a sub-row of `dates_present / total_dates`. No color-scale or mode toggle.
 
 ---
 
@@ -610,28 +648,7 @@ Compares the five pre-scan-only configs. Two modes toggled above the table:
 
 Category data is sourced from `stock_data03/2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet`, loaded once per server lifetime. The SQL query normalizes symbol case (`LOWER`) and handles null sub-sectors via `COALESCE`. The frontend receives `{ symbol, sector, sub_sector }` rows. Any symbol absent from the parquet shows "Uncategorized" in the stats card.
 
-The Sidebar's category multi-select is populated from `[...new Set(categories.map(c => c.category))]` on the `useCategories()` result.
-
-**Initial content:**
-```csv
-symbol,category
-nugt,Leveraged ETF
-fas,Leveraged ETF
-jnug,Leveraged ETF
-gush,Leveraged ETF
-nail,Leveraged ETF
-erx,Leveraged ETF
-udow,Leveraged ETF
-tecl,Leveraged ETF
-nvdu,Leveraged ETF
-nvdy,Leveraged ETF
-sil,Sector ETF
-urnm,Sector ETF
-cper,Sector ETF
-copx,Sector ETF
-spy,Broad Market ETF
-qqq,Broad Market ETF
-```
+The Sidebar's category filter populates an expandable sector tree from `useCategories()` data, grouping symbols by `sector` then `sub_sector`. Each sector header shows a tri-state checkbox (checked/unchecked/indeterminate) and a symbol count. Clicking a sector header collapses/expands its sub-sector list. A "Select all" checkbox at the top of the tree toggles every sub-sector; a "Clear" button deselects all.
 
 ---
 
@@ -834,36 +851,51 @@ import { http, HttpResponse } from 'msw';
 import type { SymbolSummaryRow, GapStatsRow, SymbolCategory } from '@shared/types';
 
 const symbolSummaryFixture: SymbolSummaryRow[] = [
-  { symbol: 'spy', total_dates: 963, dates_present: 944, coverage_rate: 0.98,
-    all_ohlcv_dates_present: false, scan_count: 278 },
-  { symbol: 'nugt', total_dates: 800, dates_present: 0, coverage_rate: 0,
-    all_ohlcv_dates_present: false, scan_count: 316 },
+  { symbol: 'spy',  total_dates: 963, dates_present: 944, coverage_rate: 0.98,
+    all_ohlcv_dates_present: false, scan_count: 278, scan_count_no_gaps: 261 },
+  { symbol: 'qqq',  total_dates: 963, dates_present: 944, coverage_rate: 0.98,
+    all_ohlcv_dates_present: false, scan_count: 278, scan_count_no_gaps: 270 },
+  { symbol: 'nugt', total_dates: 800, dates_present: 0,   coverage_rate: 0,
+    all_ohlcv_dates_present: false, scan_count: 316, scan_count_no_gaps: 0 },
 ];
 
 const gapStatsFixture: GapStatsRow[] = [
   { symbol: 'spy',  longest_gap: 3,   n_gaps: 2, mean_gap_length: 1.5 },
+  { symbol: 'qqq',  longest_gap: 2,   n_gaps: 3, mean_gap_length: 1.2 },
   { symbol: 'nugt', longest_gap: 800, n_gaps: 1, mean_gap_length: 800 },
 ];
 
 const categoriesFixture: SymbolCategory[] = [
-  { symbol: 'nugt', category: 'Leveraged ETF' },
-  { symbol: 'spy',  category: 'Broad Market ETF' },
+  { symbol: 'nugt', sector: 'Manufacturing',                sub_sector: 'Chemical Manufacturing' },
+  { symbol: 'spy',  sector: 'Finance and Insurance',         sub_sector: 'Funds, Trusts, and Other Financial Vehicles' },
+  { symbol: 'qqq',  sector: 'Finance and Insurance',         sub_sector: 'Securities and Commodity Exchanges' },
 ];
+
+const PRE_VALUES = ['1w','2w','4w','12w','24w'];
+const POST_VALUES = ['1d','2d','3d','1w','2w'];
+
+function validConfig(url: string): boolean {
+  const p = new URL(url).searchParams;
+  const pre = p.get('pre');
+  const post = p.get('post');
+  const validPre = pre && pre !== 'null' && PRE_VALUES.includes(pre);
+  const validPost = post && post !== 'null' && POST_VALUES.includes(post);
+  return !!(validPre || validPost);
+}
 
 export const handlers = [
   http.get('/api/symbol-summary', ({ request }) => {
-    const params = new URL(request.url).searchParams;
-    const pre  = params.get('pre');
-    const post = params.get('post');
-    // At least one of pre/post must be a valid offset (non-empty string)
-    const validPre  = ['1w','2w','4w','12w','24w'];
-    const validPost = ['1d','3d','1w','2w'];
-    if ((!pre || !validPre.includes(pre)) && (!post || !validPost.includes(post)))
+    if (!validConfig(request.url))
       return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
     return HttpResponse.json(symbolSummaryFixture);
   }),
-  http.get('/api/gap-stats', () => HttpResponse.json(gapStatsFixture)),
+  http.get('/api/gap-stats', ({ request }) => {
+    if (!validConfig(request.url))
+      return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
+    return HttpResponse.json(gapStatsFixture);
+  }),
   http.get('/api/categories', () => HttpResponse.json(categoriesFixture)),
+  http.get('/api/presence', () => HttpResponse.json([])),
   http.post('/api/presence', () => HttpResponse.json([])),
   http.get('/api/scan-intervals', () => HttpResponse.json([])),
   http.post('/api/scan-intervals', () => HttpResponse.json([])),
@@ -920,6 +952,17 @@ it('updates gap percentage when threshold input changes', async () => {
   );
 });
 ```
+
+### Complete test file inventory
+
+| Folder | Files |
+|--------|-------|
+| `client/tests/utils/` | `gaps.test.ts`, `timeline.test.ts`, `heatmap.test.ts`, `coverageByMonth.test.ts`, `coverageGradient.test.ts`, `windowConfig.test.ts` |
+| `client/tests/store/` | `filterStore.test.ts` |
+| `client/tests/api/` | `client.test.ts` |
+| `client/tests/components/` | `GlobalStats.test.tsx`, `PresenceTimeline.test.tsx`, `ScanIntervalBar.test.tsx`, `Sidebar.test.tsx` |
+| `client/tests/hooks/` | `useActiveSymbol.test.ts`, `useGapStats.test.tsx`, `useSymbolSummary.test.tsx` |
+| `client/tests/` | `smoke.test.tsx`, `setup.ts`, `mswServer.ts`, `handlers.ts` |
 
 **What to test per component/hook:**
 - `GlobalStats`: loading state; correct mean/median from mocked data; gap threshold inputs update displayed percentages without network calls
