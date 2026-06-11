@@ -1,5 +1,4 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { resolve } from "path";
 import type { PreOffset, PostOffset } from "@shared/types";
 import {
 	prePath as cfgPrePath,
