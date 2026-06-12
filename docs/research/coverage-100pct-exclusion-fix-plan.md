@@ -27,9 +27,9 @@ Several plots in the Coverage Explorer visually clip symbols whose `coverage_rat
 |---|------|---------|-------|-----|
 | 1a | `client/src/components/plots/CoverageHistogram.tsx` | 23 | xaxis `range: [0, 1]` clips last histogram bar (xbins end at 1.0001 but axis stops at 1.0) | Extend range to `[0, 1.05]` |
 | 1b | `client/src/components/plots/CoverageHistogram.tsx` | 36 | onClick handler: `r.coverage_rate < hi` — currently harmless because `xbins.end = 1.0001` makes the last bin's `hi = 1.05`, but after Fix 1c (reverting `xbins.end` to `1.0`) the last bin's `hi` becomes `1.0`, which would exclude 100% symbols | Change `< hi` to `<= hi` |
-| 1c | `client/src/components/plots/CoverageHistogram.tsx` | 14 | `xbins.end = 1.0001` — a workaround that created an extra 21st bin to compensate for the clipped axis. No longer needed once Fix 1a extends the visible range | Revert `xbins.end` to `1.0` so `xbins: { start: 0, end: 1.0, size: 0.05 }` |
+| 1c | `client/src/components/plots/CoverageHistogram.tsx` | 14 | `xbins.end = 1.0001` — a workaround that created an extra 21st bin `[1.0, 1.0001)` to compensate for the clipped axis. The `1.0001` end means coverage_rate = 1.0 is captured in the 21st bin. With the axis extended to `1.05` (Fix 1a), clean this up to `1.05` so the bins are evenly sized: `xbins: { start: 0, end: 1.05, size: 0.05 }`. The 21st bin becomes `[1.0, 1.05)`, still catching 100% symbols, and visually matches the axis range. | Set `xbins.end` to `1.05` instead of `1.0` (reverting to `1.0` would drop 100% symbols — Plotly bins are half-open `[start, end)` so `1.0` falls in no bin) |
 
-> **Why 1c + 1b together?** Extending the axis (1a) provides visual breathing room, making the `1.0001` hack unnecessary. Clean it up to `1.0` (1c). But with `end: 1.0`, the last bin becomes `[0.95, 1.0)` and the click handler computes `hi = 1.0`, so `r.coverage_rate < 1.0` would now *miss* 100% symbols. Applying Fix 1b (`<= hi`) fixes that. The three fixes are interdependent and should be applied together.
+> **Why all three must ship together?** Extending the axis (1a) provides visual breathing room. Cleaning up `1.0001` to `1.05` (1c) creates evenly sized bins where the last bin `[1.0, 1.05)` captures 100% symbols and the axis pad matches it. The click handler computes `hi = 1.05` for that bin, and `<= hi` (Fix 1b) ensures `r.coverage_rate = 1.0` is selected. All three are interdependent.
 
 ### Bug 2: Visual clipping on plots with yaxis range [0, 1]
 
@@ -78,11 +78,11 @@ No other test assertions depend on these specific `range` values (the remaining 
 
 ## Implementation order
 
-1. **CoverageHistogram.tsx** — Fix 1a (xaxis range) + Fix 1c (xbins.end → 1.0) + Fix 1b (onClick `<= hi`)  
-2. **ScanCoverageScatter.tsx** — Fix 2  
-3. **RollingCoverage.tsx** — Fix 3  
-4. **YearlyCoverageBar.tsx** — Fix 4  
-5. **CoverageVsWindowLine.tsx** — Fix 5  
-6. **ScanIntervalBar.tsx** — Fix 6 + update test assertion  
+1. **CoverageHistogram.tsx** — Fix 1a (xaxis range) + Fix 1c (xbins.end → 1.05) + Fix 1b (onClick `<= hi`)
+2. **ScanCoverageScatter.tsx** — Fix 2
+3. **RollingCoverage.tsx** — Fix 3
+4. **YearlyCoverageBar.tsx** — Fix 4
+5. **CoverageVsWindowLine.tsx** — Fix 5
+6. **ScanIntervalBar.tsx** — Fix 6 + update test assertion
 
-Step 1 combines three tightly coupled edits in one file (they must be applied atomically — if you apply 1c without 1b, the onClick breaks). Steps 2–6 are independent and can be done in any order.
+Step 1 combines three tightly coupled edits in one file (they must be applied atomically — `end: 1.0` would drop 100% symbols entirely since Plotly bins are half-open). Steps 2–6 are independent and can be done in any order.

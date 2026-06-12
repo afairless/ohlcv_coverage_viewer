@@ -17,7 +17,7 @@ Several plots use axis ranges `[0, 1]` which clip data points or bar edges whose
 Three changes in one atomic edit (they must land together):
 - **1a:** xaxis `range: [0, 1]` → `range: [0, 1.05]`
 - **1b:** onClick expression `r.coverage_rate < hi` → `r.coverage_rate <= hi`
-- **1c:** xbins `end: 1.0001` → `end: 1.0`
+- **1c:** xbins `end: 1.0001` → `end: 1.05` (not 1.0 — Plotly bins are half-open `[start, end)`, so `end: 1.0` would drop 100% symbols from the histogram entirely)
 
 **Test:** No test asserts these specific values directly. Verify lint + tsc + existing tests pass.
 
@@ -62,7 +62,7 @@ For each step above:
 
 | Step | Type | Subject |
 |------|------|---------|
-| 1 | `fix` | `Fix(histogram): Extend xaxis range, fix xbins.end, and update click handler to include 100% coverage` |
+| 1 | `fix` | `Fix(histogram): Extend xaxis range to 1.05, fix xbins.end to 1.05, and update click handler to include 100% coverage` |
 | 2 | `fix` | `Fix(scan-scatter): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
 | 3 | `fix` | `Fix(rolling-coverage): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
 | 4 | `fix` | `Fix(yearly-bar): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
