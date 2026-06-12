@@ -1,67 +1,70 @@
-# Config File Implementation Plan
+# Implementation Plan: Fix exclusion of symbols with exactly 100% coverage
 
-Implement an external JSON configuration file (`server.config.json`) to replace
-hardcoded `__dirname` arithmetic for data source paths in `server/src/db.ts`
-and `server/src/index.ts`.  Based on `docs/research/config-file-plan.md`.
+**Plan source:** `docs/research/coverage-100pct-exclusion-fix-plan.md`
 
-## Commit 1 — Create config file and config loader module
+## Summary
 
-**Files:**
-- `server.config.json` — **Create** — valid JSON (no inline comments) with defaults
-  for `ohlcvGapOutputDir`, `categoriesParquet`, `host`, `port`, `clientDistDir`
-- `server/src/config.ts` — **Create** — module with:
-  - Marker-file project root discovery: walk up from `__dirname` looking for
-    `package.json` (works in both dev `tsx` and production `tsc` layouts)
-  - `CONFIG_PATH` env var override
-  - JSONC comment stripping (`//` and `/* */`) before `JSON.parse`
-  - `fs.existsSync()` validation of resolved paths at load time, with clear error
-    messages naming the missing key and resolved path
-  - Exported functions: `prePath(pre, table)`, `postPath(post, table)`,
-    `getCategoriesParquetPath()`, `getServerConfig()`, `configBaseDir`
+Several plots use axis ranges `[0, 1]` which clip data points or bar edges whose coverage_rate = 1.0. Fix by extending axis ranges to `[0, 1.05]` (or `[-0.05, 1.05]` where negative pad is used), and fix the CoverageHistogram's `xbins.end` workaround plus its click handler comparison.
 
-## Commit 2 — Wire config into db.ts and index.ts
+## Steps
 
-**Files:**
-- `server/src/db.ts` — **Edit** — Replace hardcoded `__dirname` arithmetic in
-  `prePath`, `postPath`, and `categoriesParquetPath` with delegation to `config.ts`.
-  Keep `categoriesParquetPath` as a `const` string (not a function) so the
-  `pathOverride ?? categoriesParquetPath` pattern in `queries/categories.ts`
-  still works correctly.
-- `server/src/index.ts` — **Edit** — Replace hardcoded `listen(3001, '127.0.0.1')`
-  and the production static dist path with values from `getServerConfig()`.
+### Step 0 — Create feature branch
+- Create branch `agent/coverage-100pct-exclusion-fix` to isolate the work.
 
-## Commit 3 — Update backend tests
+### Step 1 — CoverageHistogram.tsx (3 interdependent fixes)
+**File:** `client/src/components/plots/CoverageHistogram.tsx`
 
-**Files:**
-- `server/tests/db.test.ts` — **Edit** — Update path assertions in `prePath` and
-  `postPath` tests. Keep exact (absolute) path assertions — not relaxed `toContain`
-  checks — to catch broken `configBaseDir` resolution in CI.
-- `server/tests/config.test.ts` — **Create** — Tests for:
-  - Validation: load from nonexistent path, verify descriptive error
-  - Path resolution: `prePath` produces absolute paths
-  - `CONFIG_PATH` env var override (via temp file or fixture)
-  - `typeof categoriesParquetPath === "string"` assertion
-  - Missing required fields
-- `server/tests/fixtures/test-config.json` — **Create** — Minimal fixture with
-  known values for config loader tests
+Three changes in one atomic edit (they must land together):
+- **1a:** xaxis `range: [0, 1]` → `range: [0, 1.05]`
+- **1b:** onClick expression `r.coverage_rate < hi` → `r.coverage_rate <= hi`
+- **1c:** xbins `end: 1.0001` → `end: 1.0`
 
-## Commit 4 — Update documentation
+**Test:** No test asserts these specific values directly. Verify lint + tsc + existing tests pass.
 
-**Files:**
-- `ARCHITECTURE.md` — **Edit** — §4 Data Sources: replace hardcoded path
-  descriptions with note that paths are configured in `server.config.json`.
-  List the config key names.
-- `BACKEND.md` — **Edit** — §3 DuckDB Setup: mention that `prePath`/`postPath`
-  read from `server.config.json` via `config.ts`. Add brief config schema
-  reference (host, port, clientDistDir).
-- `AGENTS.md` — **Edit** — Add restart-on-config-change caveat. List
-  `server.config.json` near the build/dev commands.
+### Step 2 — ScanCoverageScatter.tsx
+**File:** `client/src/components/plots/ScanCoverageScatter.tsx` (line 72)
 
-## Commit 5 — Verify full test suite
+- yaxis `range: [0, 1]` → `range: [0, 1.05]`
 
-```bash
-npm run test    # server unit tests → client unit tests
-npm run build   # production build (vite)
-```
+### Step 3 — RollingCoverage.tsx
+**File:** `client/src/components/plots/RollingCoverage.tsx` (line 41)
 
-Fix any failures before marking complete.
+- yaxis `range: [0, 1]` → `range: [0, 1.05]`
+
+### Step 4 — YearlyCoverageBar.tsx
+**File:** `client/src/components/plots/YearlyCoverageBar.tsx` (line 36)
+
+- yaxis `range: [0, 1]` → `range: [0, 1.05]`
+
+### Step 5 — CoverageVsWindowLine.tsx
+**File:** `client/src/components/plots/CoverageVsWindowLine.tsx` (line 55)
+
+- yaxis `range: [0, 1]` → `range: [0, 1.05]`
+
+### Step 6 — ScanIntervalBar.tsx + test update
+- **File:** `client/src/components/plots/ScanIntervalBar.tsx` (line 80)
+  - yaxis `range: [-0.05, 1]` → `range: [-0.05, 1.05]`
+- **File:** `client/tests/components/ScanIntervalBar.test.tsx` (line 140)
+  - Assertion `toEqual([-0.05, 1])` → `toEqual([-0.05, 1.05])`
+
+## Per-Step Workflow
+
+For each step above:
+
+1. **Implement** — code change(s) for this step only
+2. **Test** — `npm test` (all must pass)
+3. **Verify** — lint + type-check (zero warnings/errors)
+4. **Review** — `git status`, `git diff`
+5. **Commit** — conventional commit message
+6. **Stop** — do not start next step until this one is committed
+
+## Commit messages (suggested)
+
+| Step | Type | Subject |
+|------|------|---------|
+| 1 | `fix` | `Fix(histogram): Extend xaxis range, fix xbins.end, and update click handler to include 100% coverage` |
+| 2 | `fix` | `Fix(scan-scatter): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
+| 3 | `fix` | `Fix(rolling-coverage): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
+| 4 | `fix` | `Fix(yearly-bar): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
+| 5 | `fix` | `Fix(coverage-vs-window): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
+| 6 | `fix` | `Fix(scan-interval-bar): Extend yaxis range to [-0.05, 1.05] and update test` |
