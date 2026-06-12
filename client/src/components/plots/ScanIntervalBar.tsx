@@ -77,7 +77,7 @@ export function ScanIntervalBar({
             type: 'date',
             range: xRange ?? undefined,
           },
-          yaxis: { title: { text: 'coverage rate' }, range: [-0.05, 1], autorange: false },
+          yaxis: { title: { text: 'coverage rate' }, range: [-0.05, 1.05], autorange: false },
         }}
         style={{ width: '100%' }}
         onClick={(e) => {

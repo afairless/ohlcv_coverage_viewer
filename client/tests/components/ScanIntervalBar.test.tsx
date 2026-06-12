@@ -137,7 +137,7 @@ describe('ScanIntervalBar', () => {
     await waitFor(() => expect(capturedLayout).not.toBeNull());
     const layout = capturedLayout as Record<string, unknown>;
     const yaxis = layout.yaxis as { range: number[]; autorange: boolean };
-    expect(yaxis.range).toEqual([-0.05, 1]);
+    expect(yaxis.range).toEqual([-0.05, 1.05]);
     expect(yaxis.autorange).toBe(false);
   });
 
