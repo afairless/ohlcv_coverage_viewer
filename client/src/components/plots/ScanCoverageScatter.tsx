@@ -69,7 +69,7 @@ export function ScanCoverageScatter({
             type: 'date',
             range: xRange ?? undefined,
           },
-          yaxis: { title: { text: 'coverage rate' }, range: [0, 1] },
+          yaxis: { title: { text: 'coverage rate' }, range: [0, 1.05] },
           dragmode: 'lasso',
         }}
         style={{ width: '100%' }}
