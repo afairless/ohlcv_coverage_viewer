@@ -38,7 +38,7 @@ export function RollingCoverage() {
 					},
 					height: 360,
 					margin: { l: 50, r: 20, t: 70, b: 40 },
-					yaxis: { title: { text: "coverage rate" }, range: [0, 1] },
+					yaxis: { title: { text: "coverage rate" }, range: [0, 1.05] },
 				}}
 				style={{ width: "100%" }}
 			/>
