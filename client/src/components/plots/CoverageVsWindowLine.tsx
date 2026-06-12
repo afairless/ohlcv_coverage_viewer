@@ -1,6 +1,6 @@
 import Plot from '../Plot';
 import { useQueryClient } from '@tanstack/react-query';
-import { PRE_WINDOW_CONFIGS, PRE_OFFSETS, type SymbolSummaryRow } from '@shared/types';
+import { PRE_WINDOW_CONFIGS, type PRE_OFFSETS, type SymbolSummaryRow } from '@shared/types';
 import { useFilterStore } from '../../store/filterStore';
 
 const WEEKS: Record<(typeof PRE_OFFSETS)[number], number> = {
@@ -52,7 +52,7 @@ export function CoverageVsWindowLine() {
           height: 320,
           margin: { l: 50, r: 20, t: 40, b: 40 },
           xaxis: { title: { text: 'Window (weeks)' } },
-          yaxis: { title: { text: 'Coverage (proportion)' }, range: [0, 1] },
+          yaxis: { title: { text: 'Coverage (proportion)' }, range: [0, 1.05] },
         }}
         style={{ width: '100%' }}
       />
