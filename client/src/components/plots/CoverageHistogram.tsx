@@ -11,7 +11,7 @@ export function CoverageHistogram({ rows }: { rows: SymbolSummaryRow[] }) {
 					{
 						type: "histogram",
 						x: rows.map((r) => r.coverage_rate),
-						xbins: { start: 0, end: 1.0, size: 0.05 },
+						xbins: { start: 0, end: 1.05, size: 0.05 },
 						marker: { color: "#3b82f6" },
 						name: "symbols",
 					},
