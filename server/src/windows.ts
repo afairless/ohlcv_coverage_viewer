@@ -40,16 +40,19 @@ export function discoverWindows(): { pre: string[]; post: string[] } {
 		}
 	}
 
-	// Sort numerically by leading digits: "1" < "2" < "12" < "24"
-	const sortByNum = (a: string, b: string) => {
+	// Sort by unit suffix first, then by numeric prefix.
+	// E.g. offsets like "1d", "2d", "3d", "1w", "2w" — days group before weeks.
+	const sortByUnitThenNum = (a: string, b: string) => {
+		const unitA = a.match(/[a-z]+$/i)?.[0] ?? "";
+		const unitB = b.match(/[a-z]+$/i)?.[0] ?? "";
+		if (unitA !== unitB) return unitA.localeCompare(unitB);
 		const numA = parseInt(a.match(/^\d+/)?.[0] ?? "0", 10);
 		const numB = parseInt(b.match(/^\d+/)?.[0] ?? "0", 10);
-		if (numA !== numB) return numA - numB;
-		return a.localeCompare(b);
+		return numA - numB;
 	};
 
-	pre.sort(sortByNum);
-	post.sort(sortByNum);
+	pre.sort(sortByUnitThenNum);
+	post.sort(sortByUnitThenNum);
 
 	_runtimeWindows = { pre, post };
 	return _runtimeWindows;

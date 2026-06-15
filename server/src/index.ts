@@ -5,6 +5,7 @@ import { coverageRouter } from "./routes/coverage";
 import { gapsRouter } from "./routes/gaps";
 import { presenceRouter } from "./routes/presence";
 import { categoriesRouter } from "./routes/categories";
+import { windowsRouter } from "./routes/windows";
 import { getServerConfig, getConfigBaseDir } from "./config";
 
 export const app = express();
@@ -39,6 +40,7 @@ app.use("/api", coverageRouter);
 app.use("/api", gapsRouter);
 app.use("/api", presenceRouter);
 app.use("/api", categoriesRouter);
+app.use("/api", windowsRouter);
 
 app.use(
 	(
