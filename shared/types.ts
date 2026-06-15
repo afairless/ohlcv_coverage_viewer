@@ -1,13 +1,14 @@
-export type PreOffset = "1w" | "2w" | "4w" | "12w" | "24w";
-export const PRE_OFFSETS: PreOffset[] = ["1w", "2w", "4w", "12w", "24w"];
-
-export type PostOffset = "1d" | "2d" | "3d" | "1w" | "2w";
-export const POST_OFFSETS: PostOffset[] = ["1d", "2d", "3d", "1w", "2w"];
+export {
+	PRE_OFFSETS,
+	POST_OFFSETS,
+	type PreOffset,
+	type PostOffset,
+} from "./windows.generated";
 
 // Active window selection. At least one of pre/post must be non-null.
 export interface WindowConfig {
-	pre: PreOffset | null;
-	post: PostOffset | null;
+	pre: string | null;
+	post: string | null;
 }
 
 // Stable string for TanStack Query cache keys and URL params.
@@ -16,21 +17,15 @@ export function windowConfigKey(cfg: WindowConfig): string {
 	return `pre=${cfg.pre ?? "null"}&post=${cfg.post ?? "null"}`;
 }
 
-// Maps a PreOffset to its output directory name.
-export function preDir(pre: PreOffset): string {
+// Maps a pre-scan offset to its output directory name.
+export function preDir(pre: string): string {
 	return `offset_-${pre}`;
 }
 
-// Maps a PostOffset to its output directory name.
-export function postDir(post: PostOffset): string {
+// Maps a post-scan offset to its output directory name.
+export function postDir(post: string): string {
 	return `offset_${post}`;
 }
-
-// The five pre-scan-only configs, used by the Across Windows comparison tab.
-export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
-	pre,
-	post: null,
-}));
 
 // Display label with explicit direction sigils: "-1w", "-1w,+1d", "+1d".
 // "-" prefix on pre-scan offset, "+" prefix on post-scan offset.
@@ -39,13 +34,6 @@ export function windowConfigLabel(cfg: WindowConfig): string {
 	if (cfg.pre) return `-${cfg.pre}`;
 	return `+${cfg.post!}`;
 }
-
-// All 35 configs: 5 pre-only, 25 pre+post, 5 post-only — in Plot N order.
-export const ALL_WINDOW_CONFIGS: WindowConfig[] = [
-	...PRE_OFFSETS.map((pre) => ({ pre, post: null })),
-	...PRE_OFFSETS.flatMap((pre) => POST_OFFSETS.map((post) => ({ pre, post }))),
-	...POST_OFFSETS.map((post) => ({ pre: null, post })),
-];
 
 // Returned by /api/symbol-summary
 // Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
