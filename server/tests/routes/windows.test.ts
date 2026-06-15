@@ -6,14 +6,14 @@ import { app } from "../../src/index";
 import { reloadConfig } from "../../src/config";
 import { clearWindowsCache } from "../../src/windows";
 
-async function withWindowsFixture(
-	fixtureDir: string,
-	fn: () => Promise<void>,
-) {
+async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
 	const tmpDir = mkdtempSync("/tmp/windows-route-");
 	const config = {
 		ohlcvGapOutputDir: fixtureDir,
-		categoriesParquet: resolve(__dirname, "../fixtures/tiny_24w_summary.parquet"),
+		categoriesParquet: resolve(
+			__dirname,
+			"../fixtures/tiny_24w_summary.parquet",
+		),
 		host: "127.0.0.1",
 		port: 9999,
 	};
@@ -61,7 +61,7 @@ describe("GET /api/windows", () => {
 				const res = await request(app).get("/api/windows");
 				expect(res.status).toBe(200);
 				expect(res.body.preOffsets).toEqual(["1w", "2w", "4w", "12w", "24w"]);
-				expect(res.body.postOffsets).toEqual(["1d", "2d", "3d", "1w", "2w"])
+				expect(res.body.postOffsets).toEqual(["1d", "2d", "3d", "1w", "2w"]);
 				expect(res.body.defaultPre).toBe("24w");
 				expect(res.body.defaultPost).toBe("1d");
 			});

@@ -46,7 +46,8 @@ export async function querySymbolSummary(
 	const preOK = existsSync(preSummary) && existsSync(preScans);
 	const postOK = existsSync(postSummary) && existsSync(postScans);
 
-	if (preOK && postOK) return combinedFiles(preSummary, postSummary, preScans, postScans);
+	if (preOK && postOK)
+		return combinedFiles(preSummary, postSummary, preScans, postScans);
 	if (preOK) return singleFile(preSummary, preScans);
 	if (postOK) return singleFile(postSummary, postScans);
 	return [];

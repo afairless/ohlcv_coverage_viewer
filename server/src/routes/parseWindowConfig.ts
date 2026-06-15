@@ -12,10 +12,8 @@ export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
 	const preRaw = typeof q.pre === "string" ? q.pre : null;
 	const postRaw = typeof q.post === "string" ? q.post : null;
 
-	const pre: string | null =
-		preRaw && preRaw !== "null" ? preRaw : null;
-	const post: string | null =
-		postRaw && postRaw !== "null" ? postRaw : null;
+	const pre: string | null = preRaw && preRaw !== "null" ? preRaw : null;
+	const post: string | null = postRaw && postRaw !== "null" ? postRaw : null;
 
 	if (pre !== null && !preOffsets.includes(pre)) return null;
 	if (post !== null && !postOffsets.includes(post)) return null;

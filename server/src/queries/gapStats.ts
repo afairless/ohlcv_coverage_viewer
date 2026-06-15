@@ -1,42 +1,45 @@
-import { existsSync } from 'fs';
-import { query, prePath, postPath } from '../db';
-import type { GapStatsRow, WindowConfig } from '@shared/types';
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { GapStatsRow, WindowConfig } from "@shared/types";
 
 export interface GapStatsOverride {
-  preFile?: string;
-  postFile?: string;
+	preFile?: string;
+	postFile?: string;
 }
 
 export async function queryGapStats(
-  config: WindowConfig,
-  override?: GapStatsOverride,
+	config: WindowConfig,
+	override?: GapStatsOverride,
 ): Promise<GapStatsRow[]> {
-  const { pre, post } = config;
+	const { pre, post } = config;
 
-  if (pre && !post) {
-    const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_date_df');
-    if (!existsSync(file)) return [];
-    return singleFile(file);
-  }
+	if (pre && !post) {
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+		if (!existsSync(file)) return [];
+		return singleFile(file);
+	}
 
-  if (!pre && post) {
-    const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_date_df');
-    if (!existsSync(file)) return [];
-    return singleFile(file);
-  }
+	if (!pre && post) {
+		const file =
+			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df");
+		if (!existsSync(file)) return [];
+		return singleFile(file);
+	}
 
-  const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_date_df');
-  const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_date_df');
-  const preOK = existsSync(preFile);
-  const postOK = existsSync(postFile);
-  if (preOK && postOK) return combinedFiles(preFile, postFile);
-  if (preOK) return singleFile(preFile);
-  if (postOK) return singleFile(postFile);
-  return [];
+	const preFile =
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df");
+	const postFile =
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df");
+	const preOK = existsSync(preFile);
+	const postOK = existsSync(postFile);
+	if (preOK && postOK) return combinedFiles(preFile, postFile);
+	if (preOK) return singleFile(preFile);
+	if (postOK) return singleFile(postFile);
+	return [];
 }
 
 function singleFile(file: string) {
-  return query<GapStatsRow>(`
+	return query<GapStatsRow>(`
     WITH labeled AS (
       -- Gaps-and-islands: the difference of the two row numbers is constant
       -- within a run of consecutive same-value (ohlcv_present) rows. Critical
@@ -67,7 +70,7 @@ function singleFile(file: string) {
 }
 
 function combinedFiles(preFile: string, postFile: string) {
-  return query<GapStatsRow>(`
+	return query<GapStatsRow>(`
     WITH merged AS (
       SELECT symbol, date, MAX(ohlcv_present::int)::boolean AS ohlcv_present
       FROM (

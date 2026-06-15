@@ -8,10 +8,7 @@ import { reloadConfig } from "../src/config";
  * Helper: create a temp directory with a server.config.json pointing at a
  * fixture subdirectory, then reload the config and windows cache.
  */
-async function withWindowsFixture(
-	fixtureDir: string,
-	fn: () => Promise<void>,
-) {
+async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
 	const tmpDir = mkdtempSync("/tmp/windows-test-");
 	const config = {
 		ohlcvGapOutputDir: fixtureDir,
@@ -51,14 +48,11 @@ describe("discoverWindows", () => {
 
 	it("discovers pre-scan and post-scan offsets from existing fixture dirs", async () => {
 		// Use the project's existing fixture directory with known offsets
-		await withWindowsFixture(
-			resolve(__dirname, "fixtures"),
-			async () => {
-				const { pre, post } = discoverWindows();
-				expect(pre).toContain("1w");
-				expect(post).toContain("1d");
-			},
-		);
+		await withWindowsFixture(resolve(__dirname, "fixtures"), async () => {
+			const { pre, post } = discoverWindows();
+			expect(pre).toContain("1w");
+			expect(post).toContain("1d");
+		});
 	});
 
 	it("returns empty arrays when the output directory has no offset_* dirs", async () => {

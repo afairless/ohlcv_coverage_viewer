@@ -1,46 +1,49 @@
-import { existsSync } from 'fs';
-import { query, prePath, postPath } from '../db';
-import type { ScanIntervalRow, WindowConfig } from '@shared/types';
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { ScanIntervalRow, WindowConfig } from "@shared/types";
 
 export interface ScanIntervalsOverride {
-  preFile?: string;
-  postFile?: string;
+	preFile?: string;
+	postFile?: string;
 }
 
 export async function queryScanIntervals(
-  config: WindowConfig,
-  symbols: string[] | null,
-  override?: ScanIntervalsOverride,
+	config: WindowConfig,
+	symbols: string[] | null,
+	override?: ScanIntervalsOverride,
 ): Promise<ScanIntervalRow[]> {
-  const { pre, post } = config;
-  const where = symbols
-    ? `WHERE symbol IN (${symbols.map((s) => `'${s}'`).join(', ')})`
-    : '';
+	const { pre, post } = config;
+	const where = symbols
+		? `WHERE symbol IN (${symbols.map((s) => `'${s}'`).join(", ")})`
+		: "";
 
-  if (pre && !post) {
-    const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_scan_df');
-    if (!existsSync(file)) return [];
-    return singleFile(file, where);
-  }
+	if (pre && !post) {
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_scan_df");
+		if (!existsSync(file)) return [];
+		return singleFile(file, where);
+	}
 
-  if (!pre && post) {
-    const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_scan_df');
-    if (!existsSync(file)) return [];
-    return singleFile(file, where);
-  }
+	if (!pre && post) {
+		const file =
+			override?.postFile ?? postPath(post, "ohlcv_present_by_scan_df");
+		if (!existsSync(file)) return [];
+		return singleFile(file, where);
+	}
 
-  const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_scan_df');
-  const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_scan_df');
-  const preOK = existsSync(preFile);
-  const postOK = existsSync(postFile);
-  if (preOK && postOK) return combinedFiles(preFile, postFile, where);
-  if (preOK) return singleFile(preFile, where);
-  if (postOK) return singleFile(postFile, where);
-  return [];
+	const preFile =
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_scan_df");
+	const postFile =
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_scan_df");
+	const preOK = existsSync(preFile);
+	const postOK = existsSync(postFile);
+	if (preOK && postOK) return combinedFiles(preFile, postFile, where);
+	if (preOK) return singleFile(preFile, where);
+	if (postOK) return singleFile(postFile, where);
+	return [];
 }
 
 function singleFile(file: string, where: string) {
-  return query<ScanIntervalRow>(`
+	return query<ScanIntervalRow>(`
     SELECT symbol,
            end_date::varchar               AS end_date,
            total_dates::int                AS total_dates,
@@ -53,7 +56,7 @@ function singleFile(file: string, where: string) {
 }
 
 function combinedFiles(preFile: string, postFile: string, where: string) {
-  return query<ScanIntervalRow>(`
+	return query<ScanIntervalRow>(`
     SELECT symbol,
            end_date::varchar               AS end_date,
            total_dates::int                AS total_dates,

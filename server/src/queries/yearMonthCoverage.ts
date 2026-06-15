@@ -1,46 +1,49 @@
-import { existsSync } from 'fs';
-import { query, prePath, postPath } from '../db';
-import type { YearMonthCoverageRow, WindowConfig } from '@shared/types';
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { YearMonthCoverageRow, WindowConfig } from "@shared/types";
 
 export interface YearMonthCoverageOverride {
-  preFile?: string;
-  postFile?: string;
+	preFile?: string;
+	postFile?: string;
 }
 
 export async function queryYearMonthCoverage(
-  config: WindowConfig,
-  symbols: string[] | null = null,
-  override?: YearMonthCoverageOverride,
+	config: WindowConfig,
+	symbols: string[] | null = null,
+	override?: YearMonthCoverageOverride,
 ): Promise<YearMonthCoverageRow[]> {
-  const { pre, post } = config;
-  const where = symbols
-    ? `WHERE symbol IN (${symbols.map((s) => `'${s}'`).join(', ')})`
-    : '';
+	const { pre, post } = config;
+	const where = symbols
+		? `WHERE symbol IN (${symbols.map((s) => `'${s}'`).join(", ")})`
+		: "";
 
-  if (pre && !post) {
-    const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_date_df');
-    if (!existsSync(file)) return [];
-    return singleFile(file, where);
-  }
+	if (pre && !post) {
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+		if (!existsSync(file)) return [];
+		return singleFile(file, where);
+	}
 
-  if (!pre && post) {
-    const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_date_df');
-    if (!existsSync(file)) return [];
-    return singleFile(file, where);
-  }
+	if (!pre && post) {
+		const file =
+			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df");
+		if (!existsSync(file)) return [];
+		return singleFile(file, where);
+	}
 
-  const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_date_df');
-  const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_date_df');
-  const preOK = existsSync(preFile);
-  const postOK = existsSync(postFile);
-  if (preOK && postOK) return combinedFiles(preFile, postFile, where);
-  if (preOK) return singleFile(preFile, where);
-  if (postOK) return singleFile(postFile, where);
-  return [];
+	const preFile =
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df");
+	const postFile =
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df");
+	const preOK = existsSync(preFile);
+	const postOK = existsSync(postFile);
+	if (preOK && postOK) return combinedFiles(preFile, postFile, where);
+	if (preOK) return singleFile(preFile, where);
+	if (postOK) return singleFile(postFile, where);
+	return [];
 }
 
 function singleFile(file: string, where: string) {
-  return query<YearMonthCoverageRow>(`
+	return query<YearMonthCoverageRow>(`
     SELECT strftime(date, '%Y-%m')      AS year_month,
            AVG(ohlcv_present::double)   AS coverage_rate
     FROM read_parquet('${file}')
@@ -51,7 +54,7 @@ function singleFile(file: string, where: string) {
 }
 
 function combinedFiles(preFile: string, postFile: string, where: string) {
-  return query<YearMonthCoverageRow>(`
+	return query<YearMonthCoverageRow>(`
     SELECT strftime(date, '%Y-%m')    AS year_month,
            AVG(ohlcv_present::double) AS coverage_rate
     FROM (
