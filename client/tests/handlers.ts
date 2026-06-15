@@ -62,6 +62,13 @@ export const categoriesFixture: SymbolCategory[] = [
 const PRE_VALUES = ["1w", "2w", "4w", "12w", "24w"];
 const POST_VALUES = ["1d", "2d", "3d", "1w", "2w"];
 
+export const windowsFixture = {
+	preOffsets: ["1w", "2w", "4w", "12w", "24w"],
+	postOffsets: ["1d", "2d", "3d", "1w", "2w"],
+	defaultPre: "24w",
+	defaultPost: "1d",
+};
+
 function validConfig(url: string): boolean {
 	const p = new URL(url).searchParams;
 	const pre = p.get("pre");
@@ -72,6 +79,7 @@ function validConfig(url: string): boolean {
 }
 
 export const handlers = [
+	http.get("/api/windows", () => HttpResponse.json(windowsFixture)),
 	http.get("/api/symbol-summary", ({ request }) => {
 		if (!validConfig(request.url))
 			return HttpResponse.json(

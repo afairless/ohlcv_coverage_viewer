@@ -35,6 +35,27 @@ export function windowConfigLabel(cfg: WindowConfig): string {
 	return `+${cfg.post!}`;
 }
 
+// Response shape from GET /api/windows
+export interface AvailableWindows {
+	preOffsets: string[];
+	postOffsets: string[];
+	defaultPre: string | null;
+	defaultPost: string | null;
+}
+
+/**
+ * Builds all window config permutations (pre-only, combined, post-only)
+ * in Plot N order from the discovered windows.
+ */
+export function buildAllWindowConfigs(w: AvailableWindows): WindowConfig[] {
+	const preOnly = w.preOffsets.map((pre) => ({ pre, post: null }));
+	const combined = w.preOffsets.flatMap((pre) =>
+		w.postOffsets.map((post) => ({ pre, post })),
+	);
+	const postOnly = w.postOffsets.map((post) => ({ pre: null, post }));
+	return [...preOnly, ...combined, ...postOnly];
+}
+
 // Returned by /api/symbol-summary
 // Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
 export interface SymbolSummaryRow {
