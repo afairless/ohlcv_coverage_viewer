@@ -1,9 +1,6 @@
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-	buildAllWindowConfigs,
-	type SymbolSummaryRow,
-} from "@shared/types";
+import { buildAllWindowConfigs, type SymbolSummaryRow } from "@shared/types";
 import { useFilterStore } from "../../store/filterStore";
 import { useAvailableWindows } from "../../hooks/useAvailableWindows";
 import { CoverageVsWindowLine } from "../plots/CoverageVsWindowLine";
@@ -37,8 +34,7 @@ function ComparisonTable() {
 			<>
 				<div>{(s.coverage_rate * 100).toFixed(1)}%</div>
 				<div style={{ fontSize: "0.75em", color: "#666" }}>
-					{s.dates_present.toLocaleString()} /{" "}
-					{s.total_dates.toLocaleString()}
+					{s.dates_present.toLocaleString()} / {s.total_dates.toLocaleString()}
 				</div>
 			</>
 		);

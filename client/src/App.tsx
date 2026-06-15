@@ -4,10 +4,7 @@ import {
 	QueryClientProvider,
 	useQueryClient,
 } from "@tanstack/react-query";
-import {
-	buildAllWindowConfigs,
-	type AvailableWindows,
-} from "@shared/types";
+import { buildAllWindowConfigs, type AvailableWindows } from "@shared/types";
 import { api } from "./api/client";
 import { useFilterStore } from "./store/filterStore";
 import { useAvailableWindows } from "./hooks/useAvailableWindows";
@@ -45,7 +42,9 @@ function Header() {
 			}}
 		>
 			<h1 style={{ margin: 0, fontSize: "1.2rem" }}>Coverage Explorer</h1>
-			{windows && windows.preOffsets.length === 0 && windows.postOffsets.length === 0 ? (
+			{windows &&
+			windows.preOffsets.length === 0 &&
+			windows.postOffsets.length === 0 ? (
 				<p style={{ color: "#c33", margin: 0, fontSize: "0.9rem" }}>
 					No scan window data found. Ensure the pipeline has been run and
 					ohlcvGapOutputDir points to a directory containing offset_*
