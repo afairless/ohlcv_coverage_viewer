@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import { query, prePath, postPath } from '../db';
 import type { YearMonthCoverageRow, WindowConfig } from '@shared/types';
 
@@ -18,17 +19,24 @@ export async function queryYearMonthCoverage(
 
   if (pre && !post) {
     const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_date_df');
+    if (!existsSync(file)) return [];
     return singleFile(file, where);
   }
 
   if (!pre && post) {
     const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_date_df');
+    if (!existsSync(file)) return [];
     return singleFile(file, where);
   }
 
   const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_date_df');
   const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_date_df');
-  return combinedFiles(preFile, postFile, where);
+  const preOK = existsSync(preFile);
+  const postOK = existsSync(postFile);
+  if (preOK && postOK) return combinedFiles(preFile, postFile, where);
+  if (preOK) return singleFile(preFile, where);
+  if (postOK) return singleFile(postFile, where);
+  return [];
 }
 
 function singleFile(file: string, where: string) {

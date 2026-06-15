@@ -1,41 +1,59 @@
-import { query, prePath, postPath } from '../db';
-import type { WindowConfig, SymbolSummaryRow } from '@shared/types';
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { WindowConfig, SymbolSummaryRow } from "@shared/types";
 
 export interface SymbolSummaryOverride {
-  preSummary?: string;
-  postSummary?: string;
-  preScans?: string;
-  postScans?: string;
+	preSummary?: string;
+	postSummary?: string;
+	preScans?: string;
+	postScans?: string;
 }
 
 export async function querySymbolSummary(
-  config: WindowConfig,
-  override?: SymbolSummaryOverride,
+	config: WindowConfig,
+	override?: SymbolSummaryOverride,
 ): Promise<SymbolSummaryRow[]> {
-  const { pre, post } = config;
+	const { pre, post } = config;
 
-  if (pre && !post) {
-    const summaryFile = override?.preSummary ?? prePath(pre, 'ohlcv_prop_days_present_df');
-    const scansFile = override?.preScans ?? prePath(pre, 'ohlcv_present_by_scan_df');
-    return singleFile(summaryFile, scansFile);
-  }
+	if (pre && !post) {
+		const summaryFile =
+			override?.preSummary ?? prePath(pre, "ohlcv_prop_days_present_df");
+		const scansFile =
+			override?.preScans ?? prePath(pre, "ohlcv_present_by_scan_df");
+		if (!existsSync(summaryFile) || !existsSync(scansFile)) return [];
+		return singleFile(summaryFile, scansFile);
+	}
 
-  if (!pre && post) {
-    const summaryFile = override?.postSummary ?? postPath(post, 'ohlcv_prop_days_present_df');
-    const scansFile = override?.postScans ?? postPath(post, 'ohlcv_present_by_scan_df');
-    return singleFile(summaryFile, scansFile);
-  }
+	if (!pre && post) {
+		const summaryFile =
+			override?.postSummary ?? postPath(post, "ohlcv_prop_days_present_df");
+		const scansFile =
+			override?.postScans ?? postPath(post, "ohlcv_present_by_scan_df");
+		if (!existsSync(summaryFile) || !existsSync(scansFile)) return [];
+		return singleFile(summaryFile, scansFile);
+	}
 
-  // Both set — combined
-  const preSummary = override?.preSummary ?? prePath(pre!, 'ohlcv_prop_days_present_df');
-  const postSummary = override?.postSummary ?? postPath(post!, 'ohlcv_prop_days_present_df');
-  const preScans = override?.preScans ?? prePath(pre!, 'ohlcv_present_by_scan_df');
-  const postScans = override?.postScans ?? postPath(post!, 'ohlcv_present_by_scan_df');
-  return combinedFiles(preSummary, postSummary, preScans, postScans);
+	// Both set — combined
+	const preSummary =
+		override?.preSummary ?? prePath(pre!, "ohlcv_prop_days_present_df");
+	const postSummary =
+		override?.postSummary ?? postPath(post!, "ohlcv_prop_days_present_df");
+	const preScans =
+		override?.preScans ?? prePath(pre!, "ohlcv_present_by_scan_df");
+	const postScans =
+		override?.postScans ?? postPath(post!, "ohlcv_present_by_scan_df");
+
+	const preOK = existsSync(preSummary) && existsSync(preScans);
+	const postOK = existsSync(postSummary) && existsSync(postScans);
+
+	if (preOK && postOK) return combinedFiles(preSummary, postSummary, preScans, postScans);
+	if (preOK) return singleFile(preSummary, preScans);
+	if (postOK) return singleFile(postSummary, postScans);
+	return [];
 }
 
 function singleFile(summaryFile: string, scansFile: string) {
-  return query<SymbolSummaryRow>(`
+	return query<SymbolSummaryRow>(`
     SELECT p.symbol,
            p.count::int                            AS total_dates,
            p.sum::int                              AS dates_present,
@@ -56,12 +74,12 @@ function singleFile(summaryFile: string, scansFile: string) {
 }
 
 function combinedFiles(
-  preSummary: string,
-  postSummary: string,
-  preScans: string,
-  postScans: string,
+	preSummary: string,
+	postSummary: string,
+	preScans: string,
+	postScans: string,
 ) {
-  return query<SymbolSummaryRow>(`
+	return query<SymbolSummaryRow>(`
     WITH prop AS (
       SELECT COALESCE(a.symbol, b.symbol) AS symbol,
              (COALESCE(a.count, 0) + COALESCE(b.count, 0))::int AS total_dates,

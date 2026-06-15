@@ -1,3 +1,4 @@
+import { existsSync } from "fs";
 import { query, prePath, postPath } from "../db";
 import type { PresenceRow, WindowConfig } from "@shared/types";
 
@@ -26,12 +27,14 @@ export async function queryPresenceData(
 
 	if (pre && !post) {
 		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+		if (!existsSync(file)) return [];
 		return singleFile(file, inList);
 	}
 
 	if (!pre && post) {
 		const file =
 			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df");
+		if (!existsSync(file)) return [];
 		return singleFile(file, inList);
 	}
 
@@ -39,7 +42,13 @@ export async function queryPresenceData(
 		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df");
 	const postFile =
 		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df");
-	return combinedFiles(preFile, postFile, inList);
+
+	const preOK = existsSync(preFile);
+	const postOK = existsSync(postFile);
+	if (preOK && postOK) return combinedFiles(preFile, postFile, inList);
+	if (preOK) return singleFile(preFile, inList);
+	if (postOK) return singleFile(postFile, inList);
+	return [];
 }
 
 async function singleFile(

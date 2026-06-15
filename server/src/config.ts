@@ -1,6 +1,5 @@
 import { readFileSync, existsSync } from "fs";
 import { resolve, dirname } from "path";
-import type { PreOffset, PostOffset } from "@shared/types";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -200,7 +199,7 @@ export function getServerConfig(): ServerConfig {
  * Resolves a pre-scan parquet path.
  * Result: `<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet`
  */
-export function prePath(pre: PreOffset, table: string): string {
+export function prePath(pre: string, table: string): string {
 	ensureLoaded();
 	return resolve(
 		_configBaseDir,
@@ -214,7 +213,7 @@ export function prePath(pre: PreOffset, table: string): string {
  * Resolves a post-scan parquet path.
  * Result: `<ohlcvGapOutputDir>/offset_<post>/<table>.parquet`
  */
-export function postPath(post: PostOffset, table: string): string {
+export function postPath(post: string, table: string): string {
 	ensureLoaded();
 	return resolve(
 		_configBaseDir,

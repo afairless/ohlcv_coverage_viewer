@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import { query, prePath, postPath } from '../db';
 import type { OutsideWindowRow, WindowConfig } from '@shared/types';
 
@@ -18,17 +19,24 @@ export async function queryOutsideWindow(
 
   if (pre && !post) {
     const file = override?.preFile ?? prePath(pre, 'ohlcv_with_no_scan_date_match_df');
+    if (!existsSync(file)) return [];
     return singleFile(file, where);
   }
 
   if (!pre && post) {
     const file = override?.postFile ?? postPath(post, 'ohlcv_with_no_scan_date_match_df');
+    if (!existsSync(file)) return [];
     return singleFile(file, where);
   }
 
   const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_with_no_scan_date_match_df');
   const postFile = override?.postFile ?? postPath(post!, 'ohlcv_with_no_scan_date_match_df');
-  return combinedFiles(preFile, postFile, where);
+  const preOK = existsSync(preFile);
+  const postOK = existsSync(postFile);
+  if (preOK && postOK) return combinedFiles(preFile, postFile, where);
+  if (preOK) return singleFile(preFile, where);
+  if (postOK) return singleFile(postFile, where);
+  return [];
 }
 
 function singleFile(file: string, where: string) {

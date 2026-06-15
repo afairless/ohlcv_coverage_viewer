@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import { query, prePath, postPath } from '../db';
 import type { GapStatsRow, WindowConfig } from '@shared/types';
 
@@ -14,17 +15,24 @@ export async function queryGapStats(
 
   if (pre && !post) {
     const file = override?.preFile ?? prePath(pre, 'ohlcv_present_by_date_df');
+    if (!existsSync(file)) return [];
     return singleFile(file);
   }
 
   if (!pre && post) {
     const file = override?.postFile ?? postPath(post, 'ohlcv_present_by_date_df');
+    if (!existsSync(file)) return [];
     return singleFile(file);
   }
 
   const preFile = override?.preFile ?? prePath(pre!, 'ohlcv_present_by_date_df');
   const postFile = override?.postFile ?? postPath(post!, 'ohlcv_present_by_date_df');
-  return combinedFiles(preFile, postFile);
+  const preOK = existsSync(preFile);
+  const postOK = existsSync(postFile);
+  if (preOK && postOK) return combinedFiles(preFile, postFile);
+  if (preOK) return singleFile(preFile);
+  if (postOK) return singleFile(postFile);
+  return [];
 }
 
 function singleFile(file: string) {

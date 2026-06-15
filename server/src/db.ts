@@ -1,5 +1,4 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import type { PreOffset, PostOffset } from "@shared/types";
 import {
 	prePath as cfgPrePath,
 	postPath as cfgPostPath,
@@ -37,11 +36,11 @@ export async function query<T>(sql: string): Promise<T[]> {
 	}
 }
 
-export function prePath(pre: PreOffset, table: string): string {
+export function prePath(pre: string, table: string): string {
 	return cfgPrePath(pre, table);
 }
 
-export function postPath(post: PostOffset, table: string): string {
+export function postPath(post: string, table: string): string {
 	return cfgPostPath(post, table);
 }
 
