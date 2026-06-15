@@ -1,70 +1,28 @@
-# Implementation Plan: Fix exclusion of symbols with exactly 100% coverage
+# Flexible Pre-Scan / Post-Scan Window Discovery
 
-**Plan source:** `docs/research/coverage-100pct-exclusion-fix-plan.md`
+Make the Coverage Explorer dynamically discover available scan windows from
+disk instead of using hard-coded offset lists.  The app gracefully handles
+missing parquet files and any combination of pre/post windows.
 
-## Summary
+**Docs:** `docs/research/flexible-windows-plan.md`
 
-Several plots use axis ranges `[0, 1]` which clip data points or bar edges whose coverage_rate = 1.0. Fix by extending axis ranges to `[0, 1.05]` (or `[-0.05, 1.05]` where negative pad is used), and fix the CoverageHistogram's `xbins.end` workaround plus its click handler comparison.
-
-## Steps
-
-### Step 0 — Create feature branch
-- Create branch `agent/coverage-100pct-exclusion-fix` to isolate the work.
-
-### Step 1 — CoverageHistogram.tsx (3 interdependent fixes)
-**File:** `client/src/components/plots/CoverageHistogram.tsx`
-
-Three changes in one atomic edit (they must land together):
-- **1a:** xaxis `range: [0, 1]` → `range: [0, 1.05]`
-- **1b:** onClick expression `r.coverage_rate < hi` → `r.coverage_rate <= hi`
-- **1c:** xbins `end: 1.0001` → `end: 1.05` (not 1.0 — Plotly bins are half-open `[start, end)`, so `end: 1.0` would drop 100% symbols from the histogram entirely)
-
-**Test:** No test asserts these specific values directly. Verify lint + tsc + existing tests pass.
-
-### Step 2 — ScanCoverageScatter.tsx
-**File:** `client/src/components/plots/ScanCoverageScatter.tsx` (line 72)
-
-- yaxis `range: [0, 1]` → `range: [0, 1.05]`
-
-### Step 3 — RollingCoverage.tsx
-**File:** `client/src/components/plots/RollingCoverage.tsx` (line 41)
-
-- yaxis `range: [0, 1]` → `range: [0, 1.05]`
-
-### Step 4 — YearlyCoverageBar.tsx
-**File:** `client/src/components/plots/YearlyCoverageBar.tsx` (line 36)
-
-- yaxis `range: [0, 1]` → `range: [0, 1.05]`
-
-### Step 5 — CoverageVsWindowLine.tsx
-**File:** `client/src/components/plots/CoverageVsWindowLine.tsx` (line 55)
-
-- yaxis `range: [0, 1]` → `range: [0, 1.05]`
-
-### Step 6 — ScanIntervalBar.tsx + test update
-- **File:** `client/src/components/plots/ScanIntervalBar.tsx` (line 80)
-  - yaxis `range: [-0.05, 1]` → `range: [-0.05, 1.05]`
-- **File:** `client/tests/components/ScanIntervalBar.test.tsx` (line 140)
-  - Assertion `toEqual([-0.05, 1])` → `toEqual([-0.05, 1.05])`
-
-## Per-Step Workflow
-
-For each step above:
-
-1. **Implement** — code change(s) for this step only
-2. **Test** — `npm test` (all must pass)
-3. **Verify** — lint + type-check (zero warnings/errors)
-4. **Review** — `git status`, `git diff`
-5. **Commit** — conventional commit message
-6. **Stop** — do not start next step until this one is committed
-
-## Commit messages (suggested)
-
-| Step | Type | Subject |
-|------|------|---------|
-| 1 | `fix` | `Fix(histogram): Extend xaxis range to 1.05, fix xbins.end to 1.05, and update click handler to include 100% coverage` |
-| 2 | `fix` | `Fix(scan-scatter): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
-| 3 | `fix` | `Fix(rolling-coverage): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
-| 4 | `fix` | `Fix(yearly-bar): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
-| 5 | `fix` | `Fix(coverage-vs-window): Extend yaxis range to [0, 1.05] for 100% coverage visibility` |
-| 6 | `fix` | `Fix(scan-interval-bar): Extend yaxis range to [-0.05, 1.05] and update test` |
+| # | Commit message | Logical unit | Key deliverables | Tests |
+|---|---|---|---|---|
+| 1 | chore(config): export `reloadConfig` and `getConfigBaseDir` from config module | Config helper | `server/src/config.ts` — already exported; ensure `clearWindowsCache` pattern is supported | unit |
+| 2 | feat: add build-time window type generation script | Type generation | `scripts/generate-window-types.mjs`, `shared/windows.generated.ts` (output), `package.json` scripts — `generate:windows`, dev/build/test hook integration | script |
+| 3 | feat(shared): refactor types to re-export from generated file | Shared types | `shared/types.ts` — remove `PreOffset`/`PostOffset` unions and constants, re-export from `windows.generated.ts`; widen `WindowConfig` to `string \| null`; remove `ALL_WINDOW_CONFIGS`/`PRE_WINDOW_CONFIGS`; add `buildAllWindowConfigs()` runtime helper | unit |
+| 4 | feat(server): add runtime window discovery module | Server discovery | `server/src/windows.ts` — `discoverWindows()` scans `offset_*` dirs from config, sorts numerically | unit |
+| 5 | feat(server): add `GET /api/windows` endpoint | Server route | `server/src/routes/windows.ts`, register in `server/src/index.ts` — returns `preOffsets`, `postOffsets`, `defaultPre`, `defaultPost` | HTTP |
+| 6 | feat(server): update `parseWindowConfig` for dynamic validation | Server validation | `server/src/routes/parseWindowConfig.ts` — validate against `discoverWindows()` instead of hard-coded constants | unit |
+| 7 | feat(server): add `existsSync` guards to all query functions | Query resilience | `server/src/queries/symbolSummary.ts`, `gapStats.ts`, `presenceData.ts`, `scanIntervals.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts` — guard every `read_parquet()` with file-existence check; fall back gracefully in combined queries | unit, property-based |
+| 8 | feat(server): widen `prePath`/`postPath` to accept `string` | Server config/db | `server/src/config.ts` + `server/src/db.ts` — change `PreOffset`/`PostOffset` param types to `string` | unit, smoke |
+| 9 | feat(client): add `useAvailableWindows` hook | Client hook | `client/src/hooks/useAvailableWindows.ts` — fetches `/api/windows` with `staleTime: Infinity` | unit (MSW) |
+| 10 | feat(client): update filter store for `string \| null` | Client store | `client/src/store/filterStore.ts` — widen `pre`/`post` types; add `initializeDefaults` mechanism | unit |
+| 11 | feat(client): update App.tsx and components for dynamic windows | Client UI | `client/src/App.tsx` — dynamic dropdowns, dynamic `StartupPrefetch`; `client/src/components/plots/CrossWindowHeatmap.tsx` — dynamic `dividerXs` and config lists; `client/src/components/plots/CoverageVsWindowLine.tsx` — dynamic pre-scan offsets; `client/src/components/tabs/WindowTab.tsx` — dynamic comparison table; empty-state message for no windows | unit (MSW), component |
+| 12 | feat: add MSW handler for `/api/windows` | MSW fixture | `client/tests/handlers.ts` — add windows handler with S1 fixture data | — |
+| 13 | test(server): add discovery and API tests for window scenarios | Server tests | `server/tests/windows.test.ts` — 12 discovery scenarios (S1–S12) with temp fixtures; `server/tests/routes/windows.test.ts` — S1–S9 HTTP responses; `server/tests/routes/parseWindowConfig.test.ts` — dynamic validation | unit, HTTP |
+| 14 | test(server): add missing-file resilience tests for all query files | Query resilience tests | `server/tests/queries/symbolSummary.test.ts`, `gapStats.test.ts`, `presenceData.test.ts`, `scanIntervals.test.ts`, `outsideWindow.test.ts`, `yearMonthCoverage.test.ts` — existsSync guard and fallback scenarios | unit |
+| 15 | test(client): add hook and component tests | Client tests | `client/tests/hooks/useAvailableWindows.test.tsx` — S1/S4 mock; `client/tests/components/Sidebar.test.tsx` — dropdown options; `client/tests/utils/windowConfig.test.ts` — `buildAllWindowConfigs`; `client/tests/utils/heatmap.test.ts` — `computeDividerXs` | unit, component |
+| 16 | test: update filter store tests for widened types | Store tests | `client/tests/store/filterStore.test.ts` — update default assertions for `string \| null` | unit |
+| 17 | chore: add CI drift-check step | CI integration | `package.json` scripts — add `test:check-generated` that regenerates and diffs; update `test` script | — |
+| 18 | docs: document dynamic-window architecture | Documentation | `ARCHITECTURE.md` §5, `BACKEND.md` §5, `FRONTEND.md` §6/§8.4, `AGENTS.md` — update for dynamic discovery, existsSync guards, `useAvailableWindows`, `buildAllWindowConfigs` | — |
