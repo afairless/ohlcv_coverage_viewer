@@ -1,5 +1,4 @@
 import { create } from 'zustand';
-import type { PreOffset, PostOffset } from '@shared/types';
 
 export type SymbolSortColumn =
   | 'symbol'
@@ -21,8 +20,8 @@ export interface SymbolSortSpec {
 }
 
 export interface FilterState {
-  pre: PreOffset | null;
-  post: PostOffset | null;
+  pre: string | null;
+  post: string | null;
   selectedSymbols: string[];
   selectedCategories: string[];
   coverageRange: [number, number];
@@ -41,8 +40,8 @@ export interface FilterState {
   // transparently falls back to the first selection in that case.
   activeSymbol: string | null;
 
-  setPre: (p: PreOffset | null) => void;
-  setPost: (p: PostOffset | null) => void;
+  setPre: (p: string | null) => void;
+  setPost: (p: string | null) => void;
   setSelectedSymbols: (s: string[]) => void;
   toggleSymbol: (s: string) => void;
   setSelectedCategories: (c: string[]) => void;
@@ -63,8 +62,8 @@ export interface FilterState {
 }
 
 export const DEFAULTS = {
-  pre: '24w' as PreOffset | null,
-  post: null as PostOffset | null,
+  pre: '24w' as string | null,
+  post: null as string | null,
   selectedSymbols: [] as string[],
   selectedCategories: [] as string[],
   coverageRange: [0, 1] as [number, number],
