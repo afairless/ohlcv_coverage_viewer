@@ -1,28 +1,25 @@
-import type { ParsedQs } from 'qs';
-import {
-  PRE_OFFSETS,
-  POST_OFFSETS,
-  type WindowConfig,
-  type PreOffset,
-  type PostOffset,
-} from '@shared/types';
+import type { ParsedQs } from "qs";
+import { discoverWindows } from "../windows";
+import type { WindowConfig } from "@shared/types";
 
 // Parses ?pre=X&post=Y from a route's req.query.
 // Returns null (→ 400) when:
 //   - both are absent or "null"
-//   - either has an unrecognised value
+//   - either has an unrecognised value (not in runtime-discovered windows)
 export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
-  const preRaw = typeof q.pre === 'string' ? q.pre : null;
-  const postRaw = typeof q.post === 'string' ? q.post : null;
+	const { pre: preOffsets, post: postOffsets } = discoverWindows();
 
-  const pre: PreOffset | null =
-    preRaw && preRaw !== 'null' ? (preRaw as PreOffset) : null;
-  const post: PostOffset | null =
-    postRaw && postRaw !== 'null' ? (postRaw as PostOffset) : null;
+	const preRaw = typeof q.pre === "string" ? q.pre : null;
+	const postRaw = typeof q.post === "string" ? q.post : null;
 
-  if (pre !== null && !PRE_OFFSETS.includes(pre)) return null;
-  if (post !== null && !POST_OFFSETS.includes(post)) return null;
-  if (pre === null && post === null) return null;
+	const pre: string | null =
+		preRaw && preRaw !== "null" ? preRaw : null;
+	const post: string | null =
+		postRaw && postRaw !== "null" ? postRaw : null;
 
-  return { pre, post };
+	if (pre !== null && !preOffsets.includes(pre)) return null;
+	if (post !== null && !postOffsets.includes(post)) return null;
+	if (pre === null && post === null) return null;
+
+	return { pre, post };
 }
