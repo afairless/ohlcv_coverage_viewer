@@ -138,19 +138,31 @@ Used for the gray outside-window overlay in the timeline (Plot E). Used by `/api
 
 All interfaces live in `shared/types.ts`. Both `server/` and `client/` import from this file. Use the `@shared` path alias (configured in each `tsconfig.json` and `vite.config.ts`) — do not use raw relative paths.
 
+### Dynamic window discovery
+
+Offset types (`PreOffset`, `PostOffset`) are **build-time generated** from disk via `scripts/generate-window-types.mjs`. The script scans `ohlcvGapOutputDir` for `offset_*` directories and emits `shared/windows.generated.ts`:
+
 ```typescript
-// shared/types.ts
+// shared/windows.generated.ts — auto-generated, do not edit by hand
 
-export type PreOffset = '1w' | '2w' | '4w' | '12w' | '24w';
-export const PRE_OFFSETS: PreOffset[] = ['1w', '2w', '4w', '12w', '24w'];
+export const PRE_OFFSETS = ["1w","2w","4w","12w","24w"] as const;
+export const POST_OFFSETS = ["1d","2d","3d","1w","2w"] as const;
 
-export type PostOffset = '1d' | '2d' | '3d' | '1w' | '2w';
-export const POST_OFFSETS: PostOffset[] = ['1d', '2d', '3d', '1w', '2w'];
+export type PreOffset = (typeof PRE_OFFSETS)[number];
+export type PostOffset = (typeof POST_OFFSETS)[number];
+```
 
-// The active window selection. At least one of pre/post must be non-null.
+`shared/types.ts` re-exports from the generated file and widens `WindowConfig` to `string | null` to accept any runtime-discovered value:
+
+```typescript
+// shared/types.ts — re-exports from generated file
+
+export { PRE_OFFSETS, POST_OFFSETS, type PreOffset, type PostOffset } from "./windows.generated";
+
+// Active window selection. At least one of pre/post must be non-null.
 export interface WindowConfig {
-  pre: PreOffset | null;
-  post: PostOffset | null;
+  pre: string | null;
+  post: string | null;
 }
 
 // Stable string for cache keys and URL params: "pre=24w&post=null"
@@ -158,36 +170,42 @@ export function windowConfigKey(cfg: WindowConfig): string {
   return `pre=${cfg.pre ?? 'null'}&post=${cfg.post ?? 'null'}`;
 }
 
-// Maps PreOffset to its output directory name (e.g. '1w' → 'offset_-1w')
-export function preDir(pre: PreOffset): string { return `offset_-${pre}`; }
-// Maps PostOffset to its output directory name (e.g. '1d' → 'offset_1d')
-export function postDir(post: PostOffset): string { return `offset_${post}`; }
-
-// The five pre-scan-only configs, used by the Across Windows comparison tab
-export const PRE_WINDOW_CONFIGS: WindowConfig[] = PRE_OFFSETS.map((pre) => ({
-  pre,
-  post: null,
-}));
+// Maps an offset to its output directory name (e.g. '1w' → 'offset_-1w')
+export function preDir(pre: string): string { return `offset_-${pre}`; }
+// Maps an offset to its output directory name (e.g. '1d' → 'offset_1d')
+export function postDir(post: string): string { return `offset_${post}`; }
 
 // Display label with explicit direction sigils:
 //   pre-only  {pre:'24w', post:null}  → '-24w'
 //   combined  {pre:'1w',  post:'1d'}  → '-1w,+1d'
 //   post-only {pre:null,  post:'1w'}  → '+1w'
-// The '+' prefix on post-only prevents collision with same-named pre-only
-// labels on categorical axes (e.g. Plotly's Plot N x-axis).
 export function windowConfigLabel(cfg: WindowConfig): string {
   if (cfg.pre && cfg.post) return `-${cfg.pre},+${cfg.post}`;
   if (cfg.pre) return `-${cfg.pre}`;
   return `+${cfg.post!}`;
 }
 
-// All 35 window configs in Plot N order:
-//   5 pre-only → 25 combined (grouped by pre offset) → 5 post-only
-export const ALL_WINDOW_CONFIGS: WindowConfig[] = [
-  ...PRE_OFFSETS.map((pre) => ({ pre, post: null })),
-  ...PRE_OFFSETS.flatMap((pre) => POST_OFFSETS.map((post) => ({ pre, post }))),
-  ...POST_OFFSETS.map((post) => ({ pre: null, post })),
-];
+// Response shape from GET /api/windows
+export interface AvailableWindows {
+  preOffsets: string[];
+  postOffsets: string[];
+  defaultPre: string | null;
+  defaultPost: string | null;
+}
+
+// Builds all window config permutations (pre-only, combined, post-only)
+// in Plot N order from discovered windows.
+export function buildAllWindowConfigs(w: AvailableWindows): WindowConfig[] {
+  const preOnly = w.preOffsets.map((pre) => ({ pre, post: null }));
+  const combined = w.preOffsets.flatMap((pre) =>
+    w.postOffsets.map((post) => ({ pre, post })),
+  );
+  const postOnly = w.postOffsets.map((post) => ({ pre: null, post }));
+  return [...preOnly, ...combined, ...postOnly];
+}
+
+// (The compile-time ALL_WINDOW_CONFIGS and PRE_WINDOW_CONFIGS constants
+//  have been removed. Use buildAllWindowConfigs() at runtime instead.)
 
 // Returned by /api/symbol-summary
 // Derived from ohlcv_prop_days_present_df JOIN ohlcv_present_by_scan_df
@@ -288,10 +306,10 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 | POST | `/api/outside-window` | `pre`, `post` (query); `symbols` (JSON body, optional) | `OutsideWindowRow[]` | No |
 | GET | `/api/categories` | — | `SymbolCategory[]` | Yes |
 
-`/api/health` returns `{ status: 'ok' }` and is used for health checks. It has no caching and no window parameters.
+- `GET /api/windows` returns the set of discovered pre-scan and post-scan offsets from disk. This endpoint has no caching and no window parameters. All other endpoints validate their `pre`/`post` params against this set.
 
 **Parameter rules:**
-- `pre` and `post` are query params on all windowed endpoints. Valid values: `pre ∈ {1w, 2w, 4w, 12w, 24w} | null`; `post ∈ {1d, 2d, 3d, 1w, 2w} | null`. Pass `null` (the string `"null"`) to omit a side. At least one must be non-null; returns 400 if both are null or either has an invalid value.
+- `pre` and `post` are query params on all windowed endpoints. Valid values are the runtime-discovered offsets from `GET /api/windows`. Pass `"null"` (the string) to omit a side. At least one must be non-null; returns 400 if both are null or either has an invalid value.
 - Endpoints accept symbols in one of two ways:
   - **GET variants** — `symbols` as a comma-separated query parameter string (e.g. `?symbols=spy,qqq`). Suitable for small symbol lists.
   - **POST variants** — `symbols` in the JSON request body as a string array. Required when the symbol list may exceed URL header limits (e.g. bin-click or lasso selections with hundreds of tickers).

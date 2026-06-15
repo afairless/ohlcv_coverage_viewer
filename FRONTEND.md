@@ -426,36 +426,46 @@ export function useGlobalStats(): GlobalStats | null {
 }
 ```
 
+### `useAvailableWindows.ts`
+
+Fetches `GET /api/windows` once at startup (`staleTime: Infinity`). Returns the dynamically discovered pre-scan and post-scan offset lists, used to populate the header dropdowns and startup prefetch.
+
 ### Startup prefetch
 
 In `App.tsx`, prefetch at startup so the Across Windows tab is populated without user interaction:
 
-- **`symbolSummary`**: prefetched for all **35** `ALL_WINDOW_CONFIGS` — Plot N reads every config's cached data.
-- **`gapStats`**: prefetched only for the 5 `PRE_WINDOW_CONFIGS` — gap data is only needed for pre-scan-only windows in Plot M and the comparison table.
+- **`symbolSummary`**: prefetched for all discovered config permutations via `buildAllWindowConfigs(windows)`.
+- **`gapStats`**: prefetched only for pre-scan offsets — gap data is only needed for pre-scan-only windows in Plot M and the comparison table.
 
 ```typescript
 import { useQueryClient } from '@tanstack/react-query';
-import { ALL_WINDOW_CONFIGS, PRE_WINDOW_CONFIGS } from '@shared/types';
+import { buildAllWindowConfigs } from '@shared/types';
+import { useAvailableWindows } from './hooks/useAvailableWindows';
 import { api } from './api/client';
 
-// Inside App component:
-const queryClient = useQueryClient();
-useEffect(() => {
-  for (const cfg of ALL_WINDOW_CONFIGS) {
-    queryClient.prefetchQuery({
-      queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
-      queryFn:  () => api.symbolSummary(cfg),
-      staleTime: Infinity,
-    });
-  }
-  for (const cfg of PRE_WINDOW_CONFIGS) {
-    queryClient.prefetchQuery({
-      queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
-      queryFn:  () => api.gapStats(cfg),
-      staleTime: Infinity,
-    });
-  }
-}, [queryClient]);
+function StartupPrefetch() {
+  const qc = useQueryClient();
+  const { data: windows } = useAvailableWindows();
+  useEffect(() => {
+    if (!windows) return;
+    const allConfigs = buildAllWindowConfigs(windows);
+    for (const cfg of allConfigs) {
+      qc.prefetchQuery({
+        queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
+        queryFn:  () => api.symbolSummary(cfg),
+        staleTime: Infinity,
+      });
+    }
+    for (const pre of windows.preOffsets) {
+      qc.prefetchQuery({
+        queryKey: ['gapStats', pre, 'null'],
+        queryFn:  () => api.gapStats({ pre, post: null }),
+        staleTime: Infinity,
+      });
+    }
+  }, [qc, windows]);
+  return null;
+}
 ```
 
 ---
