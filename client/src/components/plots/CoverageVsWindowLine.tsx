@@ -1,25 +1,34 @@
 import Plot from "../Plot";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-	PRE_WINDOW_CONFIGS,
-	type PRE_OFFSETS,
-	type SymbolSummaryRow,
-} from "@shared/types";
+import type { SymbolSummaryRow } from "@shared/types";
 import { useFilterStore } from "../../store/filterStore";
+import { useAvailableWindows } from "../../hooks/useAvailableWindows";
 
-const WEEKS: Record<(typeof PRE_OFFSETS)[number], number> = {
-	"1w": 1,
-	"2w": 2,
-	"4w": 4,
-	"12w": 12,
-	"24w": 24,
-};
+/**
+ * Convert an offset like "1w" to a numeric value in days for x-axis ordering.
+ */
+function offsetToNumericDays(offset: string): number {
+	const match = offset.match(/^(\d+)([a-z]+)$/i);
+	if (!match) return 0;
+	const value = parseInt(match[1], 10);
+	const unit = match[2].toLowerCase();
+	if (unit === "w") return value * 7;
+	if (unit === "d") return value;
+	if (unit === "m") return value * 30;
+	if (unit === "h") return value;
+	return value;
+}
 
 export function CoverageVsWindowLine() {
 	const qc = useQueryClient();
 	const selected = useFilterStore((s) => s.selectedSymbols);
+	const { data: windows } = useAvailableWindows();
 
-	const rowsByWindow = PRE_WINDOW_CONFIGS.map(
+	if (!windows) return <div>Loading windows…</div>;
+
+	const preConfigs = windows.preOffsets.map((pre) => ({ pre, post: null }));
+
+	const rowsByWindow = preConfigs.map(
 		(cfg) =>
 			qc.getQueryData<SymbolSummaryRow[]>([
 				"symbolSummary",
@@ -28,11 +37,13 @@ export function CoverageVsWindowLine() {
 			]) ?? [],
 	);
 
+	const xValues = windows.preOffsets.map(offsetToNumericDays);
+
 	const aggregate = {
 		type: "scatter" as const,
 		mode: "lines+markers" as const,
 		name: "all symbols (mean)",
-		x: PRE_WINDOW_CONFIGS.map((cfg) => WEEKS[cfg.pre!]),
+		x: xValues,
 		y: rowsByWindow.map((rows) =>
 			rows.length
 				? rows.reduce((s, r) => s + r.coverage_rate, 0) / rows.length
@@ -45,7 +56,7 @@ export function CoverageVsWindowLine() {
 		type: "scatter" as const,
 		mode: "lines+markers" as const,
 		name: sym,
-		x: PRE_WINDOW_CONFIGS.map((cfg) => WEEKS[cfg.pre!]),
+		x: xValues,
 		y: rowsByWindow.map((rows) => {
 			const r = rows.find((x) => x.symbol === sym);
 			return r?.coverage_rate ?? 0;
@@ -60,8 +71,16 @@ export function CoverageVsWindowLine() {
 					title: { text: "Plot M — Coverage vs window length" },
 					height: 320,
 					margin: { l: 50, r: 20, t: 40, b: 40 },
-					xaxis: { title: { text: "Window (weeks)" } },
-					yaxis: { title: { text: "Coverage (proportion)" }, range: [0, 1.05] },
+					xaxis: {
+						title: { text: "Window (days)" },
+						tickmode: "array",
+						tickvals: xValues,
+						ticktext: windows.preOffsets,
+					},
+					yaxis: {
+						title: { text: "Coverage (proportion)" },
+						range: [0, 1.05],
+					},
 				}}
 				style={{ width: "100%" }}
 			/>
