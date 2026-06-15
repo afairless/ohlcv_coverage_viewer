@@ -2,12 +2,16 @@
   "name": "coverage-explorer",
   "private": true,
   "version": "1.0.0",
-  "workspaces": ["server", "client"],
+  "workspaces": [
+    "server",
+    "client"
+  ],
   "scripts": {
-    "dev": "concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
-    "test": "npm run test -w server && npm run test -w client",
-    "test:e2e": "playwright test",
-    "build": "npm run build -w client"
+    "generate:windows": "node scripts/generate-window-types.mjs",
+    "dev": "npm run generate:windows && concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
+    "test": "npm run generate:windows && npm run test -w server && npm run test -w client",
+    "test:e2e": "npm run generate:windows && playwright test",
+    "build": "npm run generate:windows && npm run build -w client"
   },
   "devDependencies": {
     "@playwright/test": "^1.45.0",

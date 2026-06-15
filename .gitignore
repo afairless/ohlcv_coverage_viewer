@@ -13,4 +13,5 @@ test-results/
 docs/research/security-evaluation.md
 reports/
 scripts/
+!scripts/generate-window-types.mjs
 .pi/
