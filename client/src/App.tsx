@@ -8,6 +8,7 @@ import { buildAllWindowConfigs, type AvailableWindows } from "@shared/types";
 import { api } from "./api/client";
 import { useFilterStore } from "./store/filterStore";
 import { useAvailableWindows } from "./hooks/useAvailableWindows";
+import { useInitializeWindows } from "./hooks/useInitializeWindows";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TabLayout, type Tab } from "./components/layout/TabLayout";
 import { OverviewTab } from "./components/tabs/OverviewTab";
@@ -149,6 +150,7 @@ function Tabs({ windows }: { windows: AvailableWindows | undefined }) {
 }
 
 function Shell() {
+	useInitializeWindows();
 	const { data: windows } = useAvailableWindows();
 	return (
 		<>

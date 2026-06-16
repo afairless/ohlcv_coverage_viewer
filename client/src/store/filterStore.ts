@@ -20,6 +20,7 @@ export interface SymbolSortSpec {
 }
 
 export interface FilterState {
+	_initialized: boolean;
 	pre: string | null;
 	post: string | null;
 	selectedSymbols: string[];
@@ -58,12 +59,14 @@ export interface FilterState {
 	setSymbolSort: (s: SymbolSortSpec | null) => void;
 	toggleSymbolSort: (column: SymbolSortColumn) => void;
 	setActiveSymbol: (s: string | null) => void;
+	initializeWindows: (
+		defaultPre: string | null,
+		defaultPost: string | null,
+	) => void;
 	resetAll: () => void;
 }
 
 export const DEFAULTS = {
-	pre: "24w" as string | null,
-	post: null as string | null,
 	selectedSymbols: [] as string[],
 	selectedCategories: [] as string[],
 	coverageRange: [0, 1] as [number, number],
@@ -81,11 +84,18 @@ export const DEFAULTS = {
 };
 
 export const useFilterStore = create<FilterState>((set) => ({
+	_initialized: false,
+	pre: null,
+	post: null,
 	...DEFAULTS,
 	setPre: (p) =>
-		set((st) => ({ pre: p === null && st.post === null ? st.pre : p })),
+		set((st) => ({
+			pre: p === null && st.post === null && st._initialized ? st.pre : p,
+		})),
 	setPost: (p) =>
-		set((st) => ({ post: p === null && st.pre === null ? st.post : p })),
+		set((st) => ({
+			post: p === null && st.pre === null && st._initialized ? st.post : p,
+		})),
 	setSelectedSymbols: (s) => set({ selectedSymbols: s }),
 	toggleSymbol: (s) =>
 		set((st) => ({
@@ -118,5 +128,17 @@ export const useFilterStore = create<FilterState>((set) => ({
 			return { symbolSort: null };
 		}),
 	setActiveSymbol: (s) => set({ activeSymbol: s }),
-	resetAll: () => set({ ...DEFAULTS }),
+	initializeWindows: (defaultPre, defaultPost) =>
+		set({
+			pre: defaultPre,
+			post: defaultPost,
+			_initialized: true,
+		}),
+	resetAll: () =>
+		set((st) => ({
+			...DEFAULTS,
+			pre: st.pre,
+			post: st.post,
+			_initialized: true,
+		})),
 }));

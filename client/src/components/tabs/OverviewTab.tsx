@@ -11,8 +11,8 @@ import { GapHistogram } from "../plots/GapHistogram";
 import { GlobalStats } from "../layout/GlobalStats";
 
 export function OverviewTab() {
-	const { data: rows } = useSymbolSummary();
-	const { data: gaps } = useGapStats();
+	const { data: rows, isError } = useSymbolSummary();
+	const { data: gaps, isError: gapsError } = useGapStats();
 	const { data: cats } = useCategories();
 	const selectedCategories = useFilterStore((s) => s.selectedCategories);
 	const coverageRange = useFilterStore((s) => s.coverageRange);
@@ -71,6 +71,8 @@ export function OverviewTab() {
 		return m;
 	}, [visibleGaps]);
 
+	if (isError || gapsError)
+		return <div>Failed to load symbol data. Check the window selection.</div>;
 	if (!rows || !gaps) return <div>Loading overview...</div>;
 
 	return (

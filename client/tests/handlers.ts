@@ -62,6 +62,13 @@ export const categoriesFixture: SymbolCategory[] = [
 const PRE_VALUES = ["1w", "2w", "4w", "12w", "24w"];
 const POST_VALUES = ["1d", "2d", "3d", "1w", "2w"];
 
+export const narrowWindowsFixture = {
+	preOffsets: ["1w", "2w", "4w"],
+	postOffsets: ["1d", "2d", "3d", "1w", "2w"],
+	defaultPre: "4w",
+	defaultPost: "1d",
+};
+
 export const windowsFixture = {
 	preOffsets: ["1w", "2w", "4w", "12w", "24w"],
 	postOffsets: ["1d", "2d", "3d", "1w", "2w"],

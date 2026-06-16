@@ -13,7 +13,10 @@ function Providers({ children }: { children: React.ReactNode }) {
 	return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
-beforeEach(() => useFilterStore.getState().resetAll());
+beforeEach(() => {
+	useFilterStore.setState(useFilterStore.getInitialState());
+	useFilterStore.getState().initializeWindows("24w", "1d");
+});
 
 describe("Sidebar", () => {
 	it("renders the mocked symbol list", async () => {
