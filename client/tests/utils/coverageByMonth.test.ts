@@ -85,10 +85,7 @@ describe("rollingCoverageBySector", () => {
 		const groups = rollingCoverageBySector(rows, [
 			cat("spy", "Finance", "ETFs"),
 		]);
-		expect(groups.map((g) => g.name)).toEqual([
-			UNIVERSE_LABEL,
-			"Finance",
-		]);
+		expect(groups.map((g) => g.name)).toEqual([UNIVERSE_LABEL, "Finance"]);
 		// Universe: 19 of 20 → 0.95
 		expect(groups[0].coverage[0]).toBeCloseTo(0.95, 10);
 		// Sector: only spy's 10/10
@@ -151,10 +148,7 @@ describe("rollingCoverageBySubSectors", () => {
 		];
 		const groups = rollingCoverageBySubSectors(
 			rows,
-			[
-				cat("spy", "Finance", "ETFs"),
-				cat("qqq", "Finance", "Tech ETFs"),
-			],
+			[cat("spy", "Finance", "ETFs"), cat("qqq", "Finance", "Tech ETFs")],
 			"Finance",
 		);
 		expect(groups.map((g) => g.name)).toEqual(["ETFs", "Tech ETFs"]);
@@ -164,9 +158,7 @@ describe("rollingCoverageBySubSectors", () => {
 		const rows = [row("spy", "2025-01-15", 10, 8)];
 		const groups = rollingCoverageBySubSectors(
 			rows,
-			[
-				{ symbol: "spy", sector: "Finance", sub_sector: "" },
-			],
+			[{ symbol: "spy", sector: "Finance", sub_sector: "" }],
 			"Finance",
 		);
 		expect(groups).toHaveLength(0);
@@ -179,10 +171,7 @@ describe("rollingCoverageBySubSectors", () => {
 		];
 		const groups = rollingCoverageBySubSectors(
 			rows,
-			[
-				cat("spy", "Finance", "ETFs"),
-				cat("nugt", "Mining", "Gold"),
-			],
+			[cat("spy", "Finance", "ETFs"), cat("nugt", "Mining", "Gold")],
 			"Finance",
 		);
 		expect(groups).toHaveLength(1);
@@ -216,10 +205,7 @@ describe("rollingCoverageBySubSectors", () => {
 		];
 		const groups = rollingCoverageBySubSectors(
 			rows,
-			[
-				cat("spy", "Finance", "ETFs"),
-				cat("qqq", "Finance", "Tech ETFs"),
-			],
+			[cat("spy", "Finance", "ETFs"), cat("qqq", "Finance", "Tech ETFs")],
 			"Finance",
 		);
 		expect(groups).toHaveLength(2);
@@ -229,6 +215,4 @@ describe("rollingCoverageBySubSectors", () => {
 		expect(groups[1].coverage[0]).toBeCloseTo(0.7, 10);
 		expect(groups[1].coverage[1]).toBeCloseTo(0.6, 10);
 	});
-
-
 });

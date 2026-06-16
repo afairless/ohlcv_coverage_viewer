@@ -105,11 +105,7 @@ export function RollingCoverage() {
 		const colorIndex = sectorIndexMap.get(sector) ?? 0;
 		if (expandedSectors.has(sector)) {
 			// Expanded: show sub-sector traces for this sector
-			const subGroups = rollingCoverageBySubSectors(
-				scanData,
-				cats,
-				sector,
-			);
+			const subGroups = rollingCoverageBySubSectors(scanData, cats, sector);
 			for (let i = 0; i < subGroups.length; i++) {
 				const shade = shadeOfColor(
 					SECTOR_COLORS[colorIndex],

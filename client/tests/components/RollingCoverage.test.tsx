@@ -12,9 +12,8 @@ import type { LegendClickEvent } from "plotly.js";
 // Override global react-plotly.js mock (from setup.ts) to capture props
 let capturedData: unknown = null;
 let capturedLayout: unknown = null;
-let capturedOnLegendClick:
-	| ((e: Readonly<LegendClickEvent>) => boolean)
-	| null = null;
+let capturedOnLegendClick: ((e: Readonly<LegendClickEvent>) => boolean) | null =
+	null;
 
 vi.mock("react-plotly.js", () => ({
 	default: (props: {
@@ -24,8 +23,9 @@ vi.mock("react-plotly.js", () => ({
 	}) => {
 		capturedData = props.data;
 		capturedLayout = props.layout;
-		capturedOnLegendClick =
-			props.onLegendClick as (e: Readonly<LegendClickEvent>) => boolean;
+		capturedOnLegendClick = props.onLegendClick as (
+			e: Readonly<LegendClickEvent>,
+		) => boolean;
 		return <div data-testid="plotly-mock" />;
 	},
 }));

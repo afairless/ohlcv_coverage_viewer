@@ -22,9 +22,7 @@ describe("shadeOfColor", () => {
 	});
 
 	it("produces distinct shades for different indices within the same sector", () => {
-		const results = [0, 1, 2, 3, 4].map((i) =>
-			shadeOfColor("#4e79a7", i, 5),
-		);
+		const results = [0, 1, 2, 3, 4].map((i) => shadeOfColor("#4e79a7", i, 5));
 		// All shades should be different from each other
 		const unique = new Set(results);
 		expect(unique.size).toBe(5);

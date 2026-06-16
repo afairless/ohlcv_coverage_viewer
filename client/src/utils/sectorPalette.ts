@@ -101,14 +101,15 @@ export function shadeOfColor(
 
 	// Saturation (0–100%)
 	const saturation =
-		delta === 0 ? 0 : (delta / (1 - Math.abs(2 * (cMax + cMin) / 2 - 1))) * 100;
+		delta === 0
+			? 0
+			: (delta / (1 - Math.abs((2 * (cMax + cMin)) / 2 - 1))) * 100;
 
 	// Interpolate lightness between ~35% and ~80%
 	const minLightness = 35;
 	const maxLightness = 80;
 	const t = total > 1 ? index / (total - 1) : 0.5; // single sub-sector → midpoint
-	const newLightness =
-		minLightness + t * (maxLightness - minLightness);
+	const newLightness = minLightness + t * (maxLightness - minLightness);
 
 	// Desaturate lighter shades slightly to avoid pastel washout
 	// At minLightness → keep saturation; at maxLightness → reduce by 20%
