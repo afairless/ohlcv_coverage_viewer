@@ -55,11 +55,42 @@ export function RollingCoverage() {
 		new Set(),
 	);
 
+	// Build name→sector lookup — safe to call even with empty / null categories
+	const cats = categories ?? [];
+	const nameToSector = buildNameToSectorMap(cats);
+
+	const onLegendClick = useCallback(
+		(e: Readonly<LegendClickEvent>): boolean => {
+			// Guard: if categories haven't loaded yet, ignore clicks
+			if (!categories) return false;
+
+			// Use e.data[e.curveNumber] to get the clicked trace
+			const trace = e.data[e.curveNumber];
+			if (!trace || trace.name === UNIVERSE_LABEL) return false;
+
+			const clickedName = trace.name as string;
+			const sector = nameToSector.get(clickedName);
+			if (!sector) return false;
+
+			setExpandedSectors((prev) => {
+				const next = new Set(prev);
+				if (next.has(sector)) {
+					next.delete(sector); // Collapse
+				} else {
+					next.add(sector); // Expand
+				}
+				return next;
+			});
+
+			return false; // Prevent Plotly's default visibility toggle
+		},
+		[categories, nameToSector],
+	);
+
 	if (!scanData) {
 		return <div data-testid="plot-j">Loading...</div>;
 	}
 
-	const cats = categories ?? [];
 	const sectorList = uniqueSectors(cats);
 	const sectorTraceCount = sectorList.length;
 	const universeGroup = rollingCoverageBySector(scanData, cats)[0];
@@ -67,8 +98,6 @@ export function RollingCoverage() {
 	// Build the traces array: sector/sub-sector traces first, universe last.
 	const allTraces: Plotly.Data[] = [];
 
-	// Precompute name→sector lookup for the click handler
-	const nameToSector = buildNameToSectorMap(cats);
 	const sectorIndexMap = new Map<string, number>();
 	sectorList.forEach((s, i) => sectorIndexMap.set(s, i));
 
@@ -136,34 +165,6 @@ export function RollingCoverage() {
 		opacity: 0.85,
 		hovertemplate: `%{y:.2%}<extra>%{fullData.name}</extra>`,
 	} as Plotly.Data);
-
-	const onLegendClick = useCallback(
-		(e: Readonly<LegendClickEvent>): boolean => {
-			// Guard: if categories haven't loaded yet, ignore clicks
-			if (!categories) return false;
-
-			// Use e.data[e.curveNumber] to get the clicked trace
-			const trace = e.data[e.curveNumber];
-			if (!trace || trace.name === UNIVERSE_LABEL) return false;
-
-			const clickedName = trace.name as string;
-			const sector = nameToSector.get(clickedName);
-			if (!sector) return false;
-
-			setExpandedSectors((prev) => {
-				const next = new Set(prev);
-				if (next.has(sector)) {
-					next.delete(sector); // Collapse
-				} else {
-					next.add(sector); // Expand
-				}
-				return next;
-			});
-
-			return false; // Prevent Plotly's default visibility toggle
-		},
-		[categories, nameToSector],
-	);
 
 	const loadingText =
 		sectorTraceCount === 0
