@@ -11,14 +11,14 @@ import { useFilterStore } from "../store/filterStore";
  * the error banner instead).
  */
 export function useInitializeWindows() {
-  const { data: windows } = useAvailableWindows();
-  const initializeWindows = useFilterStore((s) => s.initializeWindows);
+	const { data: windows } = useAvailableWindows();
+	const initializeWindows = useFilterStore((s) => s.initializeWindows);
 
-  useEffect(() => {
-    if (!windows) return;
-    // No windows at all — Header shows error banner, queries stay disabled
-    if (windows.preOffsets.length === 0 && windows.postOffsets.length === 0)
-      return;
-    initializeWindows(windows.defaultPre, windows.defaultPost);
-  }, [windows, initializeWindows]);
+	useEffect(() => {
+		if (!windows) return;
+		// No windows at all — Header shows error banner, queries stay disabled
+		if (windows.preOffsets.length === 0 && windows.postOffsets.length === 0)
+			return;
+		initializeWindows(windows.defaultPre, windows.defaultPost);
+	}, [windows, initializeWindows]);
 }
