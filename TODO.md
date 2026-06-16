@@ -1,289 +1,172 @@
-# Hardcoded Default Window Offset — Implementation Plan
+# TODO: Plot J — Sector Drill-down with Legend Interaction
 
-Eliminate the hardcoded `pre: "24w"` store default so datasets without an
-`offset_-24w` directory load correctly instead of hanging on
-"Loading overview..." indefinitely.
-
-**Design doc:** `docs/research/hardcoded-default-window-offset-plan.md`
-
-The fix establishes a `_initialized` gating mechanism: pre/post start as
-`null`, all window-dependent queries are disabled until `initializeWindows()`
-populates the correct values from the server's `GET /api/windows` response.
-This eliminates stale defaults, race conditions, and the silent hang.
-
-**Key architectural points:**
-- `DEFAULTS` no longer contains `pre`/`post` — these are infrastructure state
-- `_initialized: false` gates all 6 window-dependent query hooks via `enabled`
-- `useInitializeWindows()` hook fires once when `useAvailableWindows` resolves
-- `resetAll()` preserves the current window selection (never resets to stale default)
-- `OverviewTab` gets an `isError` safety net for unforeseen edge cases
-
-| # | Commit message | Logical unit | Key deliverables | Tests |
-|---|---|---|---|---|
-| 1 | refactor: remove pre/post from DEFAULTS and add _initialized gate | Store changes | `client/src/store/filterStore.ts` — remove pre/post from DEFAULTS, add `_initialized`, `initializeWindows`, update guards in `setPre`/`setPost`, update `resetAll` | unit (existing tests adapt) |
-| 2 | feat: add useInitializeWindows hook to bootstrap window state from API | Init hook | `client/src/hooks/useInitializeWindows.ts` (new), `client/src/App.tsx` (wire into `Shell`) | unit |
-| 3 | fix: gate window-dependent query hooks behind _initialized | Hook gating | `client/src/hooks/useSymbolSummary.ts`, `useGapStats.ts`, `usePresenceData.ts`, `useScanIntervals.ts`, `useYearMonthCoverage.ts`, `useOutsideWindow.ts` — add `enabled: _initialized` | unit |
-| 4 | fix: add isError safety net to OverviewTab | Error handling | `client/src/components/tabs/OverviewTab.tsx` — check `isError` / `gapsError` before loading state | unit |
-| 5 | test: add tests for initialization flow, narrow-dataset scenario, and error states | Tests | `client/tests/store/filterStore.test.ts`, `client/tests/hooks/useSymbolSummary.test.tsx`, `client/tests/hooks/useGapStats.test.tsx`, `client/tests/handlers.ts` | unit, smoke |
+**Based on:** `docs/research/plot-j-sector-drilldown-plan.md`
+**Branch:** `agent/plot-j-sector-drilldown`
+**Incremental workflow:** Implement one step at a time → test → verify → commit → stop. Do not write code for step N+1 before step N is committed.
 
 ---
 
-## Commit 1 — Store changes
+## Summary
 
-**Files:** `client/src/store/filterStore.ts`
+Replace the current Plot J (`RollingCoverage.tsx`) which draws one trace per **sub-sector** (~82 lines + universe) with a drill-down approach: default view shows one trace per **sector** (20 lines + universe). Clicking a sector's legend entry expands it, replacing that sector's aggregate line with its sub-sector lines. Multiple sectors can be expanded simultaneously.
 
-**Changes (all in one file, applied together via a single edit with non-overlapping hunks):**
+**Key decisions (confirmed):**
 
-1. **Remove `pre` and `post` from `DEFAULTS`.** Delete these two lines:
-   ```ts
-   pre: "24w" as string | null,
-   post: null as string | null,
-   ```
-
-2. **Add `_initialized` and `initializeWindows` to the store.** Insert these into
-   the `FilterState` interface:
-   ```ts
-   _initialized: boolean;
-   initializeWindows: (defaultPre: string | null, defaultPost: string | null) => void;
-   ```
-
-3. **Replace `...DEFAULTS` spread with explicit initial state.** The initial
-   `create()` call becomes:
-   ```ts
-   _initialized: false,
-   pre: null,
-   post: null,
-   ...DEFAULTS,
-   ```
-   (i.e. `_initialized: false` and `pre: null, post: null` go before `...DEFAULTS`)
-
-4. **Update `setPre`/`setPost` guards** to check `_initialized`:
-   ```ts
-   setPre: (p) =>
-     set((st) => ({ pre: p === null && st.post === null && st._initialized ? st.pre : p })),
-   setPost: (p) =>
-     set((st) => ({ post: p === null && st.pre === null && st._initialized ? st.post : p })),
-   ```
-   The `_initialized` check ensures both axes can be `null` during the brief
-   uninitialized window before `initializeWindows()` is called.
-
-5. **Add `initializeWindows` action:**
-   ```ts
-   initializeWindows: (defaultPre, defaultPost) =>
-     set({ pre: defaultPre, post: defaultPost, _initialized: true }),
-   ```
-
-6. **Update `resetAll`** to preserve the current window:
-   ```ts
-   resetAll: () =>
-     set((st) => ({
-       _initialized: false,
-       pre: null,
-       post: null,
-       ...DEFAULTS,
-       pre: st.pre,
-       post: st.post,
-       _initialized: true,
-     })),
-   ```
-   The ordering: blank slate → DEFAULTS (no pre/post anymore) → explicit
-   preservation of current window → re-activate queries.
-
-**Tests to update (same commit):**
-- `'starts with defaults'` — now asserts `_initialized: false`, `pre: null`, `post: null`
-- `'resetAll restores defaults'` — now asserts `pre`/`post` are preserved
-- `'setPre/setPost enforce at-least-one constraint'` — logic changes: the guard
-  only activates after `_initialized`. Must call `initializeWindows` before testing the guard,
-  or test with an explicit `set()` to set `_initialized: true`.
-- Add new tests: `'_initialized starts false'`, `'initializeWindows sets values and _initialized true'`,
-  `'setPre guard allows both null before initialization'`, `'resetAll preserves window selection'`
+- Remove `rollingCoverageByCategory()` entirely
+- Create separate `client/src/utils/sectorPalette.ts` (not merged into `coverageGradient.ts`)
+- Update existing `coverageByMonth.test.ts` + create new `RollingCoverage.test.tsx`
 
 ---
 
-## Commit 2 — Init hook
+## Step 1 — Create `client/src/utils/sectorPalette.ts`
 
-**Files:**
-- `client/src/hooks/useInitializeWindows.ts` (new)
-- `client/src/App.tsx` (modify)
+**Deliverable:** New file with a 20-color categorical palette array + `shadeOfColor()` function.
 
-**`useInitializeWindows.ts`** — fires `initializeWindows(defaultPre, defaultPost)`
-once when `useAvailableWindows()` resolves:
-```ts
-import { useEffect } from 'react';
-import { useAvailableWindows } from './useAvailableWindows';
-import { useFilterStore } from '../store/filterStore';
+**Details:**
 
-export function useInitializeWindows() {
-  const { data: windows } = useAvailableWindows();
-  const initializeWindows = useFilterStore((s) => s.initializeWindows);
+- 20-color qualitative palette (Tableau-20-inspired): `SECTOR_COLORS: string[]`
+- `shadeOfColor(hex, index, total)`: converts hex to HSL, varies lightness ~35%–80% (wider range for Manufacturing's 21 sub-sectors), desaturates lighter shades. Returns `rgba(r, g, b, alpha)` so opacity is embedded.
+- **Single-sub-sector edge case:** when `total === 1`, return base color at ~55% lightness (midpoint, not extreme dark).
 
-  useEffect(() => {
-    if (!windows) return;
-    // No windows at all — Header shows error banner, queries stay disabled
-    if (windows.preOffsets.length === 0 && windows.postOffsets.length === 0) return;
-    initializeWindows(windows.defaultPre, windows.defaultPost);
-  }, [windows, initializeWindows]);
-}
-```
+**Tests (in existing `client/tests/utils/coverageGradient.test.ts` or new `sectorPalette.test.ts`):**
 
-**`App.tsx`** — call `useInitializeWindows()` inside `Shell`:
-```tsx
-import { useInitializeWindows } from './hooks/useInitializeWindows';
+- Output shades are valid CSS rgba strings
+- Shades for the same sector are distinct from each other
+- Single sub-sector returns midpoint lightness (not darkest)
+- Palette has exactly 20 distinct colors
+- `shadeOfColor` with alpha parameter produces correct opacity
 
-function Shell() {
-  useInitializeWindows();          // ← added here
-  const { data: windows } = useAvailableWindows();
-  return (
-    <>
-      <StartupPrefetch />
-      <Header />
-      <div style={{ display: 'flex', height: 'calc(100vh - 130px)' }}>
-        <Sidebar />
-        <Tabs windows={windows} />
-      </div>
-    </>
-  );
-}
-```
-
-Note: The `useInitializeWindows()` call is placed before `useAvailableWindows()`
-in the body but since TanStack Query deduplicates by query key, both share the
-same network request. No double fetch.
-
-**Tests (hook):**
-- Render `useInitializeWindows` in a wrapper with `QueryClientProvider`.
-- Mock `useAvailableWindows` data to return a windows fixture.
-- Assert `useFilterStore.getState()._initialized` becomes `true` and
-  `pre`/`post` are set to `defaultPre`/`defaultPost`.
-- When `windows` returns `null` (loading), assert `_initialized` stays `false`.
-- When both offset lists are empty, assert `_initialized` stays `false`.
+**Per-step loop:** Implement → `npm test` (all pass) → lint/type-check → `git status` → commit
 
 ---
 
-## Commit 3 — Gate query hooks behind `_initialized`
+## Step 2 — Refactor `client/src/utils/coverageByMonth.ts`
 
-**Files (6 hooks, all in `client/src/hooks/`):**
-- `useSymbolSummary.ts`
-- `useGapStats.ts`
-- `usePresenceData.ts`
-- `useScanIntervals.ts`
-- `useYearMonthCoverage.ts`
-- `useOutsideWindow.ts`
+**Deliverable:** Replace `rollingCoverageByCategory()` with two new functions.
 
-Each hook reads `_initialized` from the store and adds `enabled: _initialized`
-(or `enabled: _initialized && symbols.length > 0` for `usePresenceData`).
+**Details:**
 
-**Template (same pattern for all 6):**
-```ts
-export function useSymbolSummary(configOverride?: WindowConfig) {
-  const pre = useFilterStore((s) => s.pre);
-  const post = useFilterStore((s) => s.post);
-  const initialized = useFilterStore((s) => s._initialized);
-  const cfg = configOverride ?? { pre, post };
-  return useQuery({
-    queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
-    queryFn: () => api.symbolSummary(cfg),
-    enabled: initialized,                       // ← added
-    staleTime: Infinity,
-  });
-}
-```
+- **`rollingCoverageBySector(rows, categories): MonthlyCoverageGroup[]`** — aggregates at sector level (one group per sector + universe). Grouping key is `category.sector`.
+- **`rollingCoverageBySubSectors(rows, categories, sector): MonthlyCoverageGroup[]`** — aggregates at sub-sector level for a single sector. **Skipping rule:** rows with empty/null `sub_sector` are skipped (they contribute to sector aggregate but not to sub-sector traces). Document this in JSDoc.
+- Remove `rollingCoverageByCategory()` entirely.
+- Keep `UNIVERSE_LABEL` export unchanged.
+- Preserve the same aggregation logic (bucket accumulation, month sorting, coverage ratios).
 
-`usePresenceData` gets `enabled: initialized && symbols.length > 0`.
+**Tests (update `client/tests/utils/coverageByMonth.test.ts`):**
 
-**Rationale:** When `enabled: false`, TanStack Query returns `data: undefined`
-with `fetchStatus: 'idle'`. All existing consumers that check `!data` for the
-loading state continue to work — they show their loading/empty state until
-initialization completes. Once initialized, queries fire once with correct
-values and never encounter the 400 error.
+- Rename existing test descriptions from `rollingCoverageByCategory` to new function names
+- `rollingCoverageBySector`: empty rows → universe only; single sector; multiple sectors; symbol with multiple categories doesn't double-count universe; symbols missing from categories contribute to universe only; alphabetical ordering
+- `rollingCoverageBySubSectors`: returns correct sub-sector groups for a given sector; skips rows with null/empty `sub_sector`; empty when sector has no symbols; ordering
 
-**Existing consumers affected (all already handle `undefined` correctly):**
-- `OverviewTab` — checks `!rows || !gaps` → shows loading ✓
-- `GlobalStats` (via `useGlobalStats`) — returns `null` on `!allSymbols || !gapStats` → consumer shows "Loading..." ✓
-- `useSymbolTabDateRange` — returns `null` when inputs are undefined ✓
-- `useOrderedSelectedSymbols` — parent tab handles it ✓
-
-**Tests (update existing hook tests):**
-- Current hook tests (`useSymbolSummary`, `useGapStats`) assert `isSuccess === true`.
-  They need a store pre-initialized with `_initialized: true` and valid pre/post
-  values so the queries actually fire.
-- Add a test: when `_initialized` is `false`, the query is NOT triggered
-  (assert `fetchStatus === 'idle'` and `data === undefined`).
+**Per-step loop:** Implement → `npm test` (all pass) → lint/type-check → `git status` → commit
 
 ---
 
-## Commit 4 — OverviewTab error safety net
+## Step 3 — Rewrite `client/src/components/plots/RollingCoverage.tsx`
 
-**File:** `client/src/components/tabs/OverviewTab.tsx`
+**Deliverable:** Fully rewritten component with drill-down interaction.
 
-Add `isError` destructuring alongside the existing loading check:
-```tsx
-const { data: rows, isError } = useSymbolSummary();
-const { data: gaps, isError: gapsError } = useGapStats();
+**Details:**
 
-if (isError || gapsError) {
-  return <div>Failed to load symbol data. Check the window selection.</div>;
-}
-if (!rows || !gaps) return <div>Loading overview...</div>;
-```
+- **State:** `const [expandedSectors, setExpandedSectors] = useState<Set<string>>(new Set())` — component-local, no store changes.
+- **Data hooks:** Uses existing `useScanIntervals()` and `useCategories()`.
+- **Trace construction:**
+  - Iterate sorted sectors. For each: if expanded → push sub-sector traces via `rollingCoverageBySubSectors`; else → push sector trace via `rollingCoverageBySector`.
+  - Universe trace pushed **last** (highest z-order — Plotly renders first=bottom, last=top).
+- **Coloring:** Sector traces use `SECTOR_COLORS[colorIndex]`. Sub-sector traces use `shadeOfColor(SECTOR_COLORS[colorIndex], i, subGroups.length)`.
+- **Opacity:** Universe: 0.85, Sector: 0.65, Sub-sector: 0.6.
+- **Z-order:** Universe trace last in array (rendered on top). Black line, width 3.
+- **Legend groups:** Sub-sector traces use `legendgroup: sector` + `legendgrouptitle: { text: sector }`.
+- **Legend click handler:** `onLegendClick` — guard against `!categories` (return `false`). Look up clicked trace name → resolve sector → toggle in `expandedSectors` set. Return `false` to prevent Plotly's default visibility toggle. Use `event.data[event.curveNumber]` (not `fullData`).
+- **Hover:** `hovertemplate` with `<extra></extra>` to suppress secondary trace title. Sub-sector format: `<b>{sector}</b> → <b>%{fullData.name}</b>`.
+- **Layout:** `height: 420`, `hovermode: 'x unified'`, subtitle explaining legend click behavior, `margin: { l: 50, r: 20, t: 70, b: 40 }`.
+- **Guard:** External `div` preserves `data-testid="plot-j"`.
+- **Loading state:** When no data, show `<div data-testid="plot-j">Loading...</div>` (same as current).
 
-This is a safety net. The `enabled: _initialized` guard from Commit 3 should
-prevent the 400 error on startup. But if the error occurs for any other reason
-(e.g. network failure, server restart after initialization), the user sees a
-clear error message instead of "Loading overview..." indefinitely.
-
-**Tests:**
-- Render `OverviewTab` with MSW returning a 400 error for the active window.
-- Assert the error message is shown.
-- Render with MSW returning valid data (normal path — still works).
+**Per-step loop:** Implement → `npm test` (all pass) → lint/type-check → `git status` → commit
 
 ---
 
-## Commit 5 — Tests for initialization flow and edge cases
+## Step 4 — Create `client/tests/components/RollingCoverage.test.tsx`
 
-**Files:**
-- `client/tests/handlers.ts` — add `narrowWindowsFixture`
-- `client/tests/store/filterStore.test.ts` — new tests for initialization flow
-- `client/tests/hooks/useSymbolSummary.test.tsx` — test `enabled: _initialized` behavior
-- `client/tests/hooks/useGapStats.test.tsx` — test `enabled: _initialized` behavior
+**Deliverable:** Component tests for the rewritten RollingCoverage.
 
-**Test scenarios to add:**
+**Details (follow `ScanIntervalBar.test.tsx` pattern):**
 
-| Test | File | What it asserts |
-|------|------|-----------------|
-| `_initialized` starts as `false` | `filterStore.test.ts` | `pre: null`, `post: null`, `_initialized: false` |
-| `initializeWindows` sets correct values | `filterStore.test.ts` | After call, `pre="4w", post="1d", _initialized: true` |
-| `setPre` allows both null before init | `filterStore.test.ts` | Before `_initialized`, setting `setPre(null)` when post=null works |
-| `setPre` blocks both null after init | `filterStore.test.ts` | After `initializeWindows`, `setPre(null)` is blocked when post=null |
-| `resetAll` preserves window selection | `filterStore.test.ts` | After `setPre("2w")` then `resetAll`, `pre` is still `"2w"` |
-| Query disabled before `_initialized` | `useSymbolSummary.test.tsx` | `fetchStatus: 'idle'`, `data: undefined` |
-| Query fires after `initializeWindows` | `useSymbolSummary.test.tsx` | Store initialized → query resolves with fixture data |
-| Narrow-windows dataset loads correctly | Integration (smoke test) | MSW returns `narrowWindowsFixture`, symbols load, no hang |
+- Override global react-plotly.js mock per-test to capture `data`, `layout`, and `onLegendClick` props.
+- Use existing `Wrapper` pattern (`QueryClientProvider` with `retry: false`).
+- **Tests:**
+  - Loading state before data arrives → `<div data-testid="plot-j">Loading...</div>`
+  - Default view (all sectors collapsed) → trace count = 21 (20 sectors + 1 universe)
+  - Default view: first trace is a sector trace (not universe)
+  - Default view: last trace is the universe (black, width 3)
+  - Categories loading guard: `onLegendClick` returns `false` when categories is null
+  - Legend click expands a sector: capture `onLegendClick`, simulate click on a sector trace, assert trace count changes (adds sub-sector traces, removes sector trace)
+  - Legend click collapses a sector: expand then collapse, trace count returns to default
+  - Multiple sectors can be expanded simultaneously
+  - Clicking universe trace does nothing (returns `false` without state change)
+  - Hover template contains `<b>Manufacturing</b> → <b>%{fullData.name}</b>` for sub-sector traces
+  - Hover template for sector traces contains `<b>%{fullData.name}</b>`
 
-**`handlers.ts` additions:**
-```ts
-export const narrowWindowsFixture = {
-  preOffsets: ["1w", "2w", "4w"],
-  postOffsets: ["1d", "2d", "3d", "1w", "2w"],
-  defaultPre: "4w",
-  defaultPost: "1d",
-};
-```
+**MSW overrides:**
+
+- Override `POST /api/scan-intervals` to serve a fixture with symbols spanning multiple sectors and sub-sectors (use `categoriesFixture` from `handlers.ts`).
+- Override `GET /api/categories` to use `categoriesFixture`.
+
+**Per-step loop:** Write tests → `npm test` (all pass) → lint/type-check → `git status` → commit
 
 ---
 
-## Rollback plan
+## Step 5 — Manual verification
 
-Each commit is independently revertible. If a regression is discovered:
+**Deliverable:** Visual confirmation that everything works.
 
-| Commit | Revert command | What you get back |
-|--------|----------------|-------------------|
-| 5 | `git revert HEAD~0` | Original test suite |
-| 4 | `git revert HEAD~1` | OverviewTab without isError check |
-| 3 | `git revert HEAD~2` | Queries fire immediately (pre-`_initialized` behavior) |
-| 2 | `git revert HEAD~3` | No init hook; store never initialized |
-| 1 | `git revert HEAD~4` | Full hardcoded `pre: "24w"` default restored |
+**Steps:**
 
-Reverting commit 1 (store changes) would break commits 2–5 since they depend on
-`_initialized` and the new `initializeWindows` action. If reverting commit 1,
-revert all 5 commits in reverse order.
+1. `npm run dev` — start both servers
+2. Open browser, navigate to app
+3. Navigate to Broad Trends tab (ScanTab)
+4. Verify default view: 21 traces (20 sectors + 1 universe) — not 83
+5. Click a sector legend entry → sector expands to sub-sectors
+6. Click same sector again → collapses back to single line
+7. Expand multiple sectors simultaneously
+8. Hover over sub-sector traces → tooltip shows sector → sub-sector name
+9. Verify "all symbols" (black line) is visually on top of all other traces
+10. Verify translucency makes overlapping lines distinguishable
+11. Toggle pre/post scan windows, verify data updates
+12. Check that `data-testid="plot-j"` is present on outer div
+
+**Per-step loop:** Verify → fix any issues → commit fixes if needed
+
+---
+
+## Step 6 — Clean up & final commit
+
+**Deliverable:** Clean working tree, no dead code, final commit.
+
+**Details:**
+
+- Run `npm test` (full suite) — all must pass
+- Run TypeScript type-check: `npx tsc --noEmit` (from client dir) — zero errors
+- Verify no dead imports or unused exports
+- Confirm `git status` shows only intended files
+- Final review commit
+
+---
+
+## Implementation Order (summary)
+
+| Step | What | Files touched |
+|------|------|---------------|
+| 1 | Create `sectorPalette.ts` + tests | `client/src/utils/sectorPalette.ts`, `client/tests/utils/sectorPalette.test.ts` |
+| 2 | Refactor `coverageByMonth.ts` + update tests | `client/src/utils/coverageByMonth.ts`, `client/tests/utils/coverageByMonth.test.ts` |
+| 3 | Rewrite `RollingCoverage.tsx` | `client/src/components/plots/RollingCoverage.tsx` |
+| 4 | Add component tests | `client/tests/components/RollingCoverage.test.tsx` |
+| 5 | Manual verification | — |
+| 6 | Clean up & final commit | — |
+
+---
+
+## Branch
+
+Create branch `agent/plot-j-sector-drilldown` before implementing step 1.
