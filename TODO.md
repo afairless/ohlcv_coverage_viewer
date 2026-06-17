@@ -1,198 +1,73 @@
-# TODO: Plot J — Sector Drill-down Fixes
+# Plot J — Selective Sector Drill-Down Implementation
 
-**Based on:** `docs/research/plot-j-sector-drilldown-fix-plan.md`
-**Branch:** `agent/plot-j-sector-drilldown`
-**Current HEAD:** `aa043ef` — Step 6 complete (all fixes implemented)
-**Incremental workflow:** Implement one step at a time → test → verify → commit → stop. Do not write code for step N+1 before step N is committed.
+> Builds on the working `agent/plot-j-sector-drilldown` branch (155 tests passing). See `docs/research/plot-j-selective-drilldown.md` for the full design doc.
 
----
+## Step 1 — Trace-building logic: hide non-expanded sectors + memoization
 
-## Summary
+**Files:** `client/src/components/plots/RollingCoverage.tsx`
 
-Apply targeted fixes on top of the existing sector drill-down implementation (commits `ac6452d`..`e2b3e63`). The core code structure is sound; the issues are:
+### Changes
 
-| # | Problem | Severity |
-|---|---------|----------|
-| 1 | ~~Plan docs were never committed~~ ✅ Done at `e2b3e63` | — |
-| 2 | Legend expand/collapse lacks integration test coverage | High |
-| 3 | `hovermode: 'x unified'` produces an unreadably large tooltip with 21+ traces | High |
-| 4 | `rollingCoverageBySector()` called N+1 times per render (~5.8M rows with 20 sectors) | High (perf) |
-| 5 | Sub-sector `hovertemplate` has redundant sector name | Medium |
-| 6 | No fallback when expanding a sector with no sub-sectors | Medium |
-| 7 | Misleading subtitle when categories are still loading | Low |
-| 8 | Stale/incorrect test descriptions | Low |
+1. **Trace-building loop (the `else` branch):** When `expandedSectors.size > 0` and a sector is **not** in `expandedSectors`, skip it entirely (do NOT push its aggregate trace). When `expandedSectors.size === 0`, push all sector aggregate traces as before (default view unchanged).
 
----
+2. **Add `useMemo` for `rollingCoverageBySubSectors` dedup:** Pre-compute sub-groups for all expanded sectors into a `Map<string, MonthlyCoverageGroup[]>`. Use `[...expandedSectors].sort().join(",")` as the dependency for value-based comparison. Add `eslint-disable-next-line react-hooks/exhaustive-deps` comment. Use this cache in the trace-building loop instead of calling `rollingCoverageBySubSectors` inline.
 
-## Branch and workspace
+3. **Add `useMemo` for `buildNameToSectorMap`:** Wrap the existing `buildNameToSectorMap(cats)` call in `useMemo` keyed on `cats`.
 
-Current branch: `agent/plot-j-sector-drilldown`
-Current HEAD: `aa043ef` — test descriptions updated
+4. **No-sub-sector fallback:** Keep the existing rendering-path fallback (show aggregate trace when `subGroups.length === 0`). No handler-level change needed.
 
-All substantive fixes are implemented. Remaining: browser-based manual verification (Step 7).
+### Tests updated
 
----
+| Test file | Test | Change |
+|---|---|---|
+| `RollingCoverage.test.tsx` | `legend click expands a sector (trace count increases)` | After Manufacturing click → 2 traces (Mfg sub-sector + universe). Finance is **hidden**. |
+| `RollingCoverage.test.tsx` | `legend click collapses a sub-sector (trace count returns to default)` | After collapse → 3 traces. Unchanged outcome but now tests hide/show behavior. |
 
-## Implementation steps
+## Step 2 — "Show all sectors" button + dynamic subtitle + remaining tests
 
-### Step 1 ✅ (Done) — Commit plan documents
+**Files:** `client/src/components/plots/RollingCoverage.tsx`, `client/tests/components/RollingCoverage.test.tsx`
 
-Already committed at `e2b3e63`.
+### Changes in RollingCoverage.tsx
 
----
+1. **"Show all sectors" button:** Render a `<button>` above the `<Plot>` component inside `data-testid="plot-j"`. Visible only when `expandedSectors.size > 0`. Outer `<div>` gets `display: flex; flex-direction: column;`. Button has `aria-label="Show all sectors"` and 8px bottom margin. Click handler sets `expandedSectors` to empty `Set`.
 
-### Step 2 ✅ (Done) — Fix hover tooltip (`hovermode: 'closest'`)
+2. **Subtitle text:** Dynamic based on `expandedSectors.size`:
+   - **Default:** `"Click a sector in the legend to expand its sub-sectors; click again to collapse"`
+   - **Active:** `"Showing sub-sectors: [sector1], [sector2], [sector3]…"` (truncate to 3 names with "…")
 
-Committed at `fdb6b9e`.
+3. **Margin adjustment:** Increase `margin.t` from 70 to **95** to accommodate longer subtitle. Set `title.automargin: true`.
 
-**Changes:**
+### New tests
 
-- Replace `hovermode: 'x unified'` with `hovermode: 'closest'` in the Plotly layout config
-- Update the `"layout has correct hovermode"` test assertion from `'x unified'` to `'closest'`
+| Test | What it verifies |
+|---|---|
+| `clicking one sector hides other sectors` | Click Manufacturing → only Mfg sub-sector + universe (2 traces). Finance NOT present. |
+| `clicking two sectors shows sub-sectors for both` | Click Mfg then Finance → 3 sub-sector + universe = 4 traces. |
+| `clicking an active sector removes it` | Activate Mfg+Finance → click Mfg → only Finance sub-sectors + universe. |
+| `deselecting last sector returns to default view` | Activate Mfg → click Mfg → all sectors restored (3 traces). |
+| `"Show all sectors" button is visible when sectors are active` | Button present after expanding a sector. |
+| `"Show all sectors" button is hidden in default view` | Button absent in default view. |
+| `"Show all sectors" button is hidden during loading` | Button absent during loading state. |
+| `"Show all sectors" button resets to default` | Click button → all sector aggregates restored (3 traces). |
+| `"Show all sectors" button hides after reset` | After button click → button disappears. |
+| `subtitle shows active sector names when expanded` | Subtitle contains "Showing sub-sectors" + sector name. |
+| `subtitle reverts to default hint after button click` | After reset → subtitle contains "click again to collapse". |
+| `universe click still no-op when other sectors active` | Universe click → trace count unchanged. |
 
-**Rationale:** With 21+ traces in the default view, unified mode displays all 21 lines in a single tooltip panel, overwhelming the user. `'closest'` shows only the nearest trace's data point. Each trace's `hovertemplate` already identifies the sector/sub-sector name.
+## Step 3 — Verify everything
 
-**Per-step loop:** Implement → `npm test` (all pass) → `npx tsc --noEmit` (zero errors) → `npm run lint` (zero warnings) → `git status` → commit
+- Run `npm run test` (all tests must pass)
+- Run TypeScript type-check: `npx tsc --noEmit` in `client/`
+- Run linter: `cd client && npx eslint src/ tests/`
+- Manual review of `git diff` for correctness
+- Browser verification if feasible
 
----
+## Implementation workflow
 
-### Step 3 ✅ (Done) — Refine trace naming, handler, hovertemplate, and add integration test (atomic commit)
+Each step follows the per-step loop from `incremental-development` skill:
 
-Committed at `ed32590`.
+```
+Implement → Test → Verify (lint + type-check) → Review (git status/diff) → Commit
+```
 
-These changes are interdependent and must be committed together:
-
-#### 3.1 Trace naming
-
-- Remove `legendgroup` and `legendgrouptitle` from sub-sector traces (unreliable with dynamically added/removed traces)
-- Prefix sub-sector trace `name` with sector: `"${sector} ⟶ ${sub_sector}"` (uses Unicode U+27F6 LONG RIGHTWARDS ARROW FROM BAR)
-- Remove explicit `showlegend: true` on sub-sector traces (redundant — Plotly defaults to `true`)
-
-#### 3.2 Update `buildNameToSectorMap`
-
-- Include both bare sector names (identity mapping) and prefixed sub-sector names (→ parent sector)
-- Eliminates the need for `parseTraceName` from the original fix plan — handler uses O(1) map lookup
-
-#### 3.3 Update `onLegendClick` handler
-
-- Simplified: single `nameToSector.get(trace.name)` lookup instead of string parsing
-
-#### 3.4 Simplify hovertemplate
-
-- Sub-sector traces: replace template literal `"<b>${sector}</b> → <b>%{fullData.name}</b>"` → `"<b>%{fullData.name}</b>"` (trace name already includes sector prefix)
-- Sector traces and universe trace: unchanged
-
-#### 3.5 Expand/collapse integration test (critical)
-
-Add tests that exercise the full click → state change → re-render → data change cycle:
-
-1. Default view shows 1 trace per sector + 1 universe (3 traces with 2-sector fixture)
-2. Click a sector trace → trace count increases (sub-sector traces replace sector trace)
-3. Click same sector trace again → returns to default count (collapse)
-4. Click a sub-sector trace → collapses its parent sector
-5. Clicking universe trace does nothing
-
-#### 3.6 Unit test `buildNameToSectorMap`
-
-- Valid: one sector + sub-sector → both entries present
-- Valid: multiple sectors → no cross-contamination
-- Valid: empty `sub_sector` → no prefixed entry created
-- Invalid: empty categories → empty map
-
-**Per-step loop:** Implement → `npm test` (all pass) → `npx tsc --noEmit` (zero errors) → `npm run lint` (zero warnings) → `git status` → commit
-
----
-
-### Step 4 ✅ (Done) — Add `useMemo` for expensive computations (performance)
-
-Committed at `738b85b`.
-
-**Problem:** `rollingCoverageBySector(scanData, cats)` is called N+1 times per render (once for `universeGroup` extraction + once per sector). With 20 sectors and 278K rows, this means ~5.8M total iterations per render.
-
-**Fix:**
-
-- Compute `allSectorGroups` once with `useMemo([scanData, cats])`
-- Build a `Map<string, MonthlyCoverageGroup>` lookup for the sector loop
-- Replace `rollingCoverageBySector(scanData, cats).find(g => g.name === sector)` with O(1) map lookup
-
-**Test impact:** No behavioral change. Existing tests continue to pass.
-
-**Per-step loop:** Implement → `npm test` (all pass) → `npx tsc --noEmit` (zero errors) → `npm run lint` (zero warnings) → `git status` → commit
-
----
-
-### Step 5 ✅ (Done) — Handle edge cases
-
-Committed at `e513b15`.
-
-#### 5.1 Sector with no sub-sectors
-
-When a sector has symbols but all have empty/null `sub_sector`, `rollingCoverageBySubSectors` returns `[]`. Expanding such a sector would remove the sector trace but add nothing.
-
-**Fix:** When `expandedSectors.has(sector)` but `rollingCoverageBySubSectors` returns `[]`, fall back to showing the sector aggregate trace (expand is a no-op).
-
-**Test:** Add a fixture sector with symbols whose `sub_sector` is `""`. After clicking to expand, assert the sector trace is still present.
-
-#### 5.2 Corrected subtitle message
-
-Currently shows `"Click a sector in the legend to expand its sub-sectors"` when `sectorTraceCount === 0`. This is misleading when categories haven't loaded.
-
-**Fix:** Distinguish:
-
-- `categories === undefined` (loading): `"Loading categories…"`
-- `categories !== undefined && sectorTraceCount === 0`: `"No sector data available"`
-
-**Test:** Assert subtitle text for each state.
-
-**Per-step loop:** Implement → `npm test` (all pass) → `npx tsc --noEmit` (zero errors) → `npm run lint` (zero warnings) → `git status` → commit
-
----
-
-### Step 6 ✅ (Done) — Update test descriptions
-
-Committed at `aa043ef`.
-
-| Old description | New description |
-|----------------|----------------|
-| `"default view shows 21 traces (20 sectors + 1 universe)"` | `"default view shows one trace per sector plus universe"` |
-
-**Per-step loop:** Implement → `npm test` (all pass) → `git status` → commit
-
----
-
-### Step 7 — Manual verification & final commit
-
-1. `npm run dev` — start both servers
-2. Open browser, navigate to app → Broad Trends tab
-3. Verify default view shows sector-level lines (not sub-sector lines)
-4. Click a sector legend entry → sub-sector traces appear
-5. Click again → collapse back to sector line
-6. Hover over a line → only one tooltip, not a giant unified panel
-7. Verify black "all symbols" line on top
-8. Verify `data-testid="plot-j"` present
-9. Run full test suite: `npm test`
-10. Run type-check: `npx tsc --noEmit`
-11. Run lint: `npm run lint`
-12. Final commit if any fixes needed during verification
-
----
-
-## Implementation order (summary)
-
-| Step | What | Files touched |
-|------|------|---------------|
-| 1 ✅ | Commit plan docs | `docs/research/plot-j-sector-drilldown-plan.md`, `TODO.md` |
-| 2 ✅ | Fix hover tooltip (closest) | `RollingCoverage.tsx` + test |
-| 3 ✅ | Refine naming, handler, hovertemplate, integration test (atomic) | `RollingCoverage.tsx`, `RollingCoverage.test.tsx` |
-| 4 ✅ | `useMemo` for expensive computations (perf) | `RollingCoverage.tsx` |
-| 5 ✅ | Edge cases (no-sub-sectors, subtitle) | `RollingCoverage.tsx`, `RollingCoverage.test.tsx` |
-| 6 ✅ | Update test descriptions | `RollingCoverage.test.tsx` |
-| 7 | Manual verification & final commit | — |
-
----
-
-## Resources
-
-- **Fix plan:** `docs/research/plot-j-sector-drilldown-fix-plan.md`
-- **Original plan:** `docs/research/plot-j-sector-drilldown-plan.md`
-- **Skills:** incremental-development, conventional-commit, typescript-dev
+Commit messages follow conventional-commit format (`feat:`, `test:`, etc.).
