@@ -221,7 +221,10 @@ export function RollingCoverage() {
 					: "Click a sector in the legend to expand its sub-sectors; click again to collapse";
 
 	return (
-		<div data-testid="plot-j" style={{ display: "flex", flexDirection: "column" }}>
+		<div
+			data-testid="plot-j"
+			style={{ display: "flex", flexDirection: "column" }}
+		>
 			{expandedSectors.size > 0 && (
 				<button
 					onClick={() => setExpandedSectors(new Set())}

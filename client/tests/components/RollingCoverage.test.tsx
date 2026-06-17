@@ -732,9 +732,7 @@ describe("RollingCoverage", () => {
 				node: {} as Plotly.PlotlyHTMLElement,
 				curveNumber: 0,
 				expandedIndex: 0,
-				data: [
-					{ name: "Finance and Insurance" },
-				] as Plotly.Data[],
+				data: [{ name: "Finance and Insurance" }] as Plotly.Data[],
 				fullData: [],
 				frames: [],
 				layout: {} as Plotly.Layout,
@@ -756,8 +754,12 @@ describe("RollingCoverage", () => {
 				expandedIndex: 0,
 				data: [
 					{ name: "Manufacturing ⟶ Chemical Manufacturing" },
-					{ name: "Finance and Insurance ⟶ Funds, Trusts, and Other Financial Vehicles" },
-					{ name: "Finance and Insurance ⟶ Securities and Commodity Exchanges" },
+					{
+						name: "Finance and Insurance ⟶ Funds, Trusts, and Other Financial Vehicles",
+					},
+					{
+						name: "Finance and Insurance ⟶ Securities and Commodity Exchanges",
+					},
 					{ name: "all symbols" },
 				] as Plotly.Data[],
 				fullData: [],
@@ -774,7 +776,9 @@ describe("RollingCoverage", () => {
 			expect(traces.length).toBe(3);
 			const names = traces.map((t) => t.name);
 			expect(names).not.toContain("Manufacturing ⟶ Chemical Manufacturing");
-			expect(names).toContain("Finance and Insurance ⟶ Funds, Trusts, and Other Financial Vehicles");
+			expect(names).toContain(
+				"Finance and Insurance ⟶ Funds, Trusts, and Other Financial Vehicles",
+			);
 			expect(names).toContain("all symbols");
 		});
 	});
@@ -985,7 +989,9 @@ describe("RollingCoverage", () => {
 		});
 
 		await waitFor(() => {
-			expect(screen.getByRole("button", { name: /show all sectors/i })).toBeInTheDocument();
+			expect(
+				screen.getByRole("button", { name: /show all sectors/i }),
+			).toBeInTheDocument();
 		});
 
 		// Click the button
