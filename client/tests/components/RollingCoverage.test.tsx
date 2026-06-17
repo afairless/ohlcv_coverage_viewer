@@ -82,6 +82,25 @@ const scanIntervalFixture: ScanIntervalRow[] = [
   },
 ];
 
+/** Fixture with a sector whose symbols all have empty sub_sector. */
+const noSubSectorCategoriesFixture: SymbolCategory[] = [
+  {
+    symbol: "nugt",
+    sector: "Manufacturing",
+    sub_sector: "Chemical Manufacturing",
+  },
+  {
+    symbol: "spy",
+    sector: "Mining",
+    sub_sector: "",
+  },
+  {
+    symbol: "gld",
+    sector: "Mining",
+    sub_sector: "",
+  },
+];
+
 function Wrapper({ children }: { children: React.ReactNode }) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -469,5 +488,93 @@ describe("RollingCoverage", () => {
       expect(subSectorTrace.legendgroup).toBeUndefined();
       expect(subSectorTrace.legendgrouptitle).toBeUndefined();
     });
+  });
+
+  it("expanding a sector with no sub-sectors is a no-op (trace count unchanged)", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () =>
+        HttpResponse.json(noSubSectorCategoriesFixture),
+      ),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+    // Default view with 2 sectors (Manufacturing, Mining): 2 sector + 1 universe = 3
+    const defaultCount = (capturedData as unknown[]).length;
+    expect(defaultCount).toBe(3);
+
+    // Click on Mining (curveNumber 1) — Mining has no sub-sectors
+    await act(async () => {
+      capturedOnLegendClick!({
+        event: new MouseEvent("click") as unknown as MouseEvent,
+        node: {} as Plotly.PlotlyHTMLElement,
+        curveNumber: 1,
+        expandedIndex: 0,
+        data: [
+          { name: "Manufacturing" },
+          { name: "Mining" },
+          { name: "all symbols" },
+        ] as Plotly.Data[],
+        fullData: [],
+        frames: [],
+        layout: {} as Plotly.Layout,
+        config: {} as Plotly.Config,
+        fullLayout: {} as Plotly.Layout,
+      });
+    });
+
+    // After no-op expand: count should remain unchanged
+    await waitFor(() => {
+      expect((capturedData as unknown[]).length).toBe(defaultCount);
+    });
+  });
+
+  it("subtitle shows loading message when categories are loading", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      // Categories never resolves — stays in loading state
+      http.get("/api/categories", () => new Promise(() => {})),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedLayout).not.toBeNull());
+    const title = (capturedLayout as Record<string, unknown>).title as Record<string, unknown>;
+    expect((title.text as string).replace(/<[^>]*>/g, "")).toContain(
+      "Loading categories",
+    );
+  });
+
+  it("subtitle shows no-data message when categories are empty", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () => HttpResponse.json([])),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedLayout).not.toBeNull());
+    const title = (capturedLayout as Record<string, unknown>).title as Record<string, unknown>;
+    expect((title.text as string).replace(/<[^>]*>/g, "")).toContain(
+      "No sector data available",
+    );
+  });
+
+  it("subtitle shows expand hint when sectors are present", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedLayout).not.toBeNull());
+    const title = (capturedLayout as Record<string, unknown>).title as Record<string, unknown>;
+    expect((title.text as string).replace(/<[^>]*>/g, "")).toContain(
+      "click again to collapse",
+    );
   });
 });

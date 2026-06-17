@@ -126,26 +126,45 @@ export function RollingCoverage() {
     if (expandedSectors.has(sector)) {
       // Expanded: show sub-sector traces for this sector
       const subGroups = rollingCoverageBySubSectors(scanData, cats, sector);
-      for (let i = 0; i < subGroups.length; i++) {
-        const shade = shadeOfColor(
-          SECTOR_COLORS[colorIndex],
-          i,
-          subGroups.length,
-          0.6,
-        );
-        allTraces.push({
-          type: "scatter",
-          mode: "lines+markers",
-          name: `${sector}${SUB_SECTOR_SEP}${subGroups[i].name}`,
-          x: subGroups[i].months,
-          y: subGroups[i].coverage,
-          line: { color: shade, width: 1.5 },
-          marker: { symbol: "circle", size: 2 },
-          opacity: 0.6,
-          // Trace name already includes sector prefix, so hovertemplate
-          // uses fullData.name which resolves to the full prefixed name.
-          hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
-        } as Plotly.Data);
+      if (subGroups.length === 0) {
+        // No sub-sectors for this sector — fall back to showing
+        // the sector aggregate trace (expand is a no-op)
+        const sectorGroup = sectorGroupMap.get(sector);
+        if (sectorGroup) {
+          allTraces.push({
+            type: "scatter",
+            mode: "lines+markers",
+            name: sector,
+            x: sectorGroup.months,
+            y: sectorGroup.coverage,
+            line: { color: SECTOR_COLORS[colorIndex], width: 2 },
+            marker: { symbol: "circle", size: 3 },
+            opacity: 0.65,
+            hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
+          } as Plotly.Data);
+        }
+      } else {
+        for (let i = 0; i < subGroups.length; i++) {
+          const shade = shadeOfColor(
+            SECTOR_COLORS[colorIndex],
+            i,
+            subGroups.length,
+            0.6,
+          );
+          allTraces.push({
+            type: "scatter",
+            mode: "lines+markers",
+            name: `${sector}${SUB_SECTOR_SEP}${subGroups[i].name}`,
+            x: subGroups[i].months,
+            y: subGroups[i].coverage,
+            line: { color: shade, width: 1.5 },
+            marker: { symbol: "circle", size: 2 },
+            opacity: 0.6,
+            // Trace name already includes sector prefix, so hovertemplate
+            // uses fullData.name which resolves to the full prefixed name.
+            hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
+          } as Plotly.Data);
+        }
       }
     } else {
       // Collapsed: show sector aggregate trace
@@ -180,9 +199,11 @@ export function RollingCoverage() {
   } as Plotly.Data);
 
   const loadingText =
-    sectorTraceCount === 0
-      ? "Click a sector in the legend to expand its sub-sectors"
-      : `Click a sector in the legend to expand its sub-sectors; click again to collapse`;
+    categories === undefined
+      ? "Loading categories…"
+      : sectorTraceCount === 0
+        ? "No sector data available"
+        : "Click a sector in the legend to expand its sub-sectors; click again to collapse";
 
   return (
     <div data-testid="plot-j">
