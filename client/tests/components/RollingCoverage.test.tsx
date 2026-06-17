@@ -1,9 +1,12 @@
 import type React from "react";
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
-import { RollingCoverage } from "../../src/components/plots/RollingCoverage";
+import {
+  RollingCoverage,
+  buildNameToSectorMap,
+} from "../../src/components/plots/RollingCoverage";
 import { useFilterStore } from "../../src/store/filterStore";
 import { server } from "../mswServer";
 import type { ScanIntervalRow, SymbolCategory } from "@shared/types";
@@ -91,6 +94,48 @@ beforeEach(() => {
   capturedData = null;
   capturedLayout = null;
   capturedOnLegendClick = null;
+});
+
+describe("buildNameToSectorMap", () => {
+  it("maps sector names to themselves (identity)", () => {
+    const map = buildNameToSectorMap([
+      { symbol: "spy", sector: "Finance", sub_sector: "ETFs" },
+    ]);
+    expect(map.get("Finance")).toBe("Finance");
+  });
+
+  it("maps prefixed sub-sector names to parent sector", () => {
+    const map = buildNameToSectorMap([
+      { symbol: "spy", sector: "Finance", sub_sector: "ETFs" },
+    ]);
+    expect(map.get("Finance ⟶ ETFs")).toBe("Finance");
+  });
+
+  it("handles multiple sectors without cross-contamination", () => {
+    const map = buildNameToSectorMap([
+      { symbol: "spy", sector: "Finance", sub_sector: "ETFs" },
+      { symbol: "nugt", sector: "Mining", sub_sector: "Gold" },
+    ]);
+    expect(map.get("Finance")).toBe("Finance");
+    expect(map.get("Finance ⟶ ETFs")).toBe("Finance");
+    expect(map.get("Mining")).toBe("Mining");
+    expect(map.get("Mining ⟶ Gold")).toBe("Mining");
+    expect(map.size).toBe(4);
+  });
+
+  it("omits prefixed entry when sub_sector is empty", () => {
+    const map = buildNameToSectorMap([
+      { symbol: "spy", sector: "Finance", sub_sector: "" },
+    ]);
+    expect(map.get("Finance")).toBe("Finance");
+    expect(map.has("Finance ⟶ ")).toBe(false);
+    expect(map.size).toBe(1);
+  });
+
+  it("returns empty map for empty categories", () => {
+    const map = buildNameToSectorMap([]);
+    expect(map.size).toBe(0);
+  });
 });
 
 describe("RollingCoverage", () => {
@@ -214,7 +259,7 @@ describe("RollingCoverage", () => {
     expect(layout.height).toBe(420);
   });
 
-  it("sub-sector hover template contains sector and fullData.name", async () => {
+  it("sector traces have hovertemplate with fullData.name", async () => {
     server.use(
       http.get("/api/scan-intervals", () =>
         HttpResponse.json(scanIntervalFixture),
@@ -225,7 +270,6 @@ describe("RollingCoverage", () => {
 
     await waitFor(() => expect(capturedData).not.toBeNull());
     const traces = capturedData as Array<Record<string, unknown>>;
-    // Sector traces should have hovertemplate with fullData.name
     for (let i = 0; i < traces.length - 1; i++) {
       const t = traces[i];
       if (t.name !== "all symbols") {
@@ -246,5 +290,184 @@ describe("RollingCoverage", () => {
     const traces = capturedData as Array<Record<string, unknown>>;
     const universeTrace = traces[traces.length - 1];
     expect(universeTrace.hovertemplate).toContain("fullData.name");
+  });
+
+  it("legend click expands a sector (trace count increases)", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+    // Default view: 2 sector traces + 1 universe = 3
+    expect((capturedData as unknown[]).length).toBe(3);
+
+    // Click on the first sector trace (Manufacturing)
+    await act(async () => {
+      capturedOnLegendClick!({
+        event: new MouseEvent("click") as unknown as MouseEvent,
+        node: {} as Plotly.PlotlyHTMLElement,
+        curveNumber: 0,
+        expandedIndex: 0,
+        data: [
+          { name: "Manufacturing" },
+          { name: "Finance and Insurance" },
+          { name: "all symbols" },
+        ] as Plotly.Data[],
+        fullData: [],
+        frames: [],
+        layout: {} as Plotly.Layout,
+        config: {} as Plotly.Config,
+        fullLayout: {} as Plotly.Layout,
+      });
+    });
+
+    // After expand: Manufacturing sector replaced by its sub-sector trace → 3 traces
+    // (Manufacturing ⟶ Chemical Manufacturing) + (Finance and Insurance) + universe
+    await waitFor(() => {
+      expect((capturedData as unknown[]).length).toBe(3);
+    });
+  });
+
+  it("legend click collapses a sub-sector (trace count returns to default)", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+    // Default view: 3 traces
+    expect((capturedData as unknown[]).length).toBe(3);
+
+    // Expand Manufacturing first
+    await act(async () => {
+      capturedOnLegendClick!({
+        event: new MouseEvent("click") as unknown as MouseEvent,
+        node: {} as Plotly.PlotlyHTMLElement,
+        curveNumber: 0,
+        expandedIndex: 0,
+        data: [
+          { name: "Manufacturing" },
+          { name: "Finance and Insurance" },
+          { name: "all symbols" },
+        ] as Plotly.Data[],
+        fullData: [],
+        frames: [],
+        layout: {} as Plotly.Layout,
+        config: {} as Plotly.Config,
+        fullLayout: {} as Plotly.Layout,
+      });
+    });
+
+    // Wait for re-render with expanded state
+    await waitFor(() => {
+      expect((capturedData as unknown[]).length).toBe(3);
+    });
+
+    // Now click on the sub-sector trace (Manufacturing ⟶ Chemical Manufacturing)
+    // to collapse it back
+    await act(async () => {
+      capturedOnLegendClick!({
+        event: new MouseEvent("click") as unknown as MouseEvent,
+        node: {} as Plotly.PlotlyHTMLElement,
+        curveNumber: 0,
+        expandedIndex: 0,
+        data: [
+          { name: "Manufacturing ⟶ Chemical Manufacturing" },
+          { name: "Finance and Insurance" },
+          { name: "all symbols" },
+        ] as Plotly.Data[],
+        fullData: [],
+        frames: [],
+        layout: {} as Plotly.Layout,
+        config: {} as Plotly.Config,
+        fullLayout: {} as Plotly.Layout,
+      });
+    });
+
+    // After collapse: back to 2 sector traces + 1 universe = 3
+    await waitFor(() => {
+      expect((capturedData as unknown[]).length).toBe(3);
+    });
+  });
+
+  it("sub-sector traces have prefixed names", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+    // Expand Manufacturing to see sub-sector trace names
+    await act(async () => {
+      capturedOnLegendClick!({
+        event: new MouseEvent("click") as unknown as MouseEvent,
+        node: {} as Plotly.PlotlyHTMLElement,
+        curveNumber: 0,
+        expandedIndex: 0,
+        data: [
+          { name: "Manufacturing" },
+          { name: "Finance and Insurance" },
+          { name: "all symbols" },
+        ] as Plotly.Data[],
+        fullData: [],
+        frames: [],
+        layout: {} as Plotly.Layout,
+        config: {} as Plotly.Config,
+        fullLayout: {} as Plotly.Layout,
+      });
+    });
+
+    await waitFor(() => {
+      const traces = capturedData as Array<Record<string, unknown>>;
+      expect(traces[1].name).toBe("Manufacturing ⟶ Chemical Manufacturing");
+    });
+  });
+
+  it("sub-sector traces have no legendgroup or legendgrouptitle", async () => {
+    server.use(
+      http.get("/api/scan-intervals", () =>
+        HttpResponse.json(scanIntervalFixture),
+      ),
+      http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+    );
+    render(<RollingCoverage />, { wrapper: Wrapper });
+    await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+    // Expand Manufacturing to see sub-sector trace properties
+    await act(async () => {
+      capturedOnLegendClick!({
+        event: new MouseEvent("click") as unknown as MouseEvent,
+        node: {} as Plotly.PlotlyHTMLElement,
+        curveNumber: 0,
+        expandedIndex: 0,
+        data: [
+          { name: "Manufacturing" },
+          { name: "Finance and Insurance" },
+          { name: "all symbols" },
+        ] as Plotly.Data[],
+        fullData: [],
+        frames: [],
+        layout: {} as Plotly.Layout,
+        config: {} as Plotly.Config,
+        fullLayout: {} as Plotly.Layout,
+      });
+    });
+
+    await waitFor(() => {
+      const traces = capturedData as Array<Record<string, unknown>>;
+      const subSectorTrace = traces[1];
+      expect(subSectorTrace.legendgroup).toBeUndefined();
+      expect(subSectorTrace.legendgrouptitle).toBeUndefined();
+    });
   });
 });

@@ -11,25 +11,30 @@ import { SECTOR_COLORS, shadeOfColor } from "../../utils/sectorPalette";
 import type { SymbolCategory } from "@shared/types";
 import type { LegendClickEvent } from "plotly.js";
 
+/** Separator between sector and sub-sector in prefixed trace names. */
+const SUB_SECTOR_SEP = " ⟶ ";
+
 /**
- * Build a Map from any trace name (sector or sub-sector) to its parent
- * sector name. Used by the legend click handler to resolve which sector
- * to expand or collapse.
+ * Build a Map from any trace name (sector or sub-sector prefix) to its
+ * parent sector name. Used by the legend click handler to resolve which
+ * sector to expand or collapse.
+ *
+ * - Bare sector names map to themselves (identity).
+ * - Prefixed sub-sector names ("Sector ⟶ SubSector") map to the parent sector.
  */
-function buildNameToSectorMap(
+export function buildNameToSectorMap(
   categories: SymbolCategory[],
 ): Map<string, string> {
   const map = new Map<string, string>();
-  // Sector names (self-mapping)
+  // Sector names → self (identity mapping for collapsed state)
   for (const { sector } of categories) {
-    if (!map.has(sector)) {
-      map.set(sector, sector);
-    }
+    if (!map.has(sector)) map.set(sector, sector);
   }
-  // Sub-sector names → parent sector
+  // Prefixed sub-sector names → parent sector
   for (const { sector, sub_sector } of categories) {
-    if (sub_sector && !map.has(sub_sector)) {
-      map.set(sub_sector, sector);
+    if (sub_sector) {
+      const name = `${sector}${SUB_SECTOR_SEP}${sub_sector}`;
+      if (!map.has(name)) map.set(name, sector);
     }
   }
   return map;
@@ -116,16 +121,15 @@ export function RollingCoverage() {
         allTraces.push({
           type: "scatter",
           mode: "lines+markers",
-          name: subGroups[i].name,
-          legendgroup: sector,
-          legendgrouptitle: { text: sector },
-          showlegend: true,
+          name: `${sector}${SUB_SECTOR_SEP}${subGroups[i].name}`,
           x: subGroups[i].months,
           y: subGroups[i].coverage,
           line: { color: shade, width: 1.5 },
           marker: { symbol: "circle", size: 2 },
           opacity: 0.6,
-          hovertemplate: `<b>${sector}</b> → <b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
+          // Trace name already includes sector prefix, so hovertemplate
+          // uses fullData.name which resolves to the full prefixed name.
+          hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
         } as Plotly.Data);
       }
     } else {
