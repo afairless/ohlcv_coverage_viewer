@@ -3,9 +3,9 @@ import Plot from "../Plot";
 import { useScanIntervals } from "../../hooks/useScanIntervals";
 import { useCategories } from "../../hooks/useCategories";
 import {
-  rollingCoverageBySector,
-  rollingCoverageBySubSectors,
-  UNIVERSE_LABEL,
+	rollingCoverageBySector,
+	rollingCoverageBySubSectors,
+	UNIVERSE_LABEL,
 } from "../../utils/coverageByMonth";
 import type { MonthlyCoverageGroup } from "../../utils/coverageByMonth";
 import { SECTOR_COLORS, shadeOfColor } from "../../utils/sectorPalette";
@@ -24,207 +24,207 @@ const SUB_SECTOR_SEP = " ⟶ ";
  * - Prefixed sub-sector names ("Sector ⟶ SubSector") map to the parent sector.
  */
 export function buildNameToSectorMap(
-  categories: SymbolCategory[],
+	categories: SymbolCategory[],
 ): Map<string, string> {
-  const map = new Map<string, string>();
-  // Sector names → self (identity mapping for collapsed state)
-  for (const { sector } of categories) {
-    if (!map.has(sector)) map.set(sector, sector);
-  }
-  // Prefixed sub-sector names → parent sector
-  for (const { sector, sub_sector } of categories) {
-    if (sub_sector) {
-      const name = `${sector}${SUB_SECTOR_SEP}${sub_sector}`;
-      if (!map.has(name)) map.set(name, sector);
-    }
-  }
-  return map;
+	const map = new Map<string, string>();
+	// Sector names → self (identity mapping for collapsed state)
+	for (const { sector } of categories) {
+		if (!map.has(sector)) map.set(sector, sector);
+	}
+	// Prefixed sub-sector names → parent sector
+	for (const { sector, sub_sector } of categories) {
+		if (sub_sector) {
+			const name = `${sector}${SUB_SECTOR_SEP}${sub_sector}`;
+			if (!map.has(name)) map.set(name, sector);
+		}
+	}
+	return map;
 }
 
 /** Get the set of unique sectors from categories, preserving insertion order. */
 function uniqueSectors(categories: SymbolCategory[]): string[] {
-  const seen = new Set<string>();
-  const sectors: string[] = [];
-  for (const { sector } of categories) {
-    if (!seen.has(sector)) {
-      seen.add(sector);
-      sectors.push(sector);
-    }
-  }
-  return sectors.sort();
+	const seen = new Set<string>();
+	const sectors: string[] = [];
+	for (const { sector } of categories) {
+		if (!seen.has(sector)) {
+			seen.add(sector);
+			sectors.push(sector);
+		}
+	}
+	return sectors.sort();
 }
 
 export function RollingCoverage() {
-  const { data: scanData } = useScanIntervals();
-  const { data: categories } = useCategories();
-  const [expandedSectors, setExpandedSectors] = useState<Set<string>>(
-    new Set(),
-  );
+	const { data: scanData } = useScanIntervals();
+	const { data: categories } = useCategories();
+	const [expandedSectors, setExpandedSectors] = useState<Set<string>>(
+		new Set(),
+	);
 
-  // Build name→sector lookup — safe to call even with empty / null categories
-  const cats = categories ?? [];
-  const nameToSector = buildNameToSectorMap(cats);
+	// Build name→sector lookup — safe to call even with empty / null categories
+	const cats = categories ?? [];
+	const nameToSector = buildNameToSectorMap(cats);
 
-  // Compute sector groups once. Must be before early return (hooks rule).
-  const allSectorGroups = useMemo(
-    () => (scanData ? rollingCoverageBySector(scanData, cats) : []),
-    [scanData, cats],
-  );
+	// Compute sector groups once. Must be before early return (hooks rule).
+	const allSectorGroups = useMemo(
+		() => (scanData ? rollingCoverageBySector(scanData, cats) : []),
+		[scanData, cats],
+	);
 
-  // Build a lookup Map for O(1) sector access
-  const sectorGroupMap = useMemo(() => {
-    const m = new Map<string, MonthlyCoverageGroup>();
-    for (const g of allSectorGroups) m.set(g.name, g);
-    return m;
-  }, [allSectorGroups]);
+	// Build a lookup Map for O(1) sector access
+	const sectorGroupMap = useMemo(() => {
+		const m = new Map<string, MonthlyCoverageGroup>();
+		for (const g of allSectorGroups) m.set(g.name, g);
+		return m;
+	}, [allSectorGroups]);
 
-  const onLegendClick = useCallback(
-    (e: Readonly<LegendClickEvent>): boolean => {
-      // Guard: if categories haven't loaded yet, ignore clicks
-      if (!categories) return false;
+	const onLegendClick = useCallback(
+		(e: Readonly<LegendClickEvent>): boolean => {
+			// Guard: if categories haven't loaded yet, ignore clicks
+			if (!categories) return false;
 
-      // Use e.data[e.curveNumber] to get the clicked trace
-      const trace = e.data[e.curveNumber];
-      if (!trace || trace.name === UNIVERSE_LABEL) return false;
+			// Use e.data[e.curveNumber] to get the clicked trace
+			const trace = e.data[e.curveNumber];
+			if (!trace || trace.name === UNIVERSE_LABEL) return false;
 
-      const clickedName = trace.name as string;
-      const sector = nameToSector.get(clickedName);
-      if (!sector) return false;
+			const clickedName = trace.name as string;
+			const sector = nameToSector.get(clickedName);
+			if (!sector) return false;
 
-      setExpandedSectors((prev) => {
-        const next = new Set(prev);
-        if (next.has(sector)) {
-          next.delete(sector); // Collapse
-        } else {
-          next.add(sector); // Expand
-        }
-        return next;
-      });
+			setExpandedSectors((prev) => {
+				const next = new Set(prev);
+				if (next.has(sector)) {
+					next.delete(sector); // Collapse
+				} else {
+					next.add(sector); // Expand
+				}
+				return next;
+			});
 
-      return false; // Prevent Plotly's default visibility toggle
-    },
-    [categories, nameToSector],
-  );
+			return false; // Prevent Plotly's default visibility toggle
+		},
+		[categories, nameToSector],
+	);
 
-  if (!scanData) {
-    return <div data-testid="plot-j">Loading...</div>;
-  }
+	if (!scanData) {
+		return <div data-testid="plot-j">Loading...</div>;
+	}
 
-  const sectorList = uniqueSectors(cats);
-  const universeGroup = allSectorGroups[0];
+	const sectorList = uniqueSectors(cats);
+	const universeGroup = allSectorGroups[0];
 
-  const sectorTraceCount = sectorList.length;
+	const sectorTraceCount = sectorList.length;
 
-  // Build the traces array: sector/sub-sector traces first, universe last.
-  const allTraces: Plotly.Data[] = [];
+	// Build the traces array: sector/sub-sector traces first, universe last.
+	const allTraces: Plotly.Data[] = [];
 
-  const sectorIndexMap = new Map<string, number>();
-  sectorList.forEach((s, i) => sectorIndexMap.set(s, i));
+	const sectorIndexMap = new Map<string, number>();
+	sectorList.forEach((s, i) => sectorIndexMap.set(s, i));
 
-  for (const sector of sectorList) {
-    const colorIndex = sectorIndexMap.get(sector) ?? 0;
-    if (expandedSectors.has(sector)) {
-      // Expanded: show sub-sector traces for this sector
-      const subGroups = rollingCoverageBySubSectors(scanData, cats, sector);
-      if (subGroups.length === 0) {
-        // No sub-sectors for this sector — fall back to showing
-        // the sector aggregate trace (expand is a no-op)
-        const sectorGroup = sectorGroupMap.get(sector);
-        if (sectorGroup) {
-          allTraces.push({
-            type: "scatter",
-            mode: "lines+markers",
-            name: sector,
-            x: sectorGroup.months,
-            y: sectorGroup.coverage,
-            line: { color: SECTOR_COLORS[colorIndex], width: 2 },
-            marker: { symbol: "circle", size: 3 },
-            opacity: 0.65,
-            hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
-          } as Plotly.Data);
-        }
-      } else {
-        for (let i = 0; i < subGroups.length; i++) {
-          const shade = shadeOfColor(
-            SECTOR_COLORS[colorIndex],
-            i,
-            subGroups.length,
-            0.6,
-          );
-          allTraces.push({
-            type: "scatter",
-            mode: "lines+markers",
-            name: `${sector}${SUB_SECTOR_SEP}${subGroups[i].name}`,
-            x: subGroups[i].months,
-            y: subGroups[i].coverage,
-            line: { color: shade, width: 1.5 },
-            marker: { symbol: "circle", size: 2 },
-            opacity: 0.6,
-            // Trace name already includes sector prefix, so hovertemplate
-            // uses fullData.name which resolves to the full prefixed name.
-            hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
-          } as Plotly.Data);
-        }
-      }
-    } else {
-      // Collapsed: show sector aggregate trace
-      const sectorGroup = sectorGroupMap.get(sector);
-      if (sectorGroup) {
-        allTraces.push({
-          type: "scatter",
-          mode: "lines+markers",
-          name: sector,
-          x: sectorGroup.months,
-          y: sectorGroup.coverage,
-          line: { color: SECTOR_COLORS[colorIndex], width: 2 },
-          marker: { symbol: "circle", size: 3 },
-          opacity: 0.65,
-          hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
-        } as Plotly.Data);
-      }
-    }
-  }
+	for (const sector of sectorList) {
+		const colorIndex = sectorIndexMap.get(sector) ?? 0;
+		if (expandedSectors.has(sector)) {
+			// Expanded: show sub-sector traces for this sector
+			const subGroups = rollingCoverageBySubSectors(scanData, cats, sector);
+			if (subGroups.length === 0) {
+				// No sub-sectors for this sector — fall back to showing
+				// the sector aggregate trace (expand is a no-op)
+				const sectorGroup = sectorGroupMap.get(sector);
+				if (sectorGroup) {
+					allTraces.push({
+						type: "scatter",
+						mode: "lines+markers",
+						name: sector,
+						x: sectorGroup.months,
+						y: sectorGroup.coverage,
+						line: { color: SECTOR_COLORS[colorIndex], width: 2 },
+						marker: { symbol: "circle", size: 3 },
+						opacity: 0.65,
+						hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
+					} as Plotly.Data);
+				}
+			} else {
+				for (let i = 0; i < subGroups.length; i++) {
+					const shade = shadeOfColor(
+						SECTOR_COLORS[colorIndex],
+						i,
+						subGroups.length,
+						0.6,
+					);
+					allTraces.push({
+						type: "scatter",
+						mode: "lines+markers",
+						name: `${sector}${SUB_SECTOR_SEP}${subGroups[i].name}`,
+						x: subGroups[i].months,
+						y: subGroups[i].coverage,
+						line: { color: shade, width: 1.5 },
+						marker: { symbol: "circle", size: 2 },
+						opacity: 0.6,
+						// Trace name already includes sector prefix, so hovertemplate
+						// uses fullData.name which resolves to the full prefixed name.
+						hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
+					} as Plotly.Data);
+				}
+			}
+		} else {
+			// Collapsed: show sector aggregate trace
+			const sectorGroup = sectorGroupMap.get(sector);
+			if (sectorGroup) {
+				allTraces.push({
+					type: "scatter",
+					mode: "lines+markers",
+					name: sector,
+					x: sectorGroup.months,
+					y: sectorGroup.coverage,
+					line: { color: SECTOR_COLORS[colorIndex], width: 2 },
+					marker: { symbol: "circle", size: 3 },
+					opacity: 0.65,
+					hovertemplate: `<b>%{fullData.name}</b><br>Coverage: %{y:.1%}<extra></extra>`,
+				} as Plotly.Data);
+			}
+		}
+	}
 
-  // Universe trace last (highest z-order)
-  allTraces.push({
-    type: "scatter",
-    mode: "lines+markers",
-    name: UNIVERSE_LABEL,
-    x: universeGroup.months,
-    y: universeGroup.coverage,
-    line: { color: "black", width: 3 },
-    marker: { symbol: "circle", size: 3 },
-    opacity: 0.85,
-    hovertemplate: `%{y:.2%}<extra>%{fullData.name}</extra>`,
-  } as Plotly.Data);
+	// Universe trace last (highest z-order)
+	allTraces.push({
+		type: "scatter",
+		mode: "lines+markers",
+		name: UNIVERSE_LABEL,
+		x: universeGroup.months,
+		y: universeGroup.coverage,
+		line: { color: "black", width: 3 },
+		marker: { symbol: "circle", size: 3 },
+		opacity: 0.85,
+		hovertemplate: `%{y:.2%}<extra>%{fullData.name}</extra>`,
+	} as Plotly.Data);
 
-  const loadingText =
-    categories === undefined
-      ? "Loading categories…"
-      : sectorTraceCount === 0
-        ? "No sector data available"
-        : "Click a sector in the legend to expand its sub-sectors; click again to collapse";
+	const loadingText =
+		categories === undefined
+			? "Loading categories…"
+			: sectorTraceCount === 0
+				? "No sector data available"
+				: "Click a sector in the legend to expand its sub-sectors; click again to collapse";
 
-  return (
-    <div data-testid="plot-j">
-      <Plot
-        data={allTraces}
-        layout={{
-          title: {
-            text:
-              "Plot J — Monthly coverage: Sectors" +
-              "<br><sub>" +
-              loadingText +
-              "</sub>",
-          },
-          height: 420,
-          margin: { l: 50, r: 20, t: 70, b: 40 },
-          yaxis: { title: { text: "coverage rate" }, range: [0, 1.05] },
-          hovermode: "closest",
-        }}
-        style={{ width: "100%" }}
-        onLegendClick={onLegendClick}
-      />
-    </div>
-  );
+	return (
+		<div data-testid="plot-j">
+			<Plot
+				data={allTraces}
+				layout={{
+					title: {
+						text:
+							"Plot J — Monthly coverage: Sectors" +
+							"<br><sub>" +
+							loadingText +
+							"</sub>",
+					},
+					height: 420,
+					margin: { l: 50, r: 20, t: 70, b: 40 },
+					yaxis: { title: { text: "coverage rate" }, range: [0, 1.05] },
+					hovermode: "closest",
+				}}
+				style={{ width: "100%" }}
+				onLegendClick={onLegendClick}
+			/>
+		</div>
+	);
 }
