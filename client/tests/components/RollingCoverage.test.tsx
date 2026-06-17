@@ -163,7 +163,7 @@ describe("RollingCoverage", () => {
     expect(screen.getByTestId("plot-j").textContent).toMatch(/Loading/i);
   });
 
-  it("default view shows 21 traces (20 sectors + 1 universe)", async () => {
+  it("default view shows one trace per sector plus universe", async () => {
     server.use(
       http.get("/api/scan-intervals", () =>
         HttpResponse.json(scanIntervalFixture),
