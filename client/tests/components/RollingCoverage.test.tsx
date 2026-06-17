@@ -344,10 +344,10 @@ describe("RollingCoverage", () => {
 			});
 		});
 
-		// After expand: Manufacturing sector replaced by its sub-sector trace → 3 traces
-		// (Manufacturing ⟶ Chemical Manufacturing) + (Finance and Insurance) + universe
+		// After expand: Manufacturing sub-sector + universe = 2 traces
+		// Finance and Insurance is hidden (non-expanded sector)
 		await waitFor(() => {
-			expect((capturedData as unknown[]).length).toBe(3);
+			expect((capturedData as unknown[]).length).toBe(2);
 		});
 	});
 
@@ -384,9 +384,9 @@ describe("RollingCoverage", () => {
 			});
 		});
 
-		// Wait for re-render with expanded state
+		// Wait for re-render with expanded state (Manufacturing sub-sector + universe)
 		await waitFor(() => {
-			expect((capturedData as unknown[]).length).toBe(3);
+			expect((capturedData as unknown[]).length).toBe(2);
 		});
 
 		// Now click on the sub-sector trace (Manufacturing ⟶ Chemical Manufacturing)
@@ -448,7 +448,7 @@ describe("RollingCoverage", () => {
 
 		await waitFor(() => {
 			const traces = capturedData as Array<Record<string, unknown>>;
-			expect(traces[1].name).toBe("Manufacturing ⟶ Chemical Manufacturing");
+			expect(traces[0].name).toBe("Manufacturing ⟶ Chemical Manufacturing");
 		});
 	});
 
@@ -484,13 +484,13 @@ describe("RollingCoverage", () => {
 
 		await waitFor(() => {
 			const traces = capturedData as Array<Record<string, unknown>>;
-			const subSectorTrace = traces[1];
+			const subSectorTrace = traces[0];
 			expect(subSectorTrace.legendgroup).toBeUndefined();
 			expect(subSectorTrace.legendgrouptitle).toBeUndefined();
 		});
 	});
 
-	it("expanding a sector with no sub-sectors is a no-op (trace count unchanged)", async () => {
+	it("expanding a sector with no sub-sectors shows its aggregate (fallback), hides other sectors", async () => {
 		server.use(
 			http.get("/api/scan-intervals", () =>
 				HttpResponse.json(scanIntervalFixture),
@@ -502,9 +502,8 @@ describe("RollingCoverage", () => {
 		render(<RollingCoverage />, { wrapper: Wrapper });
 		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
 
-		// Default view with 2 sectors (Manufacturing, Mining): 2 sector + 1 universe = 3
-		const defaultCount = (capturedData as unknown[]).length;
-		expect(defaultCount).toBe(3);
+		// Default view: 2 sectors + 1 universe = 3
+		expect((capturedData as unknown[]).length).toBe(3);
 
 		// Click on Mining (curveNumber 1) — Mining has no sub-sectors
 		await act(async () => {
@@ -526,9 +525,10 @@ describe("RollingCoverage", () => {
 			});
 		});
 
-		// After no-op expand: count should remain unchanged
+		// After expand: Mining aggregate (fallback) + universe = 2 traces.
+		// Manufacturing is hidden because expandedSectors.size > 0 and it's not expanded.
 		await waitFor(() => {
-			expect((capturedData as unknown[]).length).toBe(defaultCount);
+			expect((capturedData as unknown[]).length).toBe(2);
 		});
 	});
 

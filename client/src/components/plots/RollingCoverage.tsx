@@ -63,7 +63,7 @@ export function RollingCoverage() {
 
 	// Build name→sector lookup — safe to call even with empty / null categories
 	const cats = categories ?? [];
-	const nameToSector = buildNameToSectorMap(cats);
+	const nameToSector = useMemo(() => buildNameToSectorMap(cats), [cats]);
 
 	// Compute sector groups once. Must be before early return (hooks rule).
 	const allSectorGroups = useMemo(
@@ -77,6 +77,17 @@ export function RollingCoverage() {
 		for (const g of allSectorGroups) m.set(g.name, g);
 		return m;
 	}, [allSectorGroups]);
+
+	// Pre-compute sub-sector groups per expanded sector (dedup, not cross-render cache)
+	const subGroupCache = useMemo(() => {
+		const cache = new Map<string, MonthlyCoverageGroup[]>();
+		if (!scanData) return cache;
+		for (const sector of expandedSectors) {
+			cache.set(sector, rollingCoverageBySubSectors(scanData, cats, sector));
+		}
+		return cache;
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [scanData, cats, [...expandedSectors].sort().join(",")]);
 
 	const onLegendClick = useCallback(
 		(e: Readonly<LegendClickEvent>): boolean => {
@@ -125,7 +136,7 @@ export function RollingCoverage() {
 		const colorIndex = sectorIndexMap.get(sector) ?? 0;
 		if (expandedSectors.has(sector)) {
 			// Expanded: show sub-sector traces for this sector
-			const subGroups = rollingCoverageBySubSectors(scanData, cats, sector);
+			const subGroups = subGroupCache.get(sector) ?? [];
 			if (subGroups.length === 0) {
 				// No sub-sectors for this sector — fall back to showing
 				// the sector aggregate trace (expand is a no-op)
@@ -166,8 +177,8 @@ export function RollingCoverage() {
 					} as Plotly.Data);
 				}
 			}
-		} else {
-			// Collapsed: show sector aggregate trace
+		} else if (expandedSectors.size === 0) {
+			// Default view: all sector aggregates visible
 			const sectorGroup = sectorGroupMap.get(sector);
 			if (sectorGroup) {
 				allTraces.push({
