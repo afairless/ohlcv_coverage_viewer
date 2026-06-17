@@ -209,15 +209,33 @@ export function RollingCoverage() {
 		hovertemplate: `%{y:.2%}<extra>%{fullData.name}</extra>`,
 	} as Plotly.Data);
 
-	const loadingText =
-		categories === undefined
-			? "Loading categories…"
-			: sectorTraceCount === 0
-				? "No sector data available"
-				: "Click a sector in the legend to expand its sub-sectors; click again to collapse";
+	const subtitleText =
+		expandedSectors.size > 0
+			? "Showing sub-sectors: " +
+				[...expandedSectors].sort().slice(0, 3).join(", ") +
+				(expandedSectors.size > 3 ? "…" : "")
+			: categories === undefined
+				? "Loading categories…"
+				: sectorTraceCount === 0
+					? "No sector data available"
+					: "Click a sector in the legend to expand its sub-sectors; click again to collapse";
 
 	return (
-		<div data-testid="plot-j">
+		<div data-testid="plot-j" style={{ display: "flex", flexDirection: "column" }}>
+			{expandedSectors.size > 0 && (
+				<button
+					onClick={() => setExpandedSectors(new Set())}
+					aria-label="Show all sectors"
+					style={{
+						marginBottom: 8,
+						cursor: "pointer",
+						font: "inherit",
+						alignSelf: "flex-start",
+					}}
+				>
+					Show all sectors
+				</button>
+			)}
 			<Plot
 				data={allTraces}
 				layout={{
@@ -225,11 +243,11 @@ export function RollingCoverage() {
 						text:
 							"Plot J — Monthly coverage: Sectors" +
 							"<br><sub>" +
-							loadingText +
+							subtitleText +
 							"</sub>",
 					},
 					height: 420,
-					margin: { l: 50, r: 20, t: 70, b: 40 },
+					margin: { l: 50, r: 20, t: 95, b: 40 },
 					yaxis: { title: { text: "coverage rate" }, range: [0, 1.05] },
 					hovermode: "closest",
 				}}

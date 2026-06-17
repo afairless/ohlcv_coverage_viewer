@@ -586,4 +586,574 @@ describe("RollingCoverage", () => {
 			"click again to collapse",
 		);
 	});
+
+	it("clicking one sector hides other sectors", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Default: 3 traces
+		expect((capturedData as unknown[]).length).toBe(3);
+
+		// Click Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			const traces = capturedData as Array<Record<string, unknown>>;
+			// Manufacturing sub-sector + universe = 2 traces
+			expect(traces.length).toBe(2);
+			// Finance and Insurance aggregate should NOT be present
+			const names = traces.map((t) => t.name);
+			expect(names).not.toContain("Finance and Insurance");
+			expect(names).toContain("all symbols");
+			expect(names).toContain("Manufacturing ⟶ Chemical Manufacturing");
+		});
+	});
+
+	it("clicking two sectors shows sub-sectors for both", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Click Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(2);
+		});
+
+		// Now click Finance and Insurance
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		// 3 sub-sector traces + universe = 4
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(4);
+		});
+	});
+
+	it("clicking an active sector removes it", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Activate Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(2);
+		});
+
+		// Activate Finance and Insurance too
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Finance and Insurance" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(4);
+		});
+
+		// Click Manufacturing sub-sector to remove it
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing ⟶ Chemical Manufacturing" },
+					{ name: "Finance and Insurance ⟶ Funds, Trusts, and Other Financial Vehicles" },
+					{ name: "Finance and Insurance ⟶ Securities and Commodity Exchanges" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		// Only Finance sub-sectors + universe = 3
+		await waitFor(() => {
+			const traces = capturedData as Array<Record<string, unknown>>;
+			expect(traces.length).toBe(3);
+			const names = traces.map((t) => t.name);
+			expect(names).not.toContain("Manufacturing ⟶ Chemical Manufacturing");
+			expect(names).toContain("Finance and Insurance ⟶ Funds, Trusts, and Other Financial Vehicles");
+			expect(names).toContain("all symbols");
+		});
+	});
+
+	it("deselecting last sector returns to default view", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Default: 3 traces
+		expect((capturedData as unknown[]).length).toBe(3);
+
+		// Activate Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(2);
+		});
+
+		// Click Manufacturing sub-sector to collapse it back (deselect last sector)
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing ⟶ Chemical Manufacturing" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		// Back to default: 3 traces (all sector aggregates restored)
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(3);
+		});
+	});
+
+	it('"Show all sectors" button is visible when sectors are active', async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Initially button is hidden
+		expect(
+			screen.queryByRole("button", { name: /show all sectors/i }),
+		).toBeNull();
+
+		// Expand Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		// Button should now be visible
+		await waitFor(() => {
+			expect(
+				screen.getByRole("button", { name: /show all sectors/i }),
+			).toBeInTheDocument();
+		});
+	});
+
+	it('"Show all sectors" button is hidden in default view', async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedLayout).not.toBeNull());
+
+		expect(
+			screen.queryByRole("button", { name: /show all sectors/i }),
+		).toBeNull();
+	});
+
+	it('"Show all sectors" button is hidden during loading', async () => {
+		// No scan data → loading state
+		render(<RollingCoverage />, { wrapper: Wrapper });
+
+		expect(
+			screen.queryByRole("button", { name: /show all sectors/i }),
+		).toBeNull();
+	});
+
+	it('"Show all sectors" button resets to default', async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Expand Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(2);
+		});
+
+		// Click the "Show all sectors" button
+		await act(async () => {
+			const btn = screen.getByRole("button", { name: /show all sectors/i });
+			btn.click();
+		});
+
+		// All sector aggregates restored (3 traces)
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(3);
+		});
+	});
+
+	it('"Show all sectors" button hides after reset', async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Expand Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect(screen.getByRole("button", { name: /show all sectors/i })).toBeInTheDocument();
+		});
+
+		// Click the button
+		await act(async () => {
+			screen.getByRole("button", { name: /show all sectors/i }).click();
+		});
+
+		// Button should disappear
+		await waitFor(() => {
+			expect(
+				screen.queryByRole("button", { name: /show all sectors/i }),
+			).toBeNull();
+		});
+	});
+
+	it("subtitle shows active sector names when sectors are expanded", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Expand Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			const title = (capturedLayout as Record<string, unknown>).title as Record<
+				string,
+				unknown
+			>;
+			const text = (title.text as string).replace(/<[^>]*>/g, "");
+			expect(text).toContain("Showing sub-sectors");
+			expect(text).toContain("Manufacturing");
+		});
+	});
+
+	it("subtitle reverts to default hint after 'Show all sectors' click", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Expand Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			const title = (capturedLayout as Record<string, unknown>).title as Record<
+				string,
+				unknown
+			>;
+			expect((title.text as string).replace(/<[^>]*>/g, "")).toContain(
+				"Showing sub-sectors",
+			);
+		});
+
+		// Click "Show all sectors" button
+		await act(async () => {
+			screen.getByRole("button", { name: /show all sectors/i }).click();
+		});
+
+		await waitFor(() => {
+			const title = (capturedLayout as Record<string, unknown>).title as Record<
+				string,
+				unknown
+			>;
+			expect((title.text as string).replace(/<[^>]*>/g, "")).toContain(
+				"click again to collapse",
+			);
+		});
+	});
+
+	it("universe click still no-op when other sectors active", async () => {
+		server.use(
+			http.get("/api/scan-intervals", () =>
+				HttpResponse.json(scanIntervalFixture),
+			),
+			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+		);
+		render(<RollingCoverage />, { wrapper: Wrapper });
+		await waitFor(() => expect(capturedOnLegendClick).not.toBeNull());
+
+		// Expand Manufacturing
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 0,
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing" },
+					{ name: "Finance and Insurance" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(2);
+		});
+
+		// Click the universe trace (last curveNumber in current data)
+		await act(async () => {
+			capturedOnLegendClick!({
+				event: new MouseEvent("click") as unknown as MouseEvent,
+				node: {} as Plotly.PlotlyHTMLElement,
+				curveNumber: 1, // universe is now index 1 (0 = sub-sector)
+				expandedIndex: 0,
+				data: [
+					{ name: "Manufacturing ⟶ Chemical Manufacturing" },
+					{ name: "all symbols" },
+				] as Plotly.Data[],
+				fullData: [],
+				frames: [],
+				layout: {} as Plotly.Layout,
+				config: {} as Plotly.Config,
+				fullLayout: {} as Plotly.Layout,
+			});
+		});
+
+		// Trace count unchanged
+		await waitFor(() => {
+			expect((capturedData as unknown[]).length).toBe(2);
+		});
+	});
 });
