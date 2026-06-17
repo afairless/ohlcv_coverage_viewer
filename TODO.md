@@ -2,7 +2,7 @@
 
 **Based on:** `docs/research/plot-j-sector-drilldown-fix-plan.md`
 **Branch:** `agent/plot-j-sector-drilldown`
-**Current HEAD:** `e2b3e63` — commit plan docs (Step 1 ✅)
+**Current HEAD:** `aa043ef` — Step 6 complete (all fixes implemented)
 **Incremental workflow:** Implement one step at a time → test → verify → commit → stop. Do not write code for step N+1 before step N is committed.
 
 ---
@@ -27,9 +27,9 @@ Apply targeted fixes on top of the existing sector drill-down implementation (co
 ## Branch and workspace
 
 Current branch: `agent/plot-j-sector-drilldown`
-Current HEAD: `e2b3e63` — plan docs committed.
+Current HEAD: `aa043ef` — test descriptions updated
 
-**Uncommitted changes:** 6 files with formatting-only changes (prettier whitespace, trailing newlines). These are cosmetic only and unrelated to the substantive fixes below.
+All substantive fixes are implemented. Remaining: browser-based manual verification (Step 7).
 
 ---
 
@@ -41,9 +41,9 @@ Already committed at `e2b3e63`.
 
 ---
 
-### Step 2 — Fix hover tooltip (`hovermode: 'closest'`)
+### Step 2 ✅ (Done) — Fix hover tooltip (`hovermode: 'closest'`)
 
-**Files:** `client/src/components/plots/RollingCoverage.tsx`, `client/tests/components/RollingCoverage.test.tsx`
+Committed at `fdb6b9e`.
 
 **Changes:**
 
@@ -56,9 +56,9 @@ Already committed at `e2b3e63`.
 
 ---
 
-### Step 3 — Refine trace naming, handler, hovertemplate, and add integration test (atomic commit)
+### Step 3 ✅ (Done) — Refine trace naming, handler, hovertemplate, and add integration test (atomic commit)
 
-**Files:** `client/src/components/plots/RollingCoverage.tsx`, `client/tests/components/RollingCoverage.test.tsx`
+Committed at `ed32590`.
 
 These changes are interdependent and must be committed together:
 
@@ -103,9 +103,9 @@ Add tests that exercise the full click → state change → re-render → data c
 
 ---
 
-### Step 4 — Add `useMemo` for expensive computations (performance)
+### Step 4 ✅ (Done) — Add `useMemo` for expensive computations (performance)
 
-**File:** `client/src/components/plots/RollingCoverage.tsx`
+Committed at `738b85b`.
 
 **Problem:** `rollingCoverageBySector(scanData, cats)` is called N+1 times per render (once for `universeGroup` extraction + once per sector). With 20 sectors and 278K rows, this means ~5.8M total iterations per render.
 
@@ -121,9 +121,9 @@ Add tests that exercise the full click → state change → re-render → data c
 
 ---
 
-### Step 5 — Handle edge cases
+### Step 5 ✅ (Done) — Handle edge cases
 
-**Files:** `client/src/components/plots/RollingCoverage.tsx`, `client/tests/components/RollingCoverage.test.tsx`
+Committed at `e513b15`.
 
 #### 5.1 Sector with no sub-sectors
 
@@ -148,9 +148,9 @@ Currently shows `"Click a sector in the legend to expand its sub-sectors"` when 
 
 ---
 
-### Step 6 — Update test descriptions
+### Step 6 ✅ (Done) — Update test descriptions
 
-**File:** `client/tests/components/RollingCoverage.test.tsx`
+Committed at `aa043ef`.
 
 | Old description | New description |
 |----------------|----------------|
@@ -182,11 +182,11 @@ Currently shows `"Click a sector in the legend to expand its sub-sectors"` when 
 | Step | What | Files touched |
 |------|------|---------------|
 | 1 ✅ | Commit plan docs | `docs/research/plot-j-sector-drilldown-plan.md`, `TODO.md` |
-| 2 | Fix hover tooltip (closest) | `RollingCoverage.tsx` + test |
-| 3 | Refine naming, handler, hovertemplate, integration test (atomic) | `RollingCoverage.tsx`, `RollingCoverage.test.tsx` |
-| 4 | `useMemo` for expensive computations (perf) | `RollingCoverage.tsx` |
-| 5 | Edge cases (no-sub-sectors, subtitle) | `RollingCoverage.tsx`, `RollingCoverage.test.tsx` |
-| 6 | Update test descriptions | `RollingCoverage.test.tsx` |
+| 2 ✅ | Fix hover tooltip (closest) | `RollingCoverage.tsx` + test |
+| 3 ✅ | Refine naming, handler, hovertemplate, integration test (atomic) | `RollingCoverage.tsx`, `RollingCoverage.test.tsx` |
+| 4 ✅ | `useMemo` for expensive computations (perf) | `RollingCoverage.tsx` |
+| 5 ✅ | Edge cases (no-sub-sectors, subtitle) | `RollingCoverage.tsx`, `RollingCoverage.test.tsx` |
+| 6 ✅ | Update test descriptions | `RollingCoverage.test.tsx` |
 | 7 | Manual verification & final commit | — |
 
 ---
