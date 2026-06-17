@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import Plot from "../Plot";
 import { useScanIntervals } from "../../hooks/useScanIntervals";
 import { useCategories } from "../../hooks/useCategories";
@@ -7,6 +7,7 @@ import {
   rollingCoverageBySubSectors,
   UNIVERSE_LABEL,
 } from "../../utils/coverageByMonth";
+import type { MonthlyCoverageGroup } from "../../utils/coverageByMonth";
 import { SECTOR_COLORS, shadeOfColor } from "../../utils/sectorPalette";
 import type { SymbolCategory } from "@shared/types";
 import type { LegendClickEvent } from "plotly.js";
@@ -64,6 +65,19 @@ export function RollingCoverage() {
   const cats = categories ?? [];
   const nameToSector = buildNameToSectorMap(cats);
 
+  // Compute sector groups once. Must be before early return (hooks rule).
+  const allSectorGroups = useMemo(
+    () => (scanData ? rollingCoverageBySector(scanData, cats) : []),
+    [scanData, cats],
+  );
+
+  // Build a lookup Map for O(1) sector access
+  const sectorGroupMap = useMemo(() => {
+    const m = new Map<string, MonthlyCoverageGroup>();
+    for (const g of allSectorGroups) m.set(g.name, g);
+    return m;
+  }, [allSectorGroups]);
+
   const onLegendClick = useCallback(
     (e: Readonly<LegendClickEvent>): boolean => {
       // Guard: if categories haven't loaded yet, ignore clicks
@@ -97,8 +111,9 @@ export function RollingCoverage() {
   }
 
   const sectorList = uniqueSectors(cats);
+  const universeGroup = allSectorGroups[0];
+
   const sectorTraceCount = sectorList.length;
-  const universeGroup = rollingCoverageBySector(scanData, cats)[0];
 
   // Build the traces array: sector/sub-sector traces first, universe last.
   const allTraces: Plotly.Data[] = [];
@@ -134,9 +149,7 @@ export function RollingCoverage() {
       }
     } else {
       // Collapsed: show sector aggregate trace
-      const sectorGroup = rollingCoverageBySector(scanData, cats).find(
-        (g) => g.name === sector,
-      );
+      const sectorGroup = sectorGroupMap.get(sector);
       if (sectorGroup) {
         allTraces.push({
           type: "scatter",
