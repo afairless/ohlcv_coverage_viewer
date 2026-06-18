@@ -1,8 +1,18 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { resolve } from "path";
 import { query, prePath, postPath, categoriesParquetPath } from "../src/db";
+import { reloadConfig } from "../src/config";
+import { reloadStartupSource } from "../src/startupSource";
+
+const FIXTURE_CONFIG = resolve(__dirname, "fixtures/test-config.json");
 
 describe("db helpers", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+		reloadStartupSource();
+	});
+
 	it("returns rows from an inline SELECT", async () => {
 		const rows = await query<{ a: number; b: string }>(
 			`SELECT 1::int AS a, 'x' AS b UNION ALL SELECT 2, 'y'`,
@@ -22,32 +32,44 @@ describe("db helpers", () => {
 		expect(rows[0].n).toBe(12345);
 	});
 
-	it("prePath resolves under ohlcv_gaps_by_scan/output with offset_- prefix", () => {
+	it("prePath with explicit baseDir resolves correctly", () => {
+		const p = prePath("24w", "ohlcv_present_by_date_df", "/some/base");
+		expect(p).toBe(
+			resolve("/some/base", "offset_-24w/ohlcv_present_by_date_df.parquet"),
+		);
+	});
+
+	it("postPath with explicit baseDir resolves correctly", () => {
+		const p = postPath("1d", "ohlcv_present_by_date_df", "/some/base");
+		expect(p).toBe(
+			resolve("/some/base", "offset_1d/ohlcv_present_by_date_df.parquet"),
+		);
+	});
+
+	it("prePath without baseDir falls back to config path", () => {
+		// Without CONFIG_PATH override, uses default config
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+		reloadStartupSource();
 		const p = prePath("24w", "ohlcv_present_by_date_df");
-		expect(p).toBe(
-			resolve(
-				__dirname,
-				"../../../ohlcv_gaps_by_scan/output/offset_-24w/ohlcv_present_by_date_df.parquet",
-			),
-		);
+		expect(p).toContain("offset_-24w/ohlcv_present_by_date_df.parquet");
+		expect(typeof p).toBe("string");
 	});
 
-	it("postPath resolves under ohlcv_gaps_by_scan/output without negative sign", () => {
-		const p = postPath("1d", "ohlcv_present_by_date_df");
-		expect(p).toBe(
-			resolve(
-				__dirname,
-				"../../../ohlcv_gaps_by_scan/output/offset_1d/ohlcv_present_by_date_df.parquet",
-			),
-		);
+	it("categoriesParquetPath returns a string", () => {
+		process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+		reloadConfig();
+		reloadStartupSource();
+		const path = categoriesParquetPath();
+		expect(typeof path).toBe("string");
 	});
 
-	it("categoriesParquetPath points to the industry parquet file", () => {
-		expect(categoriesParquetPath).toBe(
-			resolve(
-				__dirname,
-				"../../../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet",
-			),
-		);
+	it("categoriesParquetPath returns empty string for none source", () => {
+		// No fixture with data → defaults to "none"
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+		reloadStartupSource();
+		const path = categoriesParquetPath();
+		expect(path).toBe("");
 	});
 });

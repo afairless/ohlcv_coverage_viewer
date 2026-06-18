@@ -9,7 +9,7 @@ import {
 	getConfigBaseDir,
 	getDemoDataDir,
 } from "../src/config";
-import { categoriesParquetPath } from "../src/db";
+
 
 const FIXTURE_CONFIG = path.resolve(__dirname, "fixtures/test-config.json");
 
@@ -44,10 +44,7 @@ describe("config loader", () => {
 		expect(path.isAbsolute(p)).toBe(true);
 	});
 
-	it("categoriesParquetPath is a const string (not a function)", () => {
-		expect(typeof categoriesParquetPath).toBe("string");
-		expect(categoriesParquetPath).toContain("symbol_industry_df.parquet");
-	});
+
 
 	it("throws for nonexistent config path", () => {
 		process.env["CONFIG_PATH"] = "/nonexistent/config.json";

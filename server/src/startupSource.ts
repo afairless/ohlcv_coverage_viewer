@@ -1,0 +1,77 @@
+import { discoverWindows } from "./windows";
+import { getConfigBaseDir, getServerConfig } from "./config";
+import { resolve } from "path";
+
+// ---------------------------------------------------------------------------
+// Internal state — mutable for test reload support
+// ---------------------------------------------------------------------------
+
+let _activeSource: "real" | "demo" | "none" = "none";
+let _activeDir: string | null = null;
+
+function compute(): void {
+	const root = getConfigBaseDir();
+	const cfg = getServerConfig();
+	const realDir = resolve(root, cfg.ohlcvGapOutputDir);
+	const windows = discoverWindows(realDir);
+	if (windows.pre.length > 0 || windows.post.length > 0) {
+		_activeSource = "real";
+		_activeDir = resolve(root, cfg.ohlcvGapOutputDir);
+		return;
+	}
+
+	const demoDir = resolve(root, cfg.demoDataDir ?? "demo-data");
+	const demoWindows = discoverWindows(demoDir);
+	if (demoWindows.pre.length > 0 || demoWindows.post.length > 0) {
+		_activeSource = "demo";
+		_activeDir = resolve(root, cfg.demoDataDir ?? "demo-data");
+		return;
+	}
+
+	_activeSource = "none";
+	_activeDir = null;
+}
+
+// Evaluate once at import time
+compute();
+
+// ---------------------------------------------------------------------------
+// Public API
+// ---------------------------------------------------------------------------
+
+/**
+ * The active data source, determined at server startup.
+ *
+ * - `"real"`: Real pipeline data exists in `ohlcvGapOutputDir`
+ * - `"demo"`: No real data, but demo data exists in `demoDataDir`
+ * - `"none"`: No data source available
+ */
+export function getActiveSource(): "real" | "demo" | "none" {
+	return _activeSource;
+}
+
+/**
+ * The resolved base directory for the active data source, or `null` when
+ * no data source is available.
+ */
+export function getActiveDir(): string | null {
+	return _activeDir;
+}
+
+/**
+ * Re-evaluates the active source and directory.
+ * Used by tests after changing CONFIG_PATH.
+ */
+export function reloadStartupSource(): void {
+	compute();
+}
+
+// ---------------------------------------------------------------------------
+// Legacy const exports (evaluated at import time — kept for backward compat)
+// ---------------------------------------------------------------------------
+
+/** @deprecated Use getActiveSource() instead. This const is frozen at import time and does not reflect config reloads. */
+export const activeSource: "real" | "demo" | "none" = _activeSource;
+
+/** @deprecated Use getActiveDir() instead. This const is frozen at import time and does not reflect config reloads. */
+export const activeDir: string | null = _activeDir;

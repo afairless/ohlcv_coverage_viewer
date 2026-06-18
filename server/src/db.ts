@@ -4,6 +4,8 @@ import {
 	postPath as cfgPostPath,
 	getCategoriesParquetPath,
 } from "./config";
+import { getActiveDir, getActiveSource } from "./startupSource";
+import { resolve } from "path";
 
 let _db: DuckDBInstance | null = null;
 
@@ -36,14 +38,60 @@ export async function query<T>(sql: string): Promise<T[]> {
 	}
 }
 
-export function prePath(pre: string, table: string): string {
+/**
+ * Resolve a pre-scan parquet path.
+ * When `baseDir` is provided (for tests), resolve against that directory.
+ * Otherwise resolve against `activeDir` from startupSource.
+ * Falls back to config-based resolution when activeDir is null.
+ */
+export function prePath(
+	pre: string,
+	table: string,
+	baseDir?: string,
+): string {
+	if (baseDir) return resolve(baseDir, `offset_-${pre}`, `${table}.parquet`);
+	const dir = getActiveDir();
+	if (dir) return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
 	return cfgPrePath(pre, table);
 }
 
-export function postPath(post: string, table: string): string {
+/**
+ * Resolve a post-scan parquet path.
+ * When `baseDir` is provided (for tests), resolve against that directory.
+ * Otherwise resolve against `activeDir` from startupSource.
+ * Falls back to config-based resolution when activeDir is null.
+ */
+export function postPath(
+	post: string,
+	table: string,
+	baseDir?: string,
+): string {
+	if (baseDir)
+		return resolve(baseDir, `offset_${post}`, `${table}.parquet`);
+	const dir = getActiveDir();
+	if (dir) return resolve(dir, `offset_${post}`, `${table}.parquet`);
 	return cfgPostPath(post, table);
 }
 
-// ⚠️ Keep as const (not function) — the call site in queries/categories.ts
-// uses `pathOverride ?? categoriesParquetPath` which needs a string value.
-export const categoriesParquetPath: string = getCategoriesParquetPath();
+/**
+ * Lazily resolved categories parquet path.
+ * Returns the path for demo data when demo mode is active, empty string
+ * when no data source is available, or the config-based path otherwise.
+ *
+ * ⚠️ Kept as a function (not a const) to support config reloads in tests.
+ * The call site in queries/categories.ts must call it:
+ * `pathOverride ?? categoriesParquetPath()`
+ */
+export function categoriesParquetPath(): string {
+	const source = getActiveSource();
+	const dir = getActiveDir();
+
+	if (source === "demo" && dir) {
+		return resolve(dir, "symbol_industry_df.parquet");
+	}
+	if (source === "none") {
+		return "";
+	}
+	return getCategoriesParquetPath();
+}
+
