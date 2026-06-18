@@ -1,10 +1,13 @@
 import { Router } from "express";
+import { resolve } from "path";
 import { discoverWindows } from "../windows";
+import { getConfigBaseDir, getServerConfig } from "../config";
 
 export const windowsRouter = Router();
 
 windowsRouter.get("/windows", (_req, res) => {
-	const { pre, post } = discoverWindows();
+	const baseDir = resolve(getConfigBaseDir(), getServerConfig().ohlcvGapOutputDir);
+	const { pre, post } = discoverWindows(baseDir);
 	res.json({
 		preOffsets: pre,
 		postOffsets: post,

@@ -1,36 +1,31 @@
 import { readdirSync, existsSync } from "fs";
-import { resolve } from "path";
-import { getServerConfig, getConfigBaseDir } from "./config";
 
 // ---------------------------------------------------------------------------
-// Cached runtime discovery
+// Stateless directory scanner
 // ---------------------------------------------------------------------------
-
-let _runtimeWindows: { pre: string[]; post: string[] } | null = null;
 
 /**
- * Scans the configured ohlcvGapOutputDir for offset_* subdirectories and
- * returns sorted arrays of pre-scan and post-scan offset names.
+ * Scans the given directory for offset_* subdirectories and returns sorted
+ * arrays of pre-scan and post-scan offset names.
  *
- * Results are cached after the first call. Call `clearWindowsCache()` to
- * reset (mainly for tests that switch config fixtures).
+ * No caching — the startupSource module provides module-level constants
+ * that are evaluated once and never change, and the directory listing is
+ * cheap (~20 entries max).
+ *
+ * No default directory — callers must always pass an explicit baseDir.
+ * This prevents a circular import with startupSource.ts (which itself
+ * calls discoverWindows during source selection).
  */
-export function discoverWindows(): { pre: string[]; post: string[] } {
-	if (_runtimeWindows) return _runtimeWindows;
-
-	const config = getServerConfig();
-	const baseDir = getConfigBaseDir();
-	const outputDir = resolve(baseDir, config.ohlcvGapOutputDir);
-
+export function discoverWindows(baseDir: string): {
+	pre: string[];
+	post: string[];
+} {
 	const pre: string[] = [];
 	const post: string[] = [];
 
-	if (!existsSync(outputDir)) {
-		_runtimeWindows = { pre, post };
-		return _runtimeWindows;
-	}
+	if (!existsSync(baseDir)) return { pre, post };
 
-	for (const entry of readdirSync(outputDir, { withFileTypes: true })) {
+	for (const entry of readdirSync(baseDir, { withFileTypes: true })) {
 		if (!entry.isDirectory()) continue;
 		const name = entry.name;
 		if (name.startsWith("offset_-")) {
@@ -54,14 +49,10 @@ export function discoverWindows(): { pre: string[]; post: string[] } {
 	pre.sort(sortByUnitThenNum);
 	post.sort(sortByUnitThenNum);
 
-	_runtimeWindows = { pre, post };
-	return _runtimeWindows;
+	return { pre, post };
 }
 
-/**
- * Clears the cached window discovery result. Used in tests after switching
- * config to a different fixture.
- */
+/** @deprecated No caching anymore — kept for backward compatibility. */
 export function clearWindowsCache(): void {
-	_runtimeWindows = null;
+	/* no-op */
 }

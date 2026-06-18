@@ -1,5 +1,7 @@
 import type { ParsedQs } from "qs";
+import { resolve } from "path";
 import { discoverWindows } from "../windows";
+import { getConfigBaseDir, getServerConfig } from "../config";
 import type { WindowConfig } from "@shared/types";
 
 // Parses ?pre=X&post=Y from a route's req.query.
@@ -7,7 +9,8 @@ import type { WindowConfig } from "@shared/types";
 //   - both are absent or "null"
 //   - either has an unrecognised value (not in runtime-discovered windows)
 export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
-	const { pre: preOffsets, post: postOffsets } = discoverWindows();
+	const baseDir = resolve(getConfigBaseDir(), getServerConfig().ohlcvGapOutputDir);
+	const { pre: preOffsets, post: postOffsets } = discoverWindows(baseDir);
 
 	const preRaw = typeof q.pre === "string" ? q.pre : null;
 	const postRaw = typeof q.post === "string" ? q.post : null;

@@ -1,33 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
+import { describe, it, expect } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync } from "fs";
 import { resolve } from "path";
 import { discoverWindows, clearWindowsCache } from "../src/windows";
-import { reloadConfig } from "../src/config";
-
-/**
- * Helper: create a temp directory with a server.config.json pointing at a
- * fixture subdirectory, then reload the config and windows cache.
- */
-async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
-	const tmpDir = mkdtempSync("/tmp/windows-test-");
-	const config = {
-		ohlcvGapOutputDir: fixtureDir,
-		categoriesParquet: resolve(__dirname, "fixtures/tiny_24w_summary.parquet"),
-		host: "127.0.0.1",
-		port: 9999,
-	};
-	const configPath = resolve(tmpDir, "server.config.json");
-	writeFileSync(configPath, JSON.stringify(config));
-	process.env["CONFIG_PATH"] = configPath;
-	reloadConfig();
-	clearWindowsCache();
-	try {
-		await fn();
-	} finally {
-		rmSync(tmpDir, { recursive: true, force: true });
-		delete process.env["CONFIG_PATH"];
-	}
-}
 
 /**
  * Create a temporary directory with the given offset subdirectories.
@@ -41,34 +15,31 @@ function createOffsetDirs(baseDir: string, dirs: string[]) {
 }
 
 describe("discoverWindows", () => {
-	afterEach(() => {
-		delete process.env["CONFIG_PATH"];
-		clearWindowsCache();
+	it("discovers pre-scan and post-scan offsets from existing fixture dirs", () => {
+		const fixtureDir = resolve(__dirname, "fixtures");
+		const { pre, post } = discoverWindows(fixtureDir);
+		expect(pre).toContain("1w");
+		expect(post).toContain("1d");
 	});
 
-	it("discovers pre-scan and post-scan offsets from existing fixture dirs", async () => {
-		// Use the project's existing fixture directory with known offsets
-		await withWindowsFixture(resolve(__dirname, "fixtures"), async () => {
-			const { pre, post } = discoverWindows();
-			expect(pre).toContain("1w");
-			expect(post).toContain("1d");
-		});
-	});
-
-	it("returns empty arrays when the output directory has no offset_* dirs", async () => {
+	it("returns empty arrays when the output directory has no offset_* dirs", () => {
 		const tmpDir = mkdtempSync("/tmp/windows-empty-");
 		try {
-			await withWindowsFixture(tmpDir, async () => {
-				const { pre, post } = discoverWindows();
-				expect(pre).toEqual([]);
-				expect(post).toEqual([]);
-			});
+			const { pre, post } = discoverWindows(tmpDir);
+			expect(pre).toEqual([]);
+			expect(post).toEqual([]);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("sorts offsets by numeric prefix, not lexicographically", async () => {
+	it("returns empty arrays when baseDir does not exist", () => {
+		const { pre, post } = discoverWindows("/nonexistent/path");
+		expect(pre).toEqual([]);
+		expect(post).toEqual([]);
+	});
+
+	it("sorts offsets by numeric prefix, not lexicographically", () => {
 		const tmpDir = mkdtempSync("/tmp/windows-sort-");
 		try {
 			// Create dirs in unsorted order
@@ -79,16 +50,14 @@ describe("discoverWindows", () => {
 				"offset_-2w",
 				"offset_-4w",
 			]);
-			await withWindowsFixture(tmpDir, async () => {
-				const { pre } = discoverWindows();
-				expect(pre).toEqual(["1w", "2w", "4w", "12w", "24w"]);
-			});
+			const { pre } = discoverWindows(tmpDir);
+			expect(pre).toEqual(["1w", "2w", "4w", "12w", "24w"]);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("ignores non-offset directories like __pycache__ or .git", async () => {
+	it("ignores non-offset directories like __pycache__ or .git", () => {
 		const tmpDir = mkdtempSync("/tmp/windows-ignore-");
 		try {
 			createOffsetDirs(tmpDir, [
@@ -98,67 +67,47 @@ describe("discoverWindows", () => {
 				"logs",
 				"some_random_dir",
 			]);
-			await withWindowsFixture(tmpDir, async () => {
-				const { pre, post } = discoverWindows();
-				expect(pre).toEqual(["2w"]);
-				expect(post).toEqual(["1d"]);
-			});
+			const { pre, post } = discoverWindows(tmpDir);
+			expect(pre).toEqual(["2w"]);
+			expect(post).toEqual(["1d"]);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("caches results and returns the same object on second call", async () => {
-		const tmpDir = mkdtempSync("/tmp/windows-cache-");
+	it("returns fresh results on every call (no caching)", () => {
+		const tmpDir = mkdtempSync("/tmp/windows-nocache-");
 		try {
 			createOffsetDirs(tmpDir, ["offset_-24w"]);
-			await withWindowsFixture(tmpDir, async () => {
-				const result1 = discoverWindows();
-				const result2 = discoverWindows();
-				expect(result1).toBe(result2);
-			});
+			const result1 = discoverWindows(tmpDir);
+			expect(result1.pre).toEqual(["24w"]);
+
+			// Add a new offset directory
+			mkdirSync(resolve(tmpDir, "offset_-12w"));
+
+			// Without caching, the new directory is picked up on the next call
+			const result2 = discoverWindows(tmpDir);
+			expect(result2.pre).toEqual(["12w", "24w"]);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
 
-	it("clearWindowsCache resets the cache for a fresh scan", async () => {
-		const tmpDir = mkdtempSync("/tmp/windows-clearcache-");
-		try {
-			// First scan with one offset
-			createOffsetDirs(tmpDir, ["offset_-1w"]);
-			await withWindowsFixture(tmpDir, async () => {
-				const { pre } = discoverWindows();
-				expect(pre).toEqual(["1w"]);
-
-				// Add another offset to the directory
-				mkdirSync(resolve(tmpDir, "offset_-2w"));
-
-				// Without clearing cache, discoverWindows returns stale data
-				const stale = discoverWindows();
-				expect(stale.pre).toEqual(["1w"]);
-
-				// After clearing cache, re-scan picks up the new dir
-				clearWindowsCache();
-				const fresh = discoverWindows();
-				expect(fresh.pre).toEqual(["1w", "2w"]);
-			});
-		} finally {
-			rmSync(tmpDir, { recursive: true, force: true });
-		}
+	it("clearWindowsCache is a no-op (backward compat)", () => {
+		// Should not throw
+		clearWindowsCache();
+		expect(true).toBe(true);
 	});
 
-	it("handles directories named offset_ (no suffix) gracefully", async () => {
+	it("handles directories named offset_ (no suffix) gracefully", () => {
 		const tmpDir = mkdtempSync("/tmp/windows-nosuffix-");
 		try {
 			createOffsetDirs(tmpDir, ["offset_", "offset_-"]);
-			await withWindowsFixture(tmpDir, async () => {
-				const { pre, post } = discoverWindows();
-				// offset_ with no suffix has empty string as post offset
-				// offset_- with no suffix has empty string as pre offset
-				expect(pre).toEqual([""]);
-				expect(post).toEqual([""]);
-			});
+			const { pre, post } = discoverWindows(tmpDir);
+			// offset_ with no suffix has empty string as post offset
+			// offset_- with no suffix has empty string as pre offset
+			expect(pre).toEqual([""]);
+			expect(post).toEqual([""]);
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
