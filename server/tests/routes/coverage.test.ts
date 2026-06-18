@@ -135,9 +135,7 @@ describe("POST /api/year-month-coverage", () => {
 		const all = await request(app).get(
 			`/api/symbol-summary?pre=${pre}&post=null`,
 		);
-		const symbols = (all.body as { symbol: string }[]).map(
-			(r) => r.symbol,
-		);
+		const symbols = (all.body as { symbol: string }[]).map((r) => r.symbol);
 		const selected = symbols.slice(0, Math.min(3, symbols.length));
 		expect(selected.length).toBeGreaterThan(0);
 

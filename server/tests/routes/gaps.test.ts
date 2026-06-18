@@ -17,9 +17,7 @@ describe("GET /api/gap-stats", () => {
 		const win = await request(app).get("/api/windows");
 		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
 
-		const res = await request(app).get(
-			`/api/gap-stats?pre=${pre}&post=null`,
-		);
+		const res = await request(app).get(`/api/gap-stats?pre=${pre}&post=null`);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
 		expect(res.body.length).toBeGreaterThan(0);
@@ -37,9 +35,7 @@ describe("GET /api/gap-stats", () => {
 		const post = (win.body.postOffsets as string[]).at(-1);
 		if (!post) return; // skip if no post-offsets available
 
-		const res = await request(app).get(
-			`/api/gap-stats?pre=null&post=${post}`,
-		);
+		const res = await request(app).get(`/api/gap-stats?pre=null&post=${post}`);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
 		expect(res.body.length).toBeGreaterThan(0);
@@ -65,9 +61,7 @@ describe("GET /api/presence", () => {
 		const win = await request(app).get("/api/windows");
 		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
 
-		const res = await request(app).get(
-			`/api/presence?pre=${pre}&post=null`,
-		);
+		const res = await request(app).get(`/api/presence?pre=${pre}&post=null`);
 		expect(res.status).toBe(400);
 	});
 
@@ -86,9 +80,7 @@ describe("GET /api/presence", () => {
 		const all = await request(app).get(
 			`/api/symbol-summary?pre=${pre}&post=null`,
 		);
-		const symbols = (all.body as { symbol: string }[]).map(
-			(r) => r.symbol,
-		);
+		const symbols = (all.body as { symbol: string }[]).map((r) => r.symbol);
 		expect(symbols.length).toBeGreaterThanOrEqual(2);
 
 		const [sym1, sym2] = [symbols[0], symbols[1]];
@@ -145,9 +137,7 @@ describe("GET /api/scan-intervals", () => {
 		const all = await request(app).get(
 			`/api/symbol-summary?pre=${pre}&post=null`,
 		);
-		const symbols = (all.body as { symbol: string }[]).map(
-			(r) => r.symbol,
-		);
+		const symbols = (all.body as { symbol: string }[]).map((r) => r.symbol);
 		expect(symbols.length).toBeGreaterThanOrEqual(1);
 
 		const sym1 = symbols[0];
@@ -188,9 +178,7 @@ describe("POST symbol-keyed endpoints", () => {
 		const all = await request(app).get(
 			`/api/symbol-summary?pre=${pre}&post=null`,
 		);
-		const symbols = (all.body as { symbol: string }[]).map(
-			(r) => r.symbol,
-		);
+		const symbols = (all.body as { symbol: string }[]).map((r) => r.symbol);
 		expect(symbols.length).toBeGreaterThanOrEqual(2);
 
 		const [sym1, sym2] = [symbols[0], symbols[1]];
@@ -227,9 +215,7 @@ describe("POST symbol-keyed endpoints", () => {
 		const all = await request(app).get(
 			`/api/symbol-summary?pre=${pre}&post=null`,
 		);
-		const symbols = (all.body as { symbol: string }[]).map(
-			(r) => r.symbol,
-		);
+		const symbols = (all.body as { symbol: string }[]).map((r) => r.symbol);
 		expect(symbols.length).toBeGreaterThanOrEqual(1);
 
 		const sym1 = symbols[0];
@@ -254,9 +240,7 @@ describe("POST symbol-keyed endpoints", () => {
 		const all = await request(app).get(
 			`/api/symbol-summary?pre=${pre}&post=null`,
 		);
-		const symbols = (all.body as { symbol: string }[]).map(
-			(r) => r.symbol,
-		);
+		const symbols = (all.body as { symbol: string }[]).map((r) => r.symbol);
 		expect(symbols.length).toBeGreaterThanOrEqual(1);
 
 		const sym1 = symbols[0];
