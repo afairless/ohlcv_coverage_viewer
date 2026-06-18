@@ -16,4 +16,5 @@ scripts/
 !scripts/generate-window-types.mjs
 !scripts/generate-demo-data.mjs
 .pi/
+.pi-lens/
 demo-data/
