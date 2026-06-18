@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { mkdtempSync, writeFileSync, rmSync } from "fs";
 import { resolve } from "path";
 import { query, prePath, postPath, categoriesParquetPath } from "../src/db";
 import { reloadConfig } from "../src/config";
@@ -47,7 +48,6 @@ describe("db helpers", () => {
 	});
 
 	it("prePath without baseDir falls back to config path", () => {
-		// Without CONFIG_PATH override, uses default config
 		delete process.env["CONFIG_PATH"];
 		reloadConfig();
 		reloadStartupSource();
@@ -65,11 +65,25 @@ describe("db helpers", () => {
 	});
 
 	it("categoriesParquetPath returns empty string for none source", () => {
-		// No fixture with data → defaults to "none"
-		delete process.env["CONFIG_PATH"];
-		reloadConfig();
-		reloadStartupSource();
-		const path = categoriesParquetPath();
-		expect(path).toBe("");
+		const tmpDir = mkdtempSync("/tmp/db-none-");
+		try {
+			const config = {
+				ohlcvGapOutputDir: resolve(tmpDir, "empty"),
+				demoDataDir: resolve(tmpDir, "no-demo"),
+				categoriesParquet: resolve(tmpDir, "nonexistent.parquet"),
+				host: "127.0.0.1",
+				port: 9999,
+			};
+			const configPath = resolve(tmpDir, "server.config.json");
+			writeFileSync(configPath, JSON.stringify(config));
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			reloadStartupSource();
+
+			const path = categoriesParquetPath();
+			expect(path).toBe("");
+		} finally {
+			rmSync(tmpDir, { recursive: true, force: true });
+		}
 	});
 });

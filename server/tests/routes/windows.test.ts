@@ -11,6 +11,7 @@ async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
 	const tmpDir = mkdtempSync("/tmp/windows-route-");
 	const config = {
 		ohlcvGapOutputDir: fixtureDir,
+		demoDataDir: resolve(tmpDir, "no-demo-here"),
 		categoriesParquet: resolve(
 			__dirname,
 			"../fixtures/tiny_24w_summary.parquet",
