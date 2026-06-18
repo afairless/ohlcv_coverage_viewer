@@ -142,14 +142,45 @@ export type PostOffset = (typeof POST_OFFSETS)[number];
 }
 
 // ---------------------------------------------------------------------------
+// Union helper
+// ---------------------------------------------------------------------------
+
+function unionWindows(a, b) {
+	const pre = [...new Set([...a.pre, ...b.pre])];
+	const post = [...new Set([...a.post, ...b.post])];
+
+	const sortByNum = (a, b) => {
+		const numA = parseInt(a.match(/^\d+/)?.[0] ?? "0", 10);
+		const numB = parseInt(b.match(/^\d+/)?.[0] ?? "0", 10);
+		if (numA !== numB) return numA - numB;
+		return a.localeCompare(b);
+	};
+
+	pre.sort(sortByNum);
+	post.sort(sortByNum);
+
+	return { pre, post };
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
 function main() {
 	const root = findProjectRoot(__dirname);
 	const config = loadConfig(root);
-	const outputDir = resolve(root, config.ohlcvGapOutputDir);
-	const windows = scanWindows(outputDir);
+
+	const realDir = resolve(root, config.ohlcvGapOutputDir);
+	const demoDir = config.demoDataDir
+		? resolve(root, config.demoDataDir)
+		: resolve(root, "demo-data");
+
+	const realWindows = scanWindows(realDir);
+	const demoWindows = scanWindows(demoDir);
+
+	// Union: combine pre/post from both sources, deduplicate, sort
+	const windows = unionWindows(realWindows, demoWindows);
+
 	const content = generateTypes(windows);
 
 	const outPath = resolve(root, "shared", "windows.generated.ts");
