@@ -1,243 +1,185 @@
-# Implementation Plan: Demo Data Support
+# Coverage Explorer — Demo Data Implementation Plan
 
-**Source:** [docs/research/demo-data-plan.md](docs/research/demo-data-plan.md)
-**Status:** In progress
+Generate synthetic parquet files so the Coverage Explorer can display all features when real upstream pipeline data is absent. The server automatically falls back to demo data at startup when real data directories are missing/empty.
 
-## Overview
+**Docs:** `docs/research/demo-data-plan.md`, `ARCHITECTURE.md`, `BACKEND.md`, `FRONTEND.md`
 
-Add demo data support to the Coverage Explorer so the app works without real pipeline data. This includes a generation script, a `DataSourceManager` singleton that routes between real and demo directories at runtime, a frontend toggle, and supporting infrastructure changes.
+| # | Commit message | Logical unit | Key deliverables | Tests |
+|---|---|---|---|---|
+| 1 | chore: add demo-data to .gitignore and package.json scripts | Repo setup | `.gitignore` (add `demo-data/`, allowlist `generate-demo-data.mjs`), `package.json` (add `"generate:demo"` script) | — |
+| 2 | feat: make config paths optional, add demoDataDir key | Config loader | `server/src/config.ts` — split `PATH_KEYS` into required/optional, warn instead of throw for missing directories; add `demoDataDir?: string` to `ServerConfig`; `server.config.json` — add `"demoDataDir"` key | unit |
+| 3 | refactor: remove discoverWindows cache, require explicit baseDir | Window discovery | `server/src/windows.ts` — remove `_runtimeWindows` cache, add required `baseDir` parameter, keep `clearWindowsCache()` as no-op | unit |
+| 4 | feat: add startup source selection module | Data source selection | `server/src/startupSource.ts` (new) — module-level `activeSource` and `activeDir` consts evaluated once at import: tries real → demo → "none" | unit |
+| 5 | feat: update db.ts for demo data auto-fallback | Parquet path resolution | `server/src/db.ts` — `prePath()`/`postPath()` resolve against `activeDir` with optional `baseDir` param; `categoriesParquetPath` becomes lazy IIFE reading from startup source | unit |
+| 6 | fix: guard categories query against empty parquet path | Categories query | `server/src/queries/categories.ts` — return `[]` when `categoriesParquetPath` is empty string ("none" state) | unit |
+| 7 | refactor: update route callers for explicit activeDir | Route wiring | `server/src/routes/windows.ts` — import `activeDir` from startupSource, pass to `discoverWindows()` | unit |
+| 8 | feat: scan both dirs when generating window types | Window type generation | `scripts/generate-window-types.mjs` — scan both `ohlcvGapOutputDir` and `demoDataDir`, union offsets, generate types from union | manual |
+| 9a | feat: add demo data PRNG and canonical presence generator | Demo script (part 1) | `scripts/generate-demo-data.mjs` — ESM boilerplate, `mulberry32` PRNG, trading day generator, canonical presence generator, CLI `--seed` parsing | manual |
+| 9b | feat: add demo data offset subsampling and parquet writing | Demo script (part 2) | `scripts/generate-demo-data.mjs` — offset subsampling from canonical presence, `writeParquet()` via DuckDB appender + COPY, write 20 offset parquet files | manual |
+| 9c | feat: add demo data outside-window, categories, and CLI polish | Demo script (part 3) | `scripts/generate-demo-data.mjs` — outside-window generation for `t1`/`t5`, categories parquet, light-touch file validation, CLI progress output | manual |
+| 10 | test: add server integration tests for autofallback | Integration tests | `server/tests/` — auto-fallback supertest tests, "no data" state tests, verify all endpoints return correct data from demo parquet | integration |
+| 11 | docs: document demo data in architecture and agent docs | Documentation | `ARCHITECTURE.md` §4.1, `BACKEND.md` config/DuckDB sections, `FRONTEND.md` §6/§8.4, `AGENTS.md` build commands | — |
 
-14 steps, ordered by dependency chain (earlier steps are prerequisites for later ones).
+## Dependency graph
 
----
+```
+Step 1 (repo setup)          — independent
+Step 2 (config)              — independent
+Step 3 (windows refactor)    — independent
+Step 4 (startupSource)       — depends on 2, 3
+Step 5 (db.ts)               — depends on 4
+Step 6 (categories guard)    — depends on 5
+Step 7 (route callers)       — depends on 3, 4
+Step 8 (window types)        — depends on 2
+Step 9a → 9b → 9c (script)  — independent chain (runs standalone)
+Step 10 (integration tests)  — depends on 2–7, 9a–9c
+Step 11 (docs)               — depends on all above
+```
 
-## Step 1: Write the demo data generation script
+## Detailed per-step notes
 
-**File:** `scripts/generate-demo-data.mjs`
+### Step 2 — Config loader changes
 
-- Constants for all 25 symbols (ticker, sector, sub-sector, coverage matrix per §3.2–3.4)
-- Seeded PRNG: mulberry32 with seed default `42`, overridable via `--seed`
-- `generateTradingDays()`: all weekdays over 2 years (2024-01-01 → 2025-12-31)
-- **Canonical presence generation** (§5.7): per-symbol 2-year Map<date, present> based on time span, coverage rate, gap personality
-- **Per-offset subsampling** (§5.7): for each offset dir, collect lookback windows, intersect with canonical presence
-- Write 5 offset dirs × 4 tables = **20 parquet files** + 1 categories file = **21 files total**
-- Self-verification after each write (read back, check row count + column names)
-- CLI progress output (see §11)
-- Uses `@duckdb/node-api` (already in server deps)
-- Run with `npx tsx scripts/generate-demo-data.mjs`
+- Split `PATH_KEYS` into `REQUIRED_PATH_KEYS: []` (empty) and `OPTIONAL_PATH_KEYS: ["ohlcvGapOutputDir", "categoriesParquet"]`
+- The config-key existence check in parsed JSON is still required for ALL keys (both paths + host + port + optional clientDistDir + new demoDataDir)
+- Add a separate loop for optional paths: warn via `console.warn` when `existsSync` fails instead of throwing
+- Add `demoDataDir?: string` to `ServerConfig` interface
+- Default `demoDataDir` to `"demo-data"` when absent from config
+- Export `getDemoDataDir()`: resolves `demoDataDir` against project root and returns absolute path
+- Update `server.config.json` to include `"demoDataDir": "demo-data"`
+- **Tests (committed with this step):** Add a test fixture config with missing `ohlcvGapOutputDir` (logs warning, no throw); test `getDemoDataDir()` resolves correctly
 
-**See:** §3 (spec), §4 (tables), §5 (script design)
+### Step 3 — discoverWindows refactor
 
----
+- Remove `_runtimeWindows` cache and all `getServerConfig()`/`getConfigBaseDir()` imports
+- Signature: `export function discoverWindows(baseDir: string): { pre: string[]; post: string[] }`
+- Return `{ pre: [], post: [] }` when `baseDir` doesn't exist (no throw)
+- Keep the sorting logic unchanged
+- Keep `clearWindowsCache()` export as a no-op with `@deprecated` JSDoc tag
+- **Tests (committed with this step):** Adapt all existing tests — instead of `withWindowsFixture` setting config env, pass `baseDir` directly; remove cache tests; the "clearWindowsCache reset" test becomes a "re-scan with new dirs" test (just call again with same baseDir — no cache to clear)
 
-## Step 2: Update .gitignore
+### Step 4 — startupSource module
 
-**File:** `.gitignore`
-
-- Add `demo-data/` (never commit generated parquet)
-- Add `!scripts/generate-demo-data.mjs` (commit the script)
-
-**See:** §6
-
----
-
-## Step 3: Update generate-window-types.mjs to fall back to demo-data/
-
-**File:** `scripts/generate-window-types.mjs`
-
-> **User decision:** Scan `demo-data/` as fallback when real data is absent.
-
-- After scanning the real `ohlcvGapOutputDir`, if both `pre` and `post` offsets are empty, try scanning `demo-data/` (resolve relative to project root)
-- This keeps `PRE_OFFSETS`/`POST_OFFSETS` populated (e.g. `["24w","12w","4w"]` / `["3d","4w"]`) even when real data is absent
-- The compile-time `PreOffset`/`PostOffset` types remain useful for type hints and dropdown defaults
-
----
-
-## Step 4: Widen types in filterStore
-
-**File:** `client/src/store/filterStore.ts`
-
-- Change `pre: PreOffset | null` → `pre: string | null`
-- Change `post: PostOffset | null` → `post: string | null`
-- Remove `PreOffset`/`PostOffset` imports (keep `PRE_OFFSETS`/`POST_OFFSETS` if still used)
-- Update `setPre`/`setPost`/`initializeWindows` types accordingly
-
-**See:** §8.1
-
----
-
-## Step 5: Make config loader accept missing paths
-
-**File:** `server/src/config.ts`
-
-- Split `PATH_KEYS` into `REQUIRED_PATH_KEYS` (empty) and `OPTIONAL_PATH_KEYS` (both path keys)
-- The config JSON keys themselves (`ohlcvGapOutputDir`, `categoriesParquet`) are still required — only the `existsSync` disk check becomes optional
-- Optional path keys log a warning instead of throwing
-- Add `demoDataDir` to the `ServerConfig` interface (optional, defaults to `"demo-data"` later)
+New file `server/src/startupSource.ts`:
 
 ```typescript
-const REQUIRED_PATH_KEYS: (keyof ServerConfig)[] = [];  // none required on disk
-const OPTIONAL_PATH_KEYS: (keyof ServerConfig)[] = ["ohlcvGapOutputDir", "categoriesParquet"];
+import { discoverWindows } from "./windows";
+import { getConfigBaseDir, getServerConfig } from "./config";
+import { resolve } from "path";
+
+export const activeSource: "real" | "demo" | "none" = (() => {
+  const root = getConfigBaseDir();
+  const cfg = getServerConfig();
+  const realDir = resolve(root, cfg.ohlcvGapOutputDir);
+  const windows = discoverWindows(realDir);
+  if (windows.pre.length > 0 || windows.post.length > 0) return "real";
+
+  const demoDir = resolve(root, cfg.demoDataDir ?? "demo-data");
+  const demoWindows = discoverWindows(demoDir);
+  if (demoWindows.pre.length > 0 || demoWindows.post.length > 0) return "demo";
+
+  return "none";
+})();
+
+export const activeDir: string | null = (() => {
+  const root = getConfigBaseDir();
+  const cfg = getServerConfig();
+  if (activeSource === "real") return resolve(root, cfg.ohlcvGapOutputDir);
+  if (activeSource === "demo") return resolve(root, cfg.demoDataDir ?? "demo-data");
+  return null;
+})();
 ```
 
-**See:** §7.2
+- No singleton, no instance, no methods — just resolved values
+- **Tests (committed with this step):** Create fixture directories; test all three states (real present, demo fallback, neither present)
 
----
+### Step 5 — db.ts changes
 
-## Step 6: Refactor discoverWindows() to accept baseDirOverride
+- Import `activeDir`, `activeSource` from `./startupSource`
+- Import `getCategoriesParquetPath` from `./config`
+- `prePath(pre, table, baseDir?)`:
+  - `baseDir` provided → resolve against `baseDir`
+  - `activeDir` not null → resolve against `activeDir`
+  - Otherwise → fall back to config-based `cfgPrePath(pre, table)`
+- `postPath(post, table, baseDir?)`: same logic
+- `categoriesParquetPath`: lazy IIFE
+  - `activeSource === "demo" && activeDir` → `resolve(activeDir, "symbol_industry_df.parquet")`
+  - `activeSource === "none"` → `""`
+  - Otherwise → `getCategoriesParquetPath()` (config-based)
+- Keep `hasColumn()` and `query()` unchanged
+- **Tests (committed with this step):** Test `prePath` with explicit `baseDir` param; test fallback path; test `categoriesParquetPath` resolution for all three states
 
-**File:** `server/src/windows.ts`
+### Step 6 — categories query guard
 
-- Add optional `baseDirOverride` parameter to `discoverWindows(baseDirOverride?)`
-- When provided, skip the cache and scan the given directory
-- When absent, keep existing behavior (config-based path, cached)
-- This enables `DataSourceManager` to scan both real and demo directories
+- In `queryCategories()`, add early return: `if (!categoriesParquetPath) return [];` before the SQL query
+- **Tests (committed with this step):** New test: `queryCategories()` returns `[]` when `categoriesParquetPath` is empty string, without throwing a DuckDB error
 
-**See:** §7.7 (part), §8 (Step 8)
+### Step 7 — route callers update
 
----
+- In `routes/windows.ts`: import `activeDir` from `../startupSource`, pass to `discoverWindows()` with null guard:
 
-## Step 7: Add DataSourceManager module
+  ```typescript
+  const { pre, post } = activeDir ? discoverWindows(activeDir) : { pre: [], post: [] };
+  ```
 
-**File:** `server/src/dataSource.ts`
+- **Tests (committed with this step):** Existing `routes/windows.test.ts` should still pass with the updated import path (tests use a config fixture pointing at real data, so `activeDir` resolves correctly)
 
-- Singleton pattern (`getInstance()`)
-- `initialize()`: calls `discoverWindows(primaryDir)` on the configured real dir; if empty, falls back to `discoverWindows(demoDataDir)`; sets `activeSource` accordingly
-- `switchTo(source)`: validates target dir has data, switches `activeSource`, flushes `clearCache()` + `clearWindowsCache()`
-- `getActiveDir()`: returns resolved base directory for the active source
-- `getActiveSource()`: `"real"` or `"demo"`
-- `isDemoDataAvailable()`: checks whether demo data dir has offset dirs
-- `demoDataDir` defaults to `"demo-data"` (relative to project root) when config key absent
+### Step 8 — generate-window-types.mjs update
 
-**See:** §7.4–7.5
+- In `main()`: load config, resolve both `realDir` (from `ohlcvGapOutputDir`) and `demoDir` (from `demoDataDir`, default `"demo-data"`)
+- Call `scanWindows()` on both directories
+- Union the results (deduplicate, sort)
+- Generate types from union
+- **Why:** Ensures compile-time `PRE_OFFSETS`/`POST_OFFSETS` include all offsets from both sources, so `parseWindowConfig` validation passes for demo offsets
 
----
+### Step 9a — PRNG and canonical presence generator
 
-## Step 8: Refactor db.ts path helpers for data-source awareness
+First sub-commit of the demo script. Creates `scripts/generate-demo-data.mjs` with:
 
-**File:** `server/src/db.ts`
+1. ESM boilerplate (`fileURLToPath`, `findProjectRoot`, `loadConfig`)
+2. Constants: 25 symbols with sector/sub-sector/coverage matrix (from plan §3.2–3.4), 5 offsets (from plan §4.1), 2-year timeframe
+3. `mulberry32(seed)` PRNG — inline, no external deps
+4. `generateTradingDays(start, end)` → `Date[]` — all weekdays in range
+5. `generateCanonicalPresence(symbol, timeSpan, coverageLevel, gapPersonality, rng)` → `Map<date, present>` — the 2-year block-based presence pattern per symbol
+6. `generateScans(symbol, scansPerYear, timeSpan, allTradingDays, rng)` → intervals array
+7. `parseArgs()` — parse `--seed` from `process.argv`, default `42`
+8. Main: parse args, generate canonical presence for all 25 symbols, **print summary and exit** (no parquet writing yet)
 
-- Update `prePath()` and `postPath()` to check `DataSourceManager.getActiveSource()`. When demo is active, resolve against `mgr.getActiveDir()` (e.g., `demo-data/offset_-24w/...`). Otherwise fall through to config-based path helpers.
-- Add `getCategoriesParquetPathDynamic()`: returns demo categories path when demo is active, config-based path otherwise
-- Keep `categoriesParquetPath` const for backward compat with test imports
+**Verification:** Run `node scripts/generate-demo-data.mjs` and verify the printed canonical presence stats match the expected coverage matrix.
 
-**File:** `server/src/queries/categories.ts`
+### Step 9b — Offset subsampling and parquet writing
 
-- Update `queryCategories()` to use `getCategoriesParquetPathDynamic()` instead of the static const
+Second sub-commit. Adds to `scripts/generate-demo-data.mjs`:
 
-**See:** §7.3, §7.6
+1. `computeOffsetSubsample(symbol, canonicalPresence, scans, offsetWeeks, allTradingDays)` → `{ presence_by_date[], scan_rows[], summary_row }`
+2. `writeParquet(path, schema, rows)` — via DuckDB appender + COPY (plan §5.3)
+3. Update main: for each offset, subsample all symbols, write all 4 parquet files (20 files total)
+4. Categories parquet placeholder (stub, or defer to 9c)
 
----
+**Verification:** Run the script, verify 20 parquet files exist and are non-zero size in `demo-data/`.
 
-## Step 9: Update parseWindowConfig to use active source
+### Step 9c — Outside-window, categories, and CLI polish
 
-**File:** `server/src/routes/parseWindowConfig.ts`
+Third sub-commit. Adds to `scripts/generate-demo-data.mjs`:
 
-> **User decision:** Validate against the active source's windows.
+1. `computeOutsideWindow(canonicalPresence, subsampledExpectedDates)` — for `t1` and `t5` only
+2. `writeCategoriesParquet()` — writes `demo-data/symbol_industry_df.parquet` with 25 rows (plan §4.6)
+3. `validateFile(path)` — `existsSync` + `statSync().size > 0`, log path and size
+4. CLI progress output: print a summary line for each offset directory, final count
 
-- Instead of calling the no-arg `discoverWindows()` directly, use `DataSourceManager.getActiveDir()` → `discoverWindows(activeDir)` to validate against the active source's offset set
-- After a switch to demo, only demo offsets (`-24w`, `-12w`, `-4w`, `+3d`, `+4w`) are valid
+**Verification:** Run `node scripts/generate-demo-data.mjs --seed 42`, verify all 21 files exist and match the expected output format from plan §10.
 
-**See:** §7.7, §8.2
+### Step 10 — Integration tests
 
----
+Cross-cutting tests that verify the full server behavior with demo data. New/modified files:
 
-## Step 10: Add data-source routes + X-Data-Source middleware
+- `server/tests/routes/autofallback.test.ts` — set `CONFIG_PATH` to a fixture config with empty `ohlcvGapOutputDir` but valid `demoDataDir` pointing at generated demo data; supertest against `app`; verify ALL 7 query endpoints return correct demo data with demo symbols
+- `server/tests/routes/autofallback.test.ts` — "no data" variant: both directories empty/missing; verify `/api/windows` returns empty arrays, all data endpoints return `[]`, `/api/health` still 200
+- Pre-existing unit tests for steps 2–7 should all still pass
 
-**File:** `server/src/routes/dataSource.ts` (new)
+### Step 11 — Documentation changes
 
-```
-GET  /api/data-source  → { activeSource, demoDataAvailable, windows: { pre, post } }
-POST /api/data-source  → body: { source: "real" | "demo" }, switches source, returns updated state
-    Returns 400 if source invalid/unavailable
-    Invalidates both response cache and windows cache on switch
-```
-
-**File:** `server/src/index.ts`
-
-- Register `X-Data-Source` middleware on `/api` path **before** the rate limiter
-- Wire `dataSourceRouter` alongside other routes
-
-**See:** §7.7–7.8
-
----
-
-## Step 11: Add frontend toggle + update useInitializeWindows
-
-### 11a: DataSourceToggle component
-
-**File:** `client/src/components/controls/DataSourceToggle.tsx` (new)
-
-- Fetches `GET /api/data-source` on mount
-- Renders in the header bar (alongside pre/post selectors)
-- On toggle, calls `POST /api/data-source { source }`, then `queryClient.invalidateQueries()`
-- Visible only when `demoDataAvailable === true` AND real data is present
-- When auto-fallback is active (no real data), shows info banner instead
-- Hidden entirely when demo data hasn't been generated
-
-### 11b: Header integration
-
-**File:** `client/src/App.tsx`
-
-- Add `DataSourceToggle` to the header bar (next to window selectors)
-- The existing error banner only shows when **neither** source has windows (correct behavior per plan)
-
-### 11c: Update useInitializeWindows
-
-**File:** `client/src/hooks/useInitializeWindows.ts`
-
-- After a data source switch, preserve `pre`/`post` if they still exist in the new source's window set; fall back to defaults if not
-- Keep `_initialized = true` across switches (don't reset to false)
-
-**See:** §2.4, §7.9
-
----
-
-## Step 12: Run the script and verify
-
-```bash
-npx tsx scripts/generate-demo-data.mjs
-npm run dev   # with empty/disconnected ohlcvGapOutputDir
-```
-
-- Verify all plots render with demo data
-- Verify toggle works when pointing config back at real data
-- Verify auto-fallback banner appears when no real data
-- Verify `X-Data-Source` header on all API responses
-
-**See:** §11
-
----
-
-## Step 13: Write tests
-
-| Test | Level | What to verify |
-|------|-------|----------------|
-| `DataSourceManager` | Server unit | Init with both sources, switch, active dir changes, cache cleared |
-| `GET /api/data-source` | Route (supertest) | Correct initial state; correct after POST switch |
-| `POST /api/data-source` | Route (supertest) | 400 for invalid/missing source; triggers cache clear |
-| `X-Data-Source` header | Route (supertest) | Present on all `/api/*` responses including 429 |
-| `prePath`/`postPath` with demo | Server unit | Resolves to `demo-data/` when active source is demo |
-| `discoverWindows()` with override | Server unit | Returns correct windows from fixture dir |
-| Config loader: missing paths | Server unit | Logs warning, doesn't throw |
-| Categories path dynamic | Server unit | Returns demo path when demo is active |
-| Toggle edge cases | Server + Client | (a) Invalid pre/post in target → fallback; (b) rapid double-toggle; (c) toggle back and forth |
-| Auto-fallback integration | Route (supertest) | Both real dirs missing — all 7 query endpoints return valid demo data |
-| Query execution vs demo parquet | Route (supertest) | Demo symbols returned for all endpoints |
-| Categories query with demo | Route (supertest) | Demo symbols (f1, h1, etc.) returned |
-| Cache isolation after switch | Route (supertest) | Real → demo: refetched data uses demo symbols, not cached real data |
-| Neither source has data | Route (supertest) | Both dirs empty → `/api/windows` empty, `/api/health` OK |
-| DataSourceToggle component | Frontend comp | Renders/hides correctly; calls POST; invalidates queries |
-| useInitializeWindows preserves pre/post | Frontend hook | Valid values preserved, invalid ones fall back to defaults |
-
-**See:** §8 (Step 12)
-
----
-
-## Step 14: Update documentation
-
-- **ARCHITECTURE.md**: Add §4.1 Demo Data section (see §10.1)
-- **BACKEND.md**: Update Config section + DuckDB Setup for `demoDataDir`, fallback logic, `DataSourceManager`
-- **AGENTS.md**: Add demo data instructions to Build & dev commands section (see §10.3)
-
-**See:** §10
+- **ARCHITECTURE.md:** Add §4.1 "Demo Data" between §4 and §5
+- **BACKEND.md:** Update Config section, DuckDB Setup section, add demo data info
+- **FRONTEND.md:** Update Startup Prefetch (§6) and Across Windows Tab (§8.4) to note dynamic config count (11 vs 35)
+- **AGENTS.md:** Add demo data section under Build & dev commands
