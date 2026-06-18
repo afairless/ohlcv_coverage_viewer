@@ -72,60 +72,279 @@ function mulberry32(seed) {
 // ===========================================================================
 
 const SYMBOLS = [
-	{ ticker: "f1", sector: "Finance and Insurance", subSector: "Securities, Commodity Contracts, and Other Financial Investments and Related Activities" },
-	{ ticker: "f2", sector: "Finance and Insurance", subSector: "Securities, Commodity Contracts, and Other Financial Investments and Related Activities" },
-	{ ticker: "f3", sector: "Finance and Insurance", subSector: "Credit Intermediation and Related Activities" },
-	{ ticker: "f4", sector: "Finance and Insurance", subSector: "Insurance Carriers and Related Activities" },
-	{ ticker: "h1", sector: "Health Care and Social Assistance", subSector: "Ambulatory Health Care Services" },
-	{ ticker: "h2", sector: "Health Care and Social Assistance", subSector: "Nursing and Residential Care Facilities" },
-	{ ticker: "h3", sector: "Health Care and Social Assistance", subSector: "Social Assistance" },
-	{ ticker: "h4", sector: "Health Care and Social Assistance", subSector: "Social Assistance" },
+	{
+		ticker: "f1",
+		sector: "Finance and Insurance",
+		subSector:
+			"Securities, Commodity Contracts, and Other Financial Investments and Related Activities",
+	},
+	{
+		ticker: "f2",
+		sector: "Finance and Insurance",
+		subSector:
+			"Securities, Commodity Contracts, and Other Financial Investments and Related Activities",
+	},
+	{
+		ticker: "f3",
+		sector: "Finance and Insurance",
+		subSector: "Credit Intermediation and Related Activities",
+	},
+	{
+		ticker: "f4",
+		sector: "Finance and Insurance",
+		subSector: "Insurance Carriers and Related Activities",
+	},
+	{
+		ticker: "h1",
+		sector: "Health Care and Social Assistance",
+		subSector: "Ambulatory Health Care Services",
+	},
+	{
+		ticker: "h2",
+		sector: "Health Care and Social Assistance",
+		subSector: "Nursing and Residential Care Facilities",
+	},
+	{
+		ticker: "h3",
+		sector: "Health Care and Social Assistance",
+		subSector: "Social Assistance",
+	},
+	{
+		ticker: "h4",
+		sector: "Health Care and Social Assistance",
+		subSector: "Social Assistance",
+	},
 	{ ticker: "i1", sector: "Information", subSector: "Telecommunications" },
-	{ ticker: "i2", sector: "Information", subSector: "Data Processing, Hosting and Related Services" },
-	{ ticker: "i3", sector: "Information", subSector: "Publishing Industries (except Internet)" },
-	{ ticker: "i4", sector: "Information", subSector: "Motion Picture and Sound Recording Industries" },
-	{ ticker: "i5", sector: "Information", subSector: "Other Information Services" },
-	{ ticker: "t1", sector: "Transportation and Warehousing", subSector: "Air Transportation" },
-	{ ticker: "t2", sector: "Transportation and Warehousing", subSector: "Rail Transportation" },
-	{ ticker: "t3", sector: "Transportation and Warehousing", subSector: "Truck Transportation" },
-	{ ticker: "t4", sector: "Transportation and Warehousing", subSector: "Warehousing and Storage" },
-	{ ticker: "t5", sector: "Transportation and Warehousing", subSector: "Support Activities for Transportation" },
-	{ ticker: "m1", sector: "Manufacturing", subSector: "Computer and Electronic Product Manufacturing" },
-	{ ticker: "m2", sector: "Manufacturing", subSector: "Chemical Manufacturing" },
+	{
+		ticker: "i2",
+		sector: "Information",
+		subSector: "Data Processing, Hosting and Related Services",
+	},
+	{
+		ticker: "i3",
+		sector: "Information",
+		subSector: "Publishing Industries (except Internet)",
+	},
+	{
+		ticker: "i4",
+		sector: "Information",
+		subSector: "Motion Picture and Sound Recording Industries",
+	},
+	{
+		ticker: "i5",
+		sector: "Information",
+		subSector: "Other Information Services",
+	},
+	{
+		ticker: "t1",
+		sector: "Transportation and Warehousing",
+		subSector: "Air Transportation",
+	},
+	{
+		ticker: "t2",
+		sector: "Transportation and Warehousing",
+		subSector: "Rail Transportation",
+	},
+	{
+		ticker: "t3",
+		sector: "Transportation and Warehousing",
+		subSector: "Truck Transportation",
+	},
+	{
+		ticker: "t4",
+		sector: "Transportation and Warehousing",
+		subSector: "Warehousing and Storage",
+	},
+	{
+		ticker: "t5",
+		sector: "Transportation and Warehousing",
+		subSector: "Support Activities for Transportation",
+	},
+	{
+		ticker: "m1",
+		sector: "Manufacturing",
+		subSector: "Computer and Electronic Product Manufacturing",
+	},
+	{
+		ticker: "m2",
+		sector: "Manufacturing",
+		subSector: "Chemical Manufacturing",
+	},
 	{ ticker: "m3", sector: "Manufacturing", subSector: "Food Manufacturing" },
-	{ ticker: "m4", sector: "Manufacturing", subSector: "Machinery Manufacturing" },
-	{ ticker: "m5", sector: "Manufacturing", subSector: "Transportation Equipment Manufacturing" },
-	{ ticker: "m6", sector: "Manufacturing", subSector: "Beverage and Tobacco Product Manufacturing" },
-	{ ticker: "m7", sector: "Manufacturing", subSector: "Pharmaceutical and Medicine Manufacturing" },
+	{
+		ticker: "m4",
+		sector: "Manufacturing",
+		subSector: "Machinery Manufacturing",
+	},
+	{
+		ticker: "m5",
+		sector: "Manufacturing",
+		subSector: "Transportation Equipment Manufacturing",
+	},
+	{
+		ticker: "m6",
+		sector: "Manufacturing",
+		subSector: "Beverage and Tobacco Product Manufacturing",
+	},
+	{
+		ticker: "m7",
+		sector: "Manufacturing",
+		subSector: "Pharmaceutical and Medicine Manufacturing",
+	},
 ];
 
 // Plan §3.4 — coverage matrix
 const COVERAGE_MATRIX = {
-	f1: { scansPerYear: 12, coverageRate: 1.0, timeSpan: "full", gapPersonality: "none" },
-	f2: { scansPerYear: 12, coverageRate: 0.95, timeSpan: "late", gapPersonality: "many-small" },
-	f3: { scansPerYear: 4, coverageRate: 0.50, timeSpan: "full", gapPersonality: "medium" },
-	f4: { scansPerYear: 1, coverageRate: 0.10, timeSpan: "full", gapPersonality: "sparse" },
-	h1: { scansPerYear: 12, coverageRate: 0.0, timeSpan: "full", gapPersonality: "none" },
-	h2: { scansPerYear: 12, coverageRate: 0.92, timeSpan: "early-end", gapPersonality: "many-small" },
-	h3: { scansPerYear: 4, coverageRate: 0.60, timeSpan: "middle", gapPersonality: "medium" },
-	h4: { scansPerYear: 1, coverageRate: 1.0, timeSpan: "late-short", gapPersonality: "none" },
-	i1: { scansPerYear: 12, coverageRate: 0.98, timeSpan: "full", gapPersonality: "tiny" },
-	i2: { scansPerYear: 12, coverageRate: 1.0, timeSpan: "full", gapPersonality: "none" },
-	i3: { scansPerYear: 4, coverageRate: 0.40, timeSpan: "full", gapPersonality: "many-small" },
-	i4: { scansPerYear: 4, coverageRate: 0.15, timeSpan: "late", gapPersonality: "sparse" },
-	i5: { scansPerYear: 1, coverageRate: 0.0, timeSpan: "full", gapPersonality: "none" },
-	t1: { scansPerYear: 12, coverageRate: 0.93, timeSpan: "start-gap", gapPersonality: "one-big-early" },
-	t2: { scansPerYear: 12, coverageRate: 0.91, timeSpan: "end-gap", gapPersonality: "one-big-late" },
-	t3: { scansPerYear: 4, coverageRate: 0.45, timeSpan: "both-gaps", gapPersonality: "medium" },
-	t4: { scansPerYear: 4, coverageRate: 1.0, timeSpan: "middle", gapPersonality: "none" },
-	t5: { scansPerYear: 1, coverageRate: 0.08, timeSpan: "full", gapPersonality: "sparse" },
-	m1: { scansPerYear: 12, coverageRate: 1.0, timeSpan: "full", gapPersonality: "none" },
-	m2: { scansPerYear: 12, coverageRate: 0.94, timeSpan: "full", gapPersonality: "tiny" },
-	m3: { scansPerYear: 12, coverageRate: 0.55, timeSpan: "full", gapPersonality: "large-blocks" },
-	m4: { scansPerYear: 4, coverageRate: 0.65, timeSpan: "late", gapPersonality: "medium" },
-	m5: { scansPerYear: 4, coverageRate: 0.12, timeSpan: "full", gapPersonality: "sparse" },
-	m6: { scansPerYear: 1, coverageRate: 1.0, timeSpan: "full", gapPersonality: "none" },
-	m7: { scansPerYear: 1, coverageRate: 0.0, timeSpan: "full", gapPersonality: "none" },
+	f1: {
+		scansPerYear: 12,
+		coverageRate: 1.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
+	f2: {
+		scansPerYear: 12,
+		coverageRate: 0.95,
+		timeSpan: "late",
+		gapPersonality: "many-small",
+	},
+	f3: {
+		scansPerYear: 4,
+		coverageRate: 0.5,
+		timeSpan: "full",
+		gapPersonality: "medium",
+	},
+	f4: {
+		scansPerYear: 1,
+		coverageRate: 0.1,
+		timeSpan: "full",
+		gapPersonality: "sparse",
+	},
+	h1: {
+		scansPerYear: 12,
+		coverageRate: 0.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
+	h2: {
+		scansPerYear: 12,
+		coverageRate: 0.92,
+		timeSpan: "early-end",
+		gapPersonality: "many-small",
+	},
+	h3: {
+		scansPerYear: 4,
+		coverageRate: 0.6,
+		timeSpan: "middle",
+		gapPersonality: "medium",
+	},
+	h4: {
+		scansPerYear: 1,
+		coverageRate: 1.0,
+		timeSpan: "late-short",
+		gapPersonality: "none",
+	},
+	i1: {
+		scansPerYear: 12,
+		coverageRate: 0.98,
+		timeSpan: "full",
+		gapPersonality: "tiny",
+	},
+	i2: {
+		scansPerYear: 12,
+		coverageRate: 1.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
+	i3: {
+		scansPerYear: 4,
+		coverageRate: 0.4,
+		timeSpan: "full",
+		gapPersonality: "many-small",
+	},
+	i4: {
+		scansPerYear: 4,
+		coverageRate: 0.15,
+		timeSpan: "late",
+		gapPersonality: "sparse",
+	},
+	i5: {
+		scansPerYear: 1,
+		coverageRate: 0.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
+	t1: {
+		scansPerYear: 12,
+		coverageRate: 0.93,
+		timeSpan: "start-gap",
+		gapPersonality: "one-big-early",
+	},
+	t2: {
+		scansPerYear: 12,
+		coverageRate: 0.91,
+		timeSpan: "end-gap",
+		gapPersonality: "one-big-late",
+	},
+	t3: {
+		scansPerYear: 4,
+		coverageRate: 0.45,
+		timeSpan: "both-gaps",
+		gapPersonality: "medium",
+	},
+	t4: {
+		scansPerYear: 4,
+		coverageRate: 1.0,
+		timeSpan: "middle",
+		gapPersonality: "none",
+	},
+	t5: {
+		scansPerYear: 1,
+		coverageRate: 0.08,
+		timeSpan: "full",
+		gapPersonality: "sparse",
+	},
+	m1: {
+		scansPerYear: 12,
+		coverageRate: 1.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
+	m2: {
+		scansPerYear: 12,
+		coverageRate: 0.94,
+		timeSpan: "full",
+		gapPersonality: "tiny",
+	},
+	m3: {
+		scansPerYear: 12,
+		coverageRate: 0.55,
+		timeSpan: "full",
+		gapPersonality: "large-blocks",
+	},
+	m4: {
+		scansPerYear: 4,
+		coverageRate: 0.65,
+		timeSpan: "late",
+		gapPersonality: "medium",
+	},
+	m5: {
+		scansPerYear: 4,
+		coverageRate: 0.12,
+		timeSpan: "full",
+		gapPersonality: "sparse",
+	},
+	m6: {
+		scansPerYear: 1,
+		coverageRate: 1.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
+	m7: {
+		scansPerYear: 1,
+		coverageRate: 0.0,
+		timeSpan: "full",
+		gapPersonality: "none",
+	},
 };
 
 // Plan §4.1 — offset directories
@@ -198,7 +417,10 @@ function generateScans(ticker, scansPerYear, timeSpan, allTradingDays, rng) {
 	for (let i = 0; i < totalScans; i++) {
 		const idealIdx = Math.min(i * interval, spanDays.length - 1);
 		const jitterAmount = Math.floor(rng() * (jitter * 2 + 1)) - jitter;
-		let idx = Math.max(0, Math.min(idealIdx + jitterAmount, spanDays.length - 1));
+		let idx = Math.max(
+			0,
+			Math.min(idealIdx + jitterAmount, spanDays.length - 1),
+		);
 
 		let attempts = 0;
 		while (usedIndices.has(idx) && attempts < 50) {
@@ -241,7 +463,13 @@ function generateCanonicalPresence(ticker, allTradingDays, rng) {
 
 	// None coverage → all absent
 	if (matrix.coverageRate === 0.0) {
-		const scans = generateScans(ticker, matrix.scansPerYear, timeSpan, allTradingDays, rng);
+		const scans = generateScans(
+			ticker,
+			matrix.scansPerYear,
+			timeSpan,
+			allTradingDays,
+			rng,
+		);
 		return { presence, timeSpan, scans };
 	}
 
@@ -250,7 +478,13 @@ function generateCanonicalPresence(ticker, allTradingDays, rng) {
 		for (const d of spanDays) {
 			presence.set(d.toISOString().slice(0, 10), true);
 		}
-		const scans = generateScans(ticker, matrix.scansPerYear, timeSpan, allTradingDays, rng);
+		const scans = generateScans(
+			ticker,
+			matrix.scansPerYear,
+			timeSpan,
+			allTradingDays,
+			rng,
+		);
 		return { presence, timeSpan, scans };
 	}
 
@@ -263,7 +497,12 @@ function generateCanonicalPresence(ticker, allTradingDays, rng) {
 	const removeTarget = spanDays.length - targetPresent;
 
 	if (removeTarget > 0) {
-		const blocks = generateGapBlocks(matrix.gapPersonality, spanDays.length, removeTarget, rng);
+		const blocks = generateGapBlocks(
+			matrix.gapPersonality,
+			spanDays.length,
+			removeTarget,
+			rng,
+		);
 		let removedDays = 0;
 
 		for (const block of blocks) {
@@ -283,7 +522,13 @@ function generateCanonicalPresence(ticker, allTradingDays, rng) {
 		}
 	}
 
-	const scans = generateScans(ticker, matrix.scansPerYear, timeSpan, allTradingDays, rng);
+	const scans = generateScans(
+		ticker,
+		matrix.scansPerYear,
+		timeSpan,
+		allTradingDays,
+		rng,
+	);
 	return { presence, timeSpan, scans };
 }
 
@@ -299,36 +544,66 @@ function generateGapBlocks(personality, totalDays, removeTarget, rng) {
 			return blocks;
 		case "tiny":
 			while (blocks.reduce((s, b) => s + b.length, 0) < removeTarget) {
-				const len = Math.min(1 + Math.floor(rng() * 2), removeTarget - blocks.reduce((s, b) => s + b.length, 0));
-				blocks.push({ start: Math.floor(rng() * (totalDays - len)), length: len });
+				const len = Math.min(
+					1 + Math.floor(rng() * 2),
+					removeTarget - blocks.reduce((s, b) => s + b.length, 0),
+				);
+				blocks.push({
+					start: Math.floor(rng() * (totalDays - len)),
+					length: len,
+				});
 			}
 			break;
 		case "many-small":
 			while (blocks.reduce((s, b) => s + b.length, 0) < removeTarget) {
-				const len = Math.min(1 + Math.floor(rng() * 3), removeTarget - blocks.reduce((s, b) => s + b.length, 0));
-				blocks.push({ start: Math.floor(rng() * (totalDays - len)), length: len });
+				const len = Math.min(
+					1 + Math.floor(rng() * 3),
+					removeTarget - blocks.reduce((s, b) => s + b.length, 0),
+				);
+				blocks.push({
+					start: Math.floor(rng() * (totalDays - len)),
+					length: len,
+				});
 			}
 			break;
 		case "medium":
 			while (blocks.reduce((s, b) => s + b.length, 0) < removeTarget) {
-				const len = Math.min(3 + Math.floor(rng() * 8), removeTarget - blocks.reduce((s, b) => s + b.length, 0));
-				blocks.push({ start: Math.floor(rng() * (totalDays - len)), length: len });
+				const len = Math.min(
+					3 + Math.floor(rng() * 8),
+					removeTarget - blocks.reduce((s, b) => s + b.length, 0),
+				);
+				blocks.push({
+					start: Math.floor(rng() * (totalDays - len)),
+					length: len,
+				});
 			}
 			break;
 		case "large-blocks":
 			while (blocks.reduce((s, b) => s + b.length, 0) < removeTarget) {
-				const len = Math.min(8 + Math.floor(rng() * 5), removeTarget - blocks.reduce((s, b) => s + b.length, 0));
-				blocks.push({ start: Math.floor(rng() * (totalDays - len)), length: len });
+				const len = Math.min(
+					8 + Math.floor(rng() * 5),
+					removeTarget - blocks.reduce((s, b) => s + b.length, 0),
+				);
+				blocks.push({
+					start: Math.floor(rng() * (totalDays - len)),
+					length: len,
+				});
 			}
 			break;
 		case "sparse": {
 			// One big block (10-30 days), rest single days
 			const bigLen = Math.min(10 + Math.floor(rng() * 21), removeTarget);
-			blocks.push({ start: Math.floor(rng() * (totalDays - bigLen)), length: bigLen });
+			blocks.push({
+				start: Math.floor(rng() * (totalDays - bigLen)),
+				length: bigLen,
+			});
 			let remaining = removeTarget - bigLen;
 			while (remaining > 0) {
 				const len = Math.min(1 + Math.floor(rng() * 3), remaining);
-				blocks.push({ start: Math.floor(rng() * (totalDays - len)), length: len });
+				blocks.push({
+					start: Math.floor(rng() * (totalDays - len)),
+					length: len,
+				});
 				remaining -= len;
 			}
 			break;
@@ -340,7 +615,10 @@ function generateGapBlocks(personality, totalDays, removeTarget, rng) {
 			let remaining = removeTarget - bigLen;
 			while (remaining > 0) {
 				const len = Math.min(1 + Math.floor(rng() * 2), remaining);
-				blocks.push({ start: 15 + Math.floor(rng() * (totalDays - 15 - len)), length: len });
+				blocks.push({
+					start: 15 + Math.floor(rng() * (totalDays - 15 - len)),
+					length: len,
+				});
 				remaining -= len;
 			}
 			break;
@@ -352,7 +630,10 @@ function generateGapBlocks(personality, totalDays, removeTarget, rng) {
 			let remaining = removeTarget - bigLen;
 			while (remaining > 0) {
 				const len = Math.min(1 + Math.floor(rng() * 2), remaining);
-				blocks.push({ start: Math.floor(rng() * (totalDays - bigLen - len)), length: len });
+				blocks.push({
+					start: Math.floor(rng() * (totalDays - bigLen - len)),
+					length: len,
+				});
 				remaining -= len;
 			}
 			break;
@@ -407,9 +688,15 @@ function computeExpectedDays(scans, offsetStr, allTradingDays) {
 function subtractDuration(date, num, unit) {
 	const d = new Date(date);
 	switch (unit) {
-		case "d": d.setDate(d.getDate() - num); break;
-		case "w": d.setDate(d.getDate() - num * 7); break;
-		case "m": d.setMonth(d.getMonth() - num); break;
+		case "d":
+			d.setDate(d.getDate() - num);
+			break;
+		case "w":
+			d.setDate(d.getDate() - num * 7);
+			break;
+		case "m":
+			d.setMonth(d.getMonth() - num);
+			break;
 	}
 	return d;
 }
@@ -417,9 +704,15 @@ function subtractDuration(date, num, unit) {
 function addDuration(date, num, unit) {
 	const d = new Date(date);
 	switch (unit) {
-		case "d": d.setDate(d.getDate() + num); break;
-		case "w": d.setDate(d.getDate() + num * 7); break;
-		case "m": d.setMonth(d.getMonth() + num); break;
+		case "d":
+			d.setDate(d.getDate() + num);
+			break;
+		case "w":
+			d.setDate(d.getDate() + num * 7);
+			break;
+		case "m":
+			d.setMonth(d.getMonth() + num);
+			break;
 	}
 	return d;
 }
@@ -454,7 +747,9 @@ function sqlLiteral(type, value) {
 async function writeParquet(duckdb, path, schema, rows) {
 	const conn = await duckdb.connect();
 	try {
-		const colDefs = schema.map(([name, type]) => `"${name}" ${type}`).join(", ");
+		const colDefs = schema
+			.map(([name, type]) => `"${name}" ${type}`)
+			.join(", ");
 		await conn.run(`CREATE OR REPLACE TABLE tmp (${colDefs})`);
 
 		if (rows.length > 0) {
@@ -504,7 +799,9 @@ function parseArgs() {
 	for (let i = 0; i < args.length; i++) {
 		if (args[i] === "--seed" && i + 1 < args.length) {
 			seed = parseInt(args[i + 1], 10);
-			if (isNaN(seed)) { seed = 42; }
+			if (isNaN(seed)) {
+				seed = 42;
+			}
 			i++;
 		}
 	}
@@ -535,8 +832,8 @@ async function main() {
 
 	// STEP 1: Generate canonical presence and scans for all symbols
 	console.log("=== Generating canonical presence ===");
-	const canonicalMap = {};    // ticker → { presence, timeSpan, scans }
-	const scanMap = {};         // ticker → scan[]
+	const canonicalMap = {}; // ticker → { presence, timeSpan, scans }
+	const scanMap = {}; // ticker → scan[]
 
 	for (const sym of SYMBOLS) {
 		const result = generateCanonicalPresence(sym.ticker, allTradingDays, rng);
@@ -550,11 +847,12 @@ async function main() {
 		for (const d of spanDays) {
 			if (result.presence.get(d.toISOString().slice(0, 10))) present++;
 		}
-		const rate = spanDays.length > 0 ? (present / spanDays.length).toFixed(4) : "0.0000";
+		const rate =
+			spanDays.length > 0 ? (present / spanDays.length).toFixed(4) : "0.0000";
 		const matrix = COVERAGE_MATRIX[sym.ticker];
 		console.log(
 			`  ${sym.ticker}: target=${matrix.coverageRate.toFixed(2)}, actual=${rate}, ` +
-			`span=${spanDays.length}d, present=${present}, scans=${result.scans.length}`,
+				`span=${spanDays.length}d, present=${present}, scans=${result.scans.length}`,
 		);
 	}
 
@@ -621,9 +919,20 @@ async function main() {
 				// Also count per-scan interval
 				for (const scan of scans) {
 					const scanKey = scan.endDate.toISOString().slice(0, 10);
-					const windowStart = subtractDuration(scan.endDate, parseInt(offset.match(/^-?(\d+)/)?.[1] ?? "0", 10), offset.match(/[a-z]+$/i)?.[0] ?? "w");
-					const windowEnd = addDuration(scan.endDate, parseInt(offset.match(/^-?(\d+)/)?.[1] ?? "0", 10), offset.match(/[a-z]+$/i)?.[0] ?? "w");
-					if (dateStr >= windowStart.toISOString().slice(0, 10) && dateStr <= windowEnd.toISOString().slice(0, 10)) {
+					const windowStart = subtractDuration(
+						scan.endDate,
+						parseInt(offset.match(/^-?(\d+)/)?.[1] ?? "0", 10),
+						offset.match(/[a-z]+$/i)?.[0] ?? "w",
+					);
+					const windowEnd = addDuration(
+						scan.endDate,
+						parseInt(offset.match(/^-?(\d+)/)?.[1] ?? "0", 10),
+						offset.match(/[a-z]+$/i)?.[0] ?? "w",
+					);
+					if (
+						dateStr >= windowStart.toISOString().slice(0, 10) &&
+						dateStr <= windowEnd.toISOString().slice(0, 10)
+					) {
 						const stats = perScanCounts.get(scanKey);
 						if (stats) {
 							stats.total++;
@@ -651,7 +960,8 @@ async function main() {
 					end_date: scanKey,
 					total_dates: stats.total,
 					total_dates_ohlcv_present: stats.present,
-					all_ohlcv_dates_present: stats.total > 0 && stats.present === stats.total,
+					all_ohlcv_dates_present:
+						stats.total > 0 && stats.present === stats.total,
 				});
 			}
 
@@ -674,7 +984,13 @@ async function main() {
 		await writeParquet(
 			db,
 			resolve(offsetDir, "ohlcv_prop_days_present_df.parquet"),
-			[["symbol", "VARCHAR"], ["count", "INTEGER"], ["sum", "INTEGER"], ["prop", "DOUBLE"], ["all_ohlcv_dates_present", "BOOLEAN"]],
+			[
+				["symbol", "VARCHAR"],
+				["count", "INTEGER"],
+				["sum", "INTEGER"],
+				["prop", "DOUBLE"],
+				["all_ohlcv_dates_present", "BOOLEAN"],
+			],
 			summaryRows,
 		);
 		validateFile(resolve(offsetDir, "ohlcv_prop_days_present_df.parquet"));
@@ -683,7 +999,13 @@ async function main() {
 		await writeParquet(
 			db,
 			resolve(offsetDir, "ohlcv_present_by_date_df.parquet"),
-			[["symbol", "VARCHAR"], ["date", "DATE"], ["ohlcv_present", "BOOLEAN"], ["download_error", "BOOLEAN"], ["end_date", "DATE"]],
+			[
+				["symbol", "VARCHAR"],
+				["date", "DATE"],
+				["ohlcv_present", "BOOLEAN"],
+				["download_error", "BOOLEAN"],
+				["end_date", "DATE"],
+			],
 			presenceByDateRows,
 		);
 		validateFile(resolve(offsetDir, "ohlcv_present_by_date_df.parquet"));
@@ -692,7 +1014,13 @@ async function main() {
 		await writeParquet(
 			db,
 			resolve(offsetDir, "ohlcv_present_by_scan_df.parquet"),
-			[["symbol", "VARCHAR"], ["end_date", "DATE"], ["total_dates", "INTEGER"], ["total_dates_ohlcv_present", "INTEGER"], ["all_ohlcv_dates_present", "BOOLEAN"]],
+			[
+				["symbol", "VARCHAR"],
+				["end_date", "DATE"],
+				["total_dates", "INTEGER"],
+				["total_dates_ohlcv_present", "INTEGER"],
+				["all_ohlcv_dates_present", "BOOLEAN"],
+			],
 			scanRows,
 		);
 		validateFile(resolve(offsetDir, "ohlcv_present_by_scan_df.parquet"));
@@ -701,10 +1029,15 @@ async function main() {
 		await writeParquet(
 			db,
 			resolve(offsetDir, "ohlcv_with_no_scan_date_match_df.parquet"),
-			[["symbol", "VARCHAR"], ["date", "DATE"]],
+			[
+				["symbol", "VARCHAR"],
+				["date", "DATE"],
+			],
 			outsideWindowRows,
 		);
-		validateFile(resolve(offsetDir, "ohlcv_with_no_scan_date_match_df.parquet"));
+		validateFile(
+			resolve(offsetDir, "ohlcv_with_no_scan_date_match_df.parquet"),
+		);
 	}
 
 	// STEP 3: Write categories parquet
@@ -721,16 +1054,24 @@ async function main() {
 	await writeParquet(
 		db,
 		resolve(demoDir, "symbol_industry_df.parquet"),
-		[["symbol", "VARCHAR"], ["industry", "VARCHAR"], ["exchange", "VARCHAR"], ["sector", "VARCHAR"], ["sub-sector", "VARCHAR"], ["industry_group", "VARCHAR"]],
+		[
+			["symbol", "VARCHAR"],
+			["industry", "VARCHAR"],
+			["exchange", "VARCHAR"],
+			["sector", "VARCHAR"],
+			["sub-sector", "VARCHAR"],
+			["industry_group", "VARCHAR"],
+		],
 		categoryRows,
 	);
 	validateFile(resolve(demoDir, "symbol_industry_df.parquet"));
 
 	// Summary
 	console.log("\n=== Done ===");
-	console.log(`Generated ${OFFSETS.length * 4 + 1} parquet files in ${demoDir}`);
+	console.log(
+		`Generated ${OFFSETS.length * 4 + 1} parquet files in ${demoDir}`,
+	);
 	console.log(`Summary rows: ${SYMBOLS.length} symbols`);
-
 }
 
 main().catch((err) => {

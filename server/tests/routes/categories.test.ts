@@ -1,6 +1,17 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import { app } from "../../src/index";
+import { useFixtureConfig } from "../helpers/useFixtureConfig";
+
+let fixture: { restore: () => void };
+
+beforeAll(() => {
+	fixture = useFixtureConfig();
+});
+
+afterAll(() => {
+	fixture.restore();
+});
 
 describe("GET /api/categories", () => {
 	it("returns an array of {symbol, sector, sub_sector} rows with lowercase symbols", async () => {
@@ -16,12 +27,12 @@ describe("GET /api/categories", () => {
 		}
 	});
 
-	it("includes spy with Finance and Insurance sector", async () => {
+	it("includes f1 with Finance and Insurance sector", async () => {
 		const res = await request(app).get("/api/categories");
-		const spy = (
+		const f1 = (
 			res.body as { symbol: string; sector: string; sub_sector: string }[]
-		).find((r) => r.symbol === "spy");
-		expect(spy).toBeDefined();
-		expect(spy!.sector).toBe("Finance and Insurance");
+		).find((r) => r.symbol === "f1");
+		expect(f1).toBeDefined();
+		expect(f1!.sector).toBe("Finance and Insurance");
 	});
 });

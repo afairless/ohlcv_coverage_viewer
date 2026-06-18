@@ -1,4 +1,5 @@
 # Coverage Explorer — Frontend
+
 **Document date:** 2026-06-11
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
@@ -322,6 +323,7 @@ Quick-filter buttons are shortcuts that call `setCoverageRange` with preset valu
 All hooks use TanStack Query with `staleTime: Infinity`. Data does not change while the server is running. Cache keys are tuples using `pre ?? 'null'` and `post ?? 'null'` strings to distinguish all 35 configs unambiguously.
 
 ### `useSymbolSummary.ts`
+
 ```typescript
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/client';
@@ -619,18 +621,20 @@ Source: scan interval data grouped by `end_date.slice(0,4)`. One `type: 'bar'` p
 
 ### 8.4 Across Windows Tab — M, N
 
-All 35 configs' symbol summaries are available from the startup prefetch (`ALL_WINDOW_CONFIGS`). Gap stats are prefetched only for the 5 `PRE_WINDOW_CONFIGS`. Use `queryClient.getQueryData(['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'])` for each config, or call `useSymbolSummary(cfg)` with override in a loop.
+The available window configs are **dynamic** — determined at runtime by `buildAllWindowConfigs()` from the offsets returned by `GET /api/windows`. With real pipeline data (5 pre × 5 post = 11 configs: 5 pre-only, 25 combined, 5 post-only = 35 total). With demo data (3 pre × 2 post) this drops to 11 configs: `3 pre-only + 3×2 combined + 2 post-only = 11`. All code uses `buildAllWindowConfigs()` and `PRE_OFFSETS.length`/`POST_OFFSETS.length` rather than hard-coded values.
+
+All configs' symbol summaries are available from the startup prefetch. Gap stats are prefetched only for the pre-scan-only configs. Use `queryClient.getQueryData(['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'])` for each config, or call `useSymbolSummary(cfg)` with override in a loop.
 
 Rendering order: Plot N → Plot M → Comparison Table.
 
 **Plot N — Cross-Window Band Heatmap**  
-6×35 grid: x = all 35 window configs via `ALL_WINDOW_CONFIGS.map(windowConfigLabel)` (labels like `-1w`, `-1w,+1d`, `+1w`), y = coverage bands (0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%). Cell color = symbol count. x-axis label "Window", y-axis label "Coverage band". `yaxis: { automargin: true }` prevents tick-label/title overlap.
+Grid dimensions depend on the number of window configs. With real data: 6×35. With demo data: 6×11. x = all window configs via `buildAllWindowConfigs(windows).map(windowConfigLabel)`, y = coverage bands (0%, 1–25%, 25–50%, 50–75%, 75–<100%, 100%). Cell color = symbol count. x-axis label "Window", y-axis label "Coverage band". `yaxis: { automargin: true }` prevents tick-label/title overlap.
 
-Six thick black vertical divider lines separate the 7 groups (5 pre-only | 25 combined | 5 post-only). Positions are computed from array lengths — no hard-coded values:
+Divider lines separate groups: pre-only | combined (pre × post sub-groups) | post-only. Positions are computed from array lengths — no hard-coded values:
 
 ```typescript
-const nPre  = PRE_OFFSETS.length;   // 5
-const nPost = POST_OFFSETS.length;  // 5
+const nPre  = PRE_OFFSETS.length;
+const nPost = POST_OFFSETS.length;
 const dividerXs: number[] = [
   nPre - 0.5,                                              // after pre-only group
   ...Array.from({ length: nPre }, (_, i) =>
@@ -644,13 +648,13 @@ shapes: dividerXs.map((x) => ({
 })),
 ```
 
-A toggle above the plot controls the symbol universe: **"All filtered"** (default) counts the same filtered universe as GlobalStats across all 35 configs; **"Selected only"** counts only `selectedSymbols`. Read `plotNScope` from the filter store and use the appropriate list. When `plotNScope === 'selected'` and `selectedSymbols` is empty, show a "No symbols selected" empty state rather than rendering an all-zero chart.
+A toggle above the plot controls the symbol universe: **"All filtered"** (default) counts the same filtered universe as GlobalStats across all configs; **"Selected only"** counts only `selectedSymbols`. Read `plotNScope` from the filter store and use the appropriate list. When `plotNScope === 'selected'` and `selectedSymbols` is empty, show a "No symbols selected" empty state rather than rendering an all-zero chart.
 
 **Plot M — Coverage Rate vs Window Length Line Chart**  
-Compares the five pre-scan-only configs. X = window length in weeks [1, 2, 4, 12, 24] (numeric). Y = `coverage_rate`. One line per selected symbol plus one aggregate "all symbols (mean)" line styled black, width 3. x-axis label "Window (weeks)", y-axis label "Coverage (proportion)".
+Compares the pre-scan-only configs (e.g., 3 for demo, 5 for real data). X = window length in weeks (numeric). Y = `coverage_rate`. One line per selected symbol plus one aggregate "all symbols (mean)" line styled black, width 3. x-axis label "Window (weeks)", y-axis label "Coverage (proportion)".
 
 **Window Comparison Table**  
-Compares the five pre-scan-only configs. Reads cached `symbolSummary` data from `queryClient.getQueryData()`; each cell shows the coverage percentage with a sub-row of `dates_present / total_dates`. No color-scale or mode toggle.
+Compares the pre-scan-only configs. Reads cached `symbolSummary` data from `queryClient.getQueryData()`; each cell shows the coverage percentage with a sub-row of `dates_present / total_dates`. No color-scale or mode toggle.
 
 ---
 
@@ -975,6 +979,7 @@ it('updates gap percentage when threshold input changes', async () => {
 | `client/tests/` | `smoke.test.tsx`, `setup.ts`, `mswServer.ts`, `handlers.ts` |
 
 **What to test per component/hook:**
+
 - `GlobalStats`: loading state; correct mean/median from mocked data; gap threshold inputs update displayed percentages without network calls
 - `Sidebar`: category filter restricts visible symbol list; "Reset all" restores defaults; quick-filter buttons set coverageRange; symbolSearch filters the list by prefix
 - `useGlobalStats`: filters compose correctly; null returned when data not yet loaded; zero-coverage symbols excluded from gap denominators

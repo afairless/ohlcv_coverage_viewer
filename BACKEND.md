@@ -1,4 +1,5 @@
 # Coverage Explorer — Backend
+
 **Document date:** 2026-06-11
 
 Read `ARCHITECTURE.md` first for shared types, the API contract, and data source schemas.
@@ -131,21 +132,25 @@ The config schema is:
 |-----|---------|--------|
 | `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory for offset parquet tables |
 | `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry classification table |
+| `demoDataDir` | `"demo-data"` | (Optional) Demo data directory; defaults to `"demo-data"` |
 | `host` | `"127.0.0.1"` | Express listen host |
 | `port` | `3001` | Express listen port |
 | `clientDistDir` | `"client/dist"` | Production static build directory |
+
+**Auto-fallback:** Both `ohlcvGapOutputDir` AND `categoriesParquet` paths are **optional at startup** — if they don't exist on disk, the server logs a warning and continues. At startup, `startupSource.ts` tries real data first, then falls back to demo data, then sets source to `"none"`. All query functions gracefully handle the `"none"` state by returning empty arrays.
 
 All directory paths in the config are relative to the project root (`ohlcv_missing_viz/`).
 
 ```typescript
 import { prePath, postPath, categoriesParquetPath } from '../db';
 
-// prePath(pre, table) returns:
-//   <projectRoot>/<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet
-// postPath(post, table) returns:
-//   <projectRoot>/<ohlcvGapOutputDir>/offset_<post>/<table>.parquet
-// categoriesParquetPath is a const string (not a function) for compatibility
-// with the `pathOverride ?? categoriesParquetPath` pattern in query files.
+// prePath(pre, table, baseDir?) returns:
+//   When baseDir is provided (tests):   <baseDir>/offset_-<pre>/<table>.parquet
+//   When activeDir is set (runtime):    <activeDir>/offset_-<pre>/<table>.parquet
+//   Otherwise (fallback):              <projectRoot>/<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet
+// postPath(post, table, baseDir?) follows the same resolution order.
+// categoriesParquetPath() resolves to demo-data path when demo is active,
+// empty string when source is "none", or the config-based path otherwise.
 ```
 
 See `server/src/config.ts` for the full loader implementation (marker-file root discovery, `CONFIG_PATH` env var override, JSONC comment stripping, `fs.existsSync` validation).
@@ -826,6 +831,7 @@ describe('queryGapStats', () => {
 ```
 
 **What to test per query file:**
+
 - `symbolSummary`: `coverage_rate` equals `dates_present / total_dates`; `scan_count` matches the count of intervals for that symbol; symbols with zero coverage appear with `dates_present = 0`
 - `gapStats`: fully-covered symbols absent; consecutive missing days form one run not N; zero-coverage symbols appear as a single large run
 - `presenceData`: symbol filter works; result ordered by symbol then date; `date` is a `YYYY-MM-DD` string, not a Date; **download-error column present → `download_error` field is a boolean; missing column (backwards compat) → field is undefined**
@@ -981,4 +987,4 @@ describe('POST /api/scan-intervals', () => {
 });
 ```
 
-**CI note:** Route tests require `ohlcv_gaps_by_scan/output/` to be present (specifically `offset_-1w/` and `offset_1d/` for combined tests). If running in a CI environment without the real data, substitute a test-only Express app that overrides `prePath`/`postPath` to return fixture paths from `server/tests/fixtures/`.
+**CI note:** Route tests now use `useFixtureConfig()` (which sets `ohlcvGapOutputDir` to `server/tests/fixtures/` with real fixture offsets) or `withDemoFixture()` (which uses the gitignored `demo-data/` directory). When neither real data nor demo data is available, the auto-fallback tests verify the server returns `[]` gracefully for all endpoints without crashing. Run `node scripts/generate-demo-data.mjs` before CI if demo fixtures are needed.

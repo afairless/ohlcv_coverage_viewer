@@ -44,11 +44,7 @@ export async function query<T>(sql: string): Promise<T[]> {
  * Otherwise resolve against `activeDir` from startupSource.
  * Falls back to config-based resolution when activeDir is null.
  */
-export function prePath(
-	pre: string,
-	table: string,
-	baseDir?: string,
-): string {
+export function prePath(pre: string, table: string, baseDir?: string): string {
 	if (baseDir) return resolve(baseDir, `offset_-${pre}`, `${table}.parquet`);
 	const dir = getActiveDir();
 	if (dir) return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
@@ -66,8 +62,7 @@ export function postPath(
 	table: string,
 	baseDir?: string,
 ): string {
-	if (baseDir)
-		return resolve(baseDir, `offset_${post}`, `${table}.parquet`);
+	if (baseDir) return resolve(baseDir, `offset_${post}`, `${table}.parquet`);
 	const dir = getActiveDir();
 	if (dir) return resolve(dir, `offset_${post}`, `${table}.parquet`);
 	return cfgPostPath(post, table);
@@ -94,4 +89,3 @@ export function categoriesParquetPath(): string {
 	}
 	return getCategoriesParquetPath();
 }
-

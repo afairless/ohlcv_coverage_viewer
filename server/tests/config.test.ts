@@ -10,7 +10,6 @@ import {
 	getDemoDataDir,
 } from "../src/config";
 
-
 const FIXTURE_CONFIG = path.resolve(__dirname, "fixtures/test-config.json");
 
 describe("config loader", () => {
@@ -43,8 +42,6 @@ describe("config loader", () => {
 		const p = postPath("1d", "ohlcv_present_by_date_df");
 		expect(path.isAbsolute(p)).toBe(true);
 	});
-
-
 
 	it("throws for nonexistent config path", () => {
 		process.env["CONFIG_PATH"] = "/nonexistent/config.json";
@@ -129,9 +126,7 @@ describe("config loader", () => {
 			reloadConfig();
 			// Should reach here without throwing
 			const cfg = getServerConfig();
-			expect(cfg.ohlcvGapOutputDir).toBe(
-				"server/tests/fixtures/nonexistent",
-			);
+			expect(cfg.ohlcvGapOutputDir).toBe("server/tests/fixtures/nonexistent");
 		} finally {
 			try {
 				fs.unlinkSync(tempConfig);
@@ -148,17 +143,13 @@ describe("config loader", () => {
 	});
 
 	it("getDemoDataDir resolves to configured value when set", () => {
-		const tempConfig = path.resolve(
-			__dirname,
-			"fixtures/_temp_demo_dir.json",
-		);
+		const tempConfig = path.resolve(__dirname, "fixtures/_temp_demo_dir.json");
 		try {
 			fs.writeFileSync(
 				tempConfig,
 				JSON.stringify({
 					ohlcvGapOutputDir: "server/tests/fixtures",
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					demoDataDir: "custom-demo",
 					host: "127.0.0.1",
 					port: 3001,
