@@ -105,22 +105,9 @@ export async function query<T>(sql: string): Promise<T[]> {
 }
 ```
 
-### Column detection helper
+### Parquet schema introspection
 
-Since the upstream pipeline may or may not include the `download_error` column in `ohlcv_present_by_date_df.parquet`, a helper queries the parquet schema via `DESCRIBE` at runtime:
-
-```typescript
-export async function hasColumn(file: string, column: string): Promise<boolean> {
-  const rows = await query<{ column_name: string }>(`
-    SELECT column_name
-    FROM (DESCRIBE SELECT * FROM read_parquet('${file}'))
-    WHERE column_name = '${column}'
-  `);
-  return rows.length > 0;
-}
-```
-
-This enables backwards-compatible fallback: if the parquet lacks `download_error`, the server omits the field from the response.
+Since the upstream pipeline may or may not include the `download_error` column in `ohlcv_present_by_date_df.parquet`, a private `hasColumn` helper (defined inside `server/src/queries/presenceData.ts`) queries the parquet schema via `DESCRIBE` at runtime. This enables backwards-compatible fallback: if the parquet lacks `download_error`, the server omits the field from the response.
 
 ### Parquet path helpers
 
@@ -195,61 +182,101 @@ Single-file (pre-only or post-only): straightforward SELECT with LEFT JOIN.
 Combined (both offsets active): FULL OUTER JOIN on `symbol` to merge the two summary tables, UNION ALL for scan intervals.
 
 ```typescript
-import { query, prePath, postPath } from '../db';
-import type { WindowConfig, SymbolSummaryRow } from '@shared/types';
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { WindowConfig, SymbolSummaryRow } from "@shared/types";
+
+export interface SymbolSummaryOverride {
+ preSummary?: string;
+ postSummary?: string;
+ preScans?: string;
+ postScans?: string;
+}
 
 export async function querySymbolSummary(
-  config: WindowConfig,
-  parquetOverride?: { preSummary?: string; postSummary?: string;
-                      preScans?: string; postScans?: string }
+ config: WindowConfig,
+ override?: SymbolSummaryOverride,
 ): Promise<SymbolSummaryRow[]> {
-  const { pre, post } = config;
+ const { pre, post } = config;
 
-  if (pre && !post) {
-    // Pre-only — single file
-    const summaryFile = parquetOverride?.preSummary ?? prePath(pre, 'ohlcv_prop_days_present_df');
-    const scansFile   = parquetOverride?.preScans   ?? prePath(pre, 'ohlcv_present_by_scan_df');
-    return query<SymbolSummaryRow>(`
-      SELECT p.symbol, p.count::int AS total_dates, p.sum::int AS dates_present,
-             p.prop AS coverage_rate, (p.prop = 1.0) AS all_ohlcv_dates_present,
-             COALESCE(s.scan_count, 0)::int         AS scan_count,
-             COALESCE(s.scan_count_no_gaps, 0)::int AS scan_count_no_gaps
-      FROM read_parquet('${summaryFile}') p
-      LEFT JOIN (
-        SELECT symbol,
-               COUNT(*) FILTER (WHERE all_ohlcv_dates_present) AS scan_count_no_gaps,
-               COUNT(*)                                         AS scan_count
-        FROM read_parquet('${scansFile}') GROUP BY symbol
-      ) s ON p.symbol = s.symbol
-      ORDER BY p.symbol
-    `);
-  }
+ if (pre && !post) {
+  const summaryFile =
+   override?.preSummary ?? prePath(pre, "ohlcv_prop_days_present_df");
+  const scansFile =
+   override?.preScans ?? prePath(pre, "ohlcv_present_by_scan_df");
+  if (!existsSync(summaryFile) || !existsSync(scansFile)) return [];
+  return singleFile(summaryFile, scansFile);
+ }
 
-  if (!pre && post) {
-    // Post-only — same query against postPath
-    const summaryFile = parquetOverride?.postSummary ?? postPath(post, 'ohlcv_prop_days_present_df');
-    const scansFile   = parquetOverride?.postScans   ?? postPath(post, 'ohlcv_present_by_scan_df');
-    // ... identical SQL substituting postPath files
-  }
+ if (!pre && post) {
+  const summaryFile =
+   override?.postSummary ?? postPath(post, "ohlcv_prop_days_present_df");
+  const scansFile =
+   override?.postScans ?? postPath(post, "ohlcv_present_by_scan_df");
+  if (!existsSync(summaryFile) || !existsSync(scansFile)) return [];
+  return singleFile(summaryFile, scansFile);
+ }
 
-  // Combined — FULL OUTER JOIN on symbol for summary, UNION ALL for scans
-  const preSummary  = parquetOverride?.preSummary  ?? prePath(pre!, 'ohlcv_prop_days_present_df');
-  const postSummary = parquetOverride?.postSummary ?? postPath(post!, 'ohlcv_prop_days_present_df');
-  const preScans    = parquetOverride?.preScans    ?? prePath(pre!, 'ohlcv_present_by_scan_df');
-  const postScans   = parquetOverride?.postScans   ?? postPath(post!, 'ohlcv_present_by_scan_df');
-  return query<SymbolSummaryRow>(`
+ // Both set — combined
+ const preSummary =
+  override?.preSummary ?? prePath(pre!, "ohlcv_prop_days_present_df");
+ const postSummary =
+  override?.postSummary ?? postPath(post!, "ohlcv_prop_days_present_df");
+ const preScans =
+  override?.preScans ?? prePath(pre!, "ohlcv_present_by_scan_df");
+ const postScans =
+  override?.postScans ?? postPath(post!, "ohlcv_present_by_scan_df");
+
+ const preOK = existsSync(preSummary) && existsSync(preScans);
+ const postOK = existsSync(postSummary) && existsSync(postScans);
+
+ if (preOK && postOK)
+  return combinedFiles(preSummary, postSummary, preScans, postScans);
+ if (preOK) return singleFile(preSummary, preScans);
+ if (postOK) return singleFile(postSummary, postScans);
+ return [];
+}
+
+function singleFile(summaryFile: string, scansFile: string) {
+ return query<SymbolSummaryRow>(`
+    SELECT p.symbol,
+           p.count::int                            AS total_dates,
+           p.sum::int                              AS dates_present,
+           p.prop                                  AS coverage_rate,
+           (p.prop = 1.0)                          AS all_ohlcv_dates_present,
+           COALESCE(s.scan_count, 0)::int          AS scan_count,
+           COALESCE(s.scan_count_no_gaps, 0)::int  AS scan_count_no_gaps
+    FROM read_parquet('${summaryFile}') p
+    LEFT JOIN (
+      SELECT symbol,
+             COUNT(*)                                            AS scan_count,
+             COUNT(*) FILTER (WHERE all_ohlcv_dates_present)    AS scan_count_no_gaps
+      FROM read_parquet('${scansFile}')
+      GROUP BY symbol
+    ) s ON p.symbol = s.symbol
+    ORDER BY p.symbol
+  `);
+}
+
+function combinedFiles(
+ preSummary: string,
+ postSummary: string,
+ preScans: string,
+ postScans: string,
+) {
+ return query<SymbolSummaryRow>(`
     WITH prop AS (
       SELECT COALESCE(a.symbol, b.symbol) AS symbol,
-             (COALESCE(a.count,0) + COALESCE(b.count,0))::int AS total_dates,
-             (COALESCE(a.sum,0)   + COALESCE(b.sum,0))::int   AS dates_present,
-             (COALESCE(a.sum,0)+COALESCE(b.sum,0))::double /
-               NULLIF((COALESCE(a.count,0)+COALESCE(b.count,0))::double,0) AS coverage_rate
+             (COALESCE(a.count, 0) + COALESCE(b.count, 0))::int AS total_dates,
+             (COALESCE(a.sum, 0)   + COALESCE(b.sum, 0))::int   AS dates_present,
+             (COALESCE(a.sum, 0) + COALESCE(b.sum, 0))::double /
+               NULLIF((COALESCE(a.count, 0) + COALESCE(b.count, 0))::double, 0) AS coverage_rate
       FROM read_parquet('${preSummary}') a
       FULL OUTER JOIN read_parquet('${postSummary}') b ON a.symbol = b.symbol
     ),
     scans AS (
       SELECT symbol,
-             COUNT(DISTINCT end_date)                                    AS scan_count,
+             COUNT(DISTINCT end_date)                                     AS scan_count,
              COUNT(DISTINCT end_date) FILTER (WHERE all_ohlcv_dates_present) AS scan_count_no_gaps
       FROM (
         SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${preScans}')
@@ -257,92 +284,132 @@ export async function querySymbolSummary(
         SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${postScans}')
       ) x GROUP BY symbol
     )
-    SELECT p.symbol, p.total_dates, p.dates_present, p.coverage_rate,
+    SELECT p.symbol,
+           p.total_dates,
+           p.dates_present,
+           p.coverage_rate,
            (p.coverage_rate = 1.0)          AS all_ohlcv_dates_present,
-           COALESCE(s.scan_count,0)::int         AS scan_count,
-           COALESCE(s.scan_count_no_gaps,0)::int AS scan_count_no_gaps
-    FROM prop p LEFT JOIN scans s ON p.symbol = s.symbol ORDER BY p.symbol
+           COALESCE(s.scan_count, 0)::int         AS scan_count,
+           COALESCE(s.scan_count_no_gaps, 0)::int AS scan_count_no_gaps
+    FROM prop p LEFT JOIN scans s ON p.symbol = s.symbol
+    ORDER BY p.symbol
   `);
 }
 ```
 
 ### `gapStats.ts`
 
-Gaps-and-islands SQL pattern on `ohlcv_present_by_date_df`. Only symbols with at least one missing day appear in the result. Combined: UNION ALL + GROUP BY MAX(ohlcv_present) to deduplicate dates before running the islands logic.
+Gaps-and-islands SQL pattern on `ohlcv_present_by_date_df`. Only symbols with at least one missing day appear in the result. Combined: UNION ALL + GROUP BY MAX(ohlcv_present) to deduplicate dates before running the islands logic. All query paths include `existsSync` guards that return `[]` when parquet files don't exist.
 
 ```typescript
-import { query, prePath, postPath } from '../db';
-import type { WindowConfig, GapStatsRow } from '@shared/types';
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { GapStatsRow, WindowConfig } from "@shared/types";
+
+export interface GapStatsOverride {
+ preFile?: string;
+ postFile?: string;
+}
 
 export async function queryGapStats(
-  config: WindowConfig,
-  parquetOverride?: { pre?: string; post?: string }
+ config: WindowConfig,
+ override?: GapStatsOverride,
 ): Promise<GapStatsRow[]> {
-  // Build a source CTE: single file or UNION ALL + deduplicate
-  const sourceSQL = buildDateSourceSQL(config, parquetOverride, 'ohlcv_present_by_date_df');
-  return query<GapStatsRow>(`
-    WITH src AS (${sourceSQL}),
-    gaps AS (
-      SELECT symbol,
+ const { pre, post } = config;
+
+ if (pre && !post) {
+  const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+  if (!existsSync(file)) return [];
+  return singleFile(file);
+ }
+ // ... post-only and combined branches follow same pattern
+}
+
+function singleFile(file: string) {
+ return query<GapStatsRow>(`
+    WITH labeled AS (
+      SELECT symbol, date, ohlcv_present,
              ROW_NUMBER() OVER (PARTITION BY symbol ORDER BY date) -
-             ROW_NUMBER() OVER (PARTITION BY symbol, ohlcv_present ORDER BY date) AS island_id
-      FROM src WHERE NOT ohlcv_present
+             ROW_NUMBER() OVER (PARTITION BY symbol, ohlcv_present ORDER BY date)
+               AS island_id
+      FROM read_parquet('${file}')
     ),
-    run_lengths AS (
-      SELECT symbol, COUNT(*) AS run_length FROM gaps GROUP BY symbol, island_id
+    absent_runs AS (
+      SELECT symbol, COUNT(*) AS run_trade_days
+      FROM labeled
+      WHERE NOT ohlcv_present
+      GROUP BY symbol, island_id
     )
     SELECT symbol,
-           MAX(run_length)::int    AS longest_gap,
-           COUNT(*)::int           AS n_gaps,
-           AVG(run_length)::double AS mean_gap_length
-    FROM run_lengths GROUP BY symbol ORDER BY symbol
+           MAX(run_trade_days)::int    AS longest_gap,
+           COUNT(*)::int               AS n_gaps,
+           AVG(run_trade_days)::double AS mean_gap_length
+    FROM absent_runs
+    GROUP BY symbol
+    ORDER BY symbol
   `);
 }
 ```
 
 ### `presenceData.ts`
 
-Presence data queries include a **runtime schema check** for the `download_error` column. The server first calls `hasColumn()` on the source parquet file(s) and conditionally selects the column if it exists. This provides backwards compatibility with older parquet files that predate the download-error column.
-
-Single-file (pre-only or post-only):
+Presence data queries include a **runtime schema check** for the `download_error` column via a private `hasColumn()` function (defined within the same module). If the parquet lacks `download_error`, the field is omitted from the response — providing backwards compatibility. All query paths include `existsSync` guards that return `[]` when parquet files don't exist.
 
 ```typescript
+import { existsSync } from "fs";
+import { query, prePath, postPath } from "../db";
+import type { PresenceRow, WindowConfig } from "@shared/types";
+
 export interface PresenceDataOverride {
-  preFile?: string;
-  postFile?: string;
+ preFile?: string;
+ postFile?: string;
+}
+
+/** Check whether a parquet file has a given column via DESCRIBE. */
+async function hasColumn(file: string, column: string): Promise<boolean> {
+ const rows = await query<{ column_name: string }>(`
+    SELECT column_name
+    FROM (DESCRIBE SELECT * FROM read_parquet('${file}'))
+    WHERE column_name = '${column}'
+  `);
+ return rows.length > 0;
+}
+
+export async function queryPresenceData(
+ config: WindowConfig,
+ symbols: string[],
+ override?: PresenceDataOverride,
+): Promise<PresenceRow[]> {
+ const { pre, post } = config;
+ const inList = symbols.map((s) => `'${s}'`).join(", ");
+
+ // ... dispatches to singleFile or combinedFiles with existsSync guards
 }
 
 async function singleFile(file: string, inList: string): Promise<PresenceRow[]> {
-  const hasDownloadError = await hasColumn(file, 'download_error');
-  if (hasDownloadError) {
-    return query<PresenceRow>(`
+ const hasDownloadError = await hasColumn(file, "download_error");
+ if (hasDownloadError) {
+  return query<PresenceRow>(`
       SELECT symbol, date::varchar AS date, ohlcv_present,
              COALESCE(download_error, false) AND NOT ohlcv_present AS download_error
       FROM read_parquet('${file}')
       WHERE symbol IN (${inList})
       ORDER BY symbol, date
     `);
-  }
-  return query<PresenceRow>(`
+ }
+ return query<PresenceRow>(`
     SELECT symbol, date::varchar AS date, ohlcv_present
     FROM read_parquet('${file}')
     WHERE symbol IN (${inList})
     ORDER BY symbol, date
   `);
 }
-```
 
-Combined (both offsets active): UNION ALL the two date tables then GROUP BY with `MAX(ohlcv_present)` and `BOOL_OR(download_error)`. The `download_error` column is emitted only when **both** source files have it.
-
-```typescript
-async function combinedFiles(
-  preFile: string, postFile: string, inList: string
-): Promise<PresenceRow[]> {
-  const preHasCol  = await hasColumn(preFile, 'download_error');
-  const postHasCol = await hasColumn(postFile, 'download_error');
-
-  if (preHasCol && postHasCol) {
-    return query<PresenceRow>(`
+async function combinedFiles(preFile: string, postFile: string, inList: string): Promise<PresenceRow[]> {
+ const preHasCol = await hasColumn(preFile, "download_error");
+ const postHasCol = await hasColumn(postFile, "download_error");
+ if (preHasCol && postHasCol) {
+  return query<PresenceRow>(`
       SELECT symbol, date::varchar AS date,
              MAX(ohlcv_present::int)::boolean AS ohlcv_present,
              BOOL_OR(COALESCE(download_error, false))
@@ -353,13 +420,11 @@ async function combinedFiles(
         UNION ALL
         SELECT symbol, date, ohlcv_present, download_error
         FROM read_parquet('${postFile}') WHERE symbol IN (${inList})
-      ) x
-      GROUP BY symbol, date
+      ) x GROUP BY symbol, date
       ORDER BY symbol, date
     `);
-  }
-
-  return query<PresenceRow>(`
+ }
+ return query<PresenceRow>(`
     SELECT symbol, date::varchar AS date,
            MAX(ohlcv_present::int)::boolean AS ohlcv_present
     FROM (
@@ -368,8 +433,7 @@ async function combinedFiles(
       UNION ALL
       SELECT symbol, date, ohlcv_present FROM read_parquet('${postFile}')
       WHERE symbol IN (${inList})
-    ) x
-    GROUP BY symbol, date
+    ) x GROUP BY symbol, date
     ORDER BY symbol, date
   `);
 }
@@ -379,7 +443,7 @@ async function combinedFiles(
 
 ### `scanIntervals.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts`
 
-Follow the same UNION ALL pattern for combined configs. `scanIntervals` passes `symbols = null` to fetch all (Plot I full scatter). `yearMonthCoverage` aggregates by year_month after deduplication.
+Follow the same UNION ALL pattern for combined configs and include `existsSync` guards. Each function accepts an optional override object (`ScanIntervalsOverride`, `OutsideWindowOverride`, `YearMonthCoverageOverride`) with `preFile?`/`postFile?` fields. `scanIntervals` passes `symbols = null` to fetch all (Plot I full scatter). `yearMonthCoverage` aggregates by year_month after deduplication.
 
 ### `categories.ts`
 
@@ -405,19 +469,30 @@ All windowed routes share a common validation helper `parseWindowConfig` defined
 
 ### `parseWindowConfig.ts`
 
+Validates against **runtime-discovered windows** (from disk via `discoverWindows()`), not compile-time constants. This ensures the validation stays in sync with whatever data source (real or demo) is active.
+
 ```typescript
-import type { ParsedQs } from 'qs';
-import { PRE_OFFSETS, POST_OFFSETS, type WindowConfig, type PreOffset, type PostOffset } from '@shared/types';
+import type { ParsedQs } from "qs";
+import { discoverWindows } from "../windows";
+import { getActiveDir } from "../startupSource";
+import type { WindowConfig } from "@shared/types";
 
 export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
-  const preRaw  = typeof q.pre  === 'string' ? q.pre  : null;
-  const postRaw = typeof q.post === 'string' ? q.post : null;
-  const pre  = preRaw  && preRaw  !== 'null' ? preRaw  as PreOffset  : null;
-  const post = postRaw && postRaw !== 'null' ? postRaw as PostOffset : null;
-  if (pre  !== null && !PRE_OFFSETS.includes(pre))   return null;
-  if (post !== null && !POST_OFFSETS.includes(post)) return null;
-  if (pre === null && post === null) return null;  // at-least-one required
-  return { pre, post };
+ const dir = getActiveDir();
+ if (!dir) return null;
+ const { pre: preOffsets, post: postOffsets } = discoverWindows(dir);
+
+ const preRaw = typeof q.pre === "string" ? q.pre : null;
+ const postRaw = typeof q.post === "string" ? q.post : null;
+
+ const pre: string | null = preRaw && preRaw !== "null" ? preRaw : null;
+ const post: string | null = postRaw && postRaw !== "null" ? postRaw : null;
+
+ if (pre !== null && !preOffsets.includes(pre)) return null;
+ if (post !== null && !postOffsets.includes(post)) return null;
+ if (pre === null && post === null) return null;
+
+ return { pre, post };
 }
 ```
 
@@ -601,6 +676,90 @@ categoriesRouter.get('/categories', async (_req, res) => {
 });
 ```
 
+### `windows.ts` — window discovery utility
+
+A stateless scanner that lists `offset_*` subdirectories from a given base directory, classifies them as pre-scan (`offset_-{name}`) or post-scan (`offset_{name}`), and returns sorted arrays. No caching — directory listing is cheap (~20 entries max).
+
+```typescript
+// server/src/windows.ts
+import { readdirSync, existsSync } from "fs";
+
+export function discoverWindows(baseDir: string): {
+ pre: string[];
+ post: string[];
+} {
+ const pre: string[] = [];
+ const post: string[] = [];
+ if (!existsSync(baseDir)) return { pre, post };
+
+ for (const entry of readdirSync(baseDir, { withFileTypes: true })) {
+  if (!entry.isDirectory()) continue;
+  const name = entry.name;
+  if (name.startsWith("offset_-")) {
+   pre.push(name.slice("offset_-".length));
+  } else if (name.startsWith("offset_")) {
+   post.push(name.slice("offset_".length));
+  }
+ }
+
+ // Sort by unit suffix first, then by numeric prefix
+ const sortByUnitThenNum = (a: string, b: string) => {
+  const unitA = a.match(/[a-z]+$/i)?.[0] ?? "";
+  const unitB = b.match(/[a-z]+$/i)?.[0] ?? "";
+  if (unitA !== unitB) return unitA.localeCompare(unitB);
+  const numA = parseInt(a.match(/^\d+/)?.[0] ?? "0", 10);
+  const numB = parseInt(b.match(/^\d+/)?.[0] ?? "0", 10);
+  return numA - numB;
+ };
+
+ pre.sort(sortByUnitThenNum);
+ post.sort(sortByUnitThenNum);
+ return { pre, post };
+}
+```
+
+### `startupSource.ts` — data source selection
+
+Evaluated once at import time. Tries real data → demo data → "none". Exposes reactive functions for test config reloads.
+
+```typescript
+// server/src/startupSource.ts
+import { discoverWindows } from "./windows";
+import { getConfigBaseDir, getServerConfig } from "./config";
+import { resolve } from "path";
+
+let _activeSource: "real" | "demo" | "none" = "none";
+let _activeDir: string | null = null;
+
+export function getActiveSource(): "real" | "demo" | "none" { return _activeSource; }
+export function getActiveDir(): string | null { return _activeDir; }
+export function reloadStartupSource(): void { /* re-evaluates */ }
+```
+
+### `windows.ts` route — `server/src/routes/windows.ts`
+
+Returns the runtime-discovered offsets from the active data source. Used by the frontend to populate the window selectors.
+
+```typescript
+import { Router } from "express";
+import { discoverWindows } from "../windows";
+import { getActiveDir } from "../startupSource";
+
+export const windowsRouter = Router();
+
+windowsRouter.get("/windows", (_req, res) => {
+ const { pre, post } = getActiveDir()
+  ? discoverWindows(getActiveDir()!)
+  : { pre: [], post: [] };
+ res.json({
+  preOffsets: pre,
+  postOffsets: post,
+  defaultPre: pre.length > 0 ? pre[pre.length - 1] : null,
+  defaultPost: post.length > 0 ? post[0] : null,
+ });
+});
+```
+
 ### `/api/health` (inline in index.ts)
 
 A simple health-check endpoint returns `{ status: 'ok' }`. It is registered directly in `index.ts` before the route imports.
@@ -623,67 +782,82 @@ app.get('/api/health', (_req, res) => {
 2. **Rate limiting** — `/api/*` routes are limited to 100 requests per 15-minute window (`express-rate-limit`). Standard headers are enabled; legacy headers are disabled.
 3. **JSON body parser** — `express.json({ limit: '1mb' })` for POST endpoints that accept large symbol lists.
 4. **Health check** — `GET /api/health` returns `{ status: 'ok' }`, registered before route imports.
-5. **Route imports** — `coverageRouter`, `gapsRouter`, `presenceRouter`, `categoriesRouter` mounted under `/api`.
+5. **Route imports** — `coverageRouter`, `gapsRouter`, `presenceRouter`, `categoriesRouter`, `windowsRouter` mounted under `/api`.
 6. **Global error handler** — logs the error stack to stderr, returns 500 JSON. In production (`NODE_ENV = production`), the error message is suppressed to `'internal server error'` to avoid leaking internals.
-7. **Production static serving** — serves `client/dist/` on all non-API routes.
+7. **Production static serving** — serves the client build directory configured in `server.config.json` (via `getServerConfig().clientDistDir`) on all non-API routes.
 
 ### Binding
 
-When run directly (`require.main === module`), the server binds to **`127.0.0.1:3001`** (not `0.0.0.0`) to prevent LAN exposure.
+When run directly (`require.main === module`), the server binds to the host and port from `server.config.json` (via `getServerConfig()`) — defaults to **`127.0.0.1:3001`** (not `0.0.0.0`) to prevent LAN exposure.
 
 ```typescript
-import express from 'express';
-import { resolve } from 'path';
-import rateLimit from 'express-rate-limit';
-import { coverageRouter } from './routes/coverage';
-import { gapsRouter } from './routes/gaps';
-import { presenceRouter } from './routes/presence';
-import { categoriesRouter } from './routes/categories';
+import express from "express";
+import { resolve } from "path";
+import rateLimit from "express-rate-limit";
+import { coverageRouter } from "./routes/coverage";
+import { gapsRouter } from "./routes/gaps";
+import { presenceRouter } from "./routes/presence";
+import { categoriesRouter } from "./routes/categories";
+import { windowsRouter } from "./routes/windows";
+import { getServerConfig, getConfigBaseDir } from "./config";
 
 export const app = express();
 
 app.use((_req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
-  res.setHeader('X-XSS-Protection', '1; mode=block');
-  next();
+ res.setHeader("X-Content-Type-Options", "nosniff");
+ res.setHeader("X-Frame-Options", "DENY");
+ res.setHeader("X-XSS-Protection", "1; mode=block");
+ next();
 });
 
 app.use(
-  '/api',
-  rateLimit({ windowMs: 15 * 60 * 1000, max: 100, standardHeaders: true, legacyHeaders: false }),
+ "/api",
+ rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+ }),
 );
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: "1mb" }));
 
-app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok' });
+app.get("/api/health", (_req, res) => {
+ res.json({ status: "ok" });
 });
 
-app.use('/api', coverageRouter);
-app.use('/api', gapsRouter);
-app.use('/api', presenceRouter);
-app.use('/api', categoriesRouter);
+app.use("/api", coverageRouter);
+app.use("/api", gapsRouter);
+app.use("/api", presenceRouter);
+app.use("/api", categoriesRouter);
+app.use("/api", windowsRouter);
 
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error(err.stack ?? err);
-  const msg =
-    process.env.NODE_ENV === 'production'
-      ? 'internal server error'
-      : (err.message ?? 'internal server error');
-  res.status(500).json({ error: msg });
+app.use((
+ err: Error,
+ _req: express.Request,
+ res: express.Response,
+ _next: express.NextFunction,
+) => {
+ console.error(err.stack ?? err);
+ const msg =
+  process.env.NODE_ENV === "production"
+   ? "internal server error"
+   : (err.message ?? "internal server error");
+ res.status(500).json({ error: msg });
 });
 
-if (process.env.NODE_ENV === 'production') {
-  const distPath = resolve(__dirname, '../../client/dist');
-  app.use(express.static(distPath));
-  app.get('*', (_req, res) => res.sendFile(resolve(distPath, 'index.html')));
+if (process.env.NODE_ENV === "production") {
+ const cfg = getServerConfig();
+ const distPath = resolve(getConfigBaseDir(), cfg.clientDistDir ?? "client/dist");
+ app.use(express.static(distPath));
+ app.get("*", (_req, res) => res.sendFile(resolve(distPath, "index.html")));
 }
 
 if (require.main === module) {
-  app.listen(3001, '127.0.0.1', () => {
-    console.log('Coverage Explorer backend on 127.0.0.1:3001');
-  });
+ const cfg = getServerConfig();
+ app.listen(cfg.port, cfg.host, () => {
+  console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
+ });
 }
 ```
 
@@ -700,11 +874,17 @@ if (require.main === module) {
 ```typescript
 // server/vitest.config.ts
 import { defineConfig } from 'vitest/config';
+import { resolve } from 'path';
 
 export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
+  },
+  resolve: {
+    alias: {
+      '@shared': resolve(__dirname, '../shared'),
+    },
   },
 });
 ```
@@ -794,7 +974,7 @@ describe('db helpers', () => {
 
 ### Layer 1 — SQL query tests (`server/tests/queries/`)
 
-Each test file imports the query function and passes a `parquetOverride` pointing to a committed fixture file. No network, no running server.
+Each test file imports the query function and passes an override object pointing to a committed fixture file. No network, no running server.
 
 ```typescript
 // server/tests/queries/gapStats.test.ts
@@ -806,14 +986,19 @@ const FIXTURE = resolve(__dirname, '../fixtures/tiny_24w_presence.parquet');
 
 describe('queryGapStats', () => {
   it('returns no row for a fully-covered symbol', async () => {
-    const rows = await queryGapStats('24w', FIXTURE);
+    const rows = await queryGapStats(
+      { pre: '24w', post: null },
+      { preFile: FIXTURE },
+    );
     // spy has 100% coverage in the fixture → not in gap-stats output
     expect(rows.find(r => r.symbol === 'spy')).toBeUndefined();
   });
 
   it('computes a known two-run gap sequence correctly', async () => {
-    // fixture contains 'tst' with a 5-day gap then a 2-day gap
-    const rows = await queryGapStats('24w', FIXTURE);
+    const rows = await queryGapStats(
+      { pre: '24w', post: null },
+      { preFile: FIXTURE },
+    );
     const tst = rows.find(r => r.symbol === 'tst')!;
     expect(tst.longest_gap).toBe(5);
     expect(tst.n_gaps).toBe(2);
@@ -821,8 +1006,10 @@ describe('queryGapStats', () => {
   });
 
   it('correctly identifies zero-coverage symbol as one large gap', async () => {
-    // nugt has dates_present = 0 in the fixture
-    const rows = await queryGapStats('24w', FIXTURE);
+    const rows = await queryGapStats(
+      { pre: '24w', post: null },
+      { preFile: FIXTURE },
+    );
     const nugt = rows.find(r => r.symbol === 'nugt')!;
     expect(nugt.n_gaps).toBe(1);
     expect(nugt.longest_gap).toBeGreaterThan(0);
@@ -976,15 +1163,22 @@ describe('POST /api/presence', () => {
 });
 
 describe('POST /api/scan-intervals', () => {
-  it('returns data for all symbols when symbols param is omitted', async () => {
+  it('returns 400 when symbols param is omitted (POST requires symbols)', async () => {
     const res = await request(app)
       .post('/api/scan-intervals?pre=1w&post=null')
       .send({});
+    expect(res.status).toBe(400);
+  });
+
+  it('returns data for requested symbols on POST', async () => {
+    const res = await request(app)
+      .post('/api/scan-intervals?pre=1w&post=null')
+      .send({ symbols: ['spy', 'qqq'] });
     expect(res.status).toBe(200);
     const syms = new Set((res.body as any[]).map(r => r.symbol));
-    expect(syms.size).toBeGreaterThan(100);
+    expect(syms.size).toBeGreaterThan(0);
   });
 });
 ```
 
-**CI note:** Route tests now use `useFixtureConfig()` (which sets `ohlcvGapOutputDir` to `server/tests/fixtures/` with real fixture offsets) or `withDemoFixture()` (which uses the gitignored `demo-data/` directory). When neither real data nor demo data is available, the auto-fallback tests verify the server returns `[]` gracefully for all endpoints without crashing. Run `node scripts/generate-demo-data.mjs` before CI if demo fixtures are needed.
+**CI note:** Route tests use `useFixtureConfig()` (`server/tests/helpers/useFixtureConfig.ts`) which sets `ohlcvGapOutputDir` to `server/tests/fixtures/` by writing a temporary config file and calling `reloadConfig()` + `reloadStartupSource()`. The `test-config.json` fixture config is also available for manual runs. When neither real data nor demo data is available, `server/tests/routes/autofallback.test.ts` verifies the server returns `[]` gracefully for all endpoints without crashing. Additional tests exist in `server/tests/routes/windows.test.ts`, `server/tests/windows.test.ts` (window discovery unit tests), and `server/tests/config.test.ts` (config loader tests). Run `node scripts/generate-demo-data.mjs` before CI if demo fixtures are needed.

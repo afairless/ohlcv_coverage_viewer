@@ -169,124 +169,151 @@ export const api = {
 ## 5. State Management — `client/src/store/filterStore.ts`
 
 ```typescript
-import { create } from 'zustand';
-import type { PreOffset, PostOffset } from '@shared/types';
+import { create } from "zustand";
 
 export type SymbolSortColumn =
-  | 'symbol'
-  | 'category'
-  | 'total_days'
-  | 'covered_days'
-  | 'coverage_pct'
-  | 'missing_days'
-  | 'scan_intervals'
-  | 'scan_no_gaps'
-  | 'scan_no_gaps_pct'
-  | 'days_gap'
-  | 'first_date'
-  | 'last_date';
+ | "symbol"
+ | "category"
+ | "total_days"
+ | "covered_days"
+ | "coverage_pct"
+ | "missing_days"
+ | "scan_intervals"
+ | "scan_no_gaps"
+ | "scan_no_gaps_pct"
+ | "days_gap"
+ | "first_date"
+ | "last_date";
 
 export interface SymbolSortSpec {
-  column: SymbolSortColumn;
-  direction: 'asc' | 'desc';
+ column: SymbolSortColumn;
+ direction: "asc" | "desc";
 }
 
-interface FilterState {
-  pre:                 PreOffset | null;
-  post:                PostOffset | null;
-  selectedSymbols:     string[];
-  selectedCategories:  string[];
-  coverageRange:       [number, number];
-  dateRange:           [string, string] | null;
-  scanIntervalsRange:  [number, number];
-  gapThreshold1:       number;
-  gapThreshold2:       number;
-  topNMode:            'highest' | 'lowest' | null;
-  topN:                number;
-  symbolSearch:        string;
-  plotNScope:          'filtered' | 'selected';
-  plotIScope:          'filtered' | 'selected';
-  symbolSort:          SymbolSortSpec | null;
-  activeSymbol:        string | null;
+export interface FilterState {
+ _initialized: boolean;
+ pre: string | null;
+ post: string | null;
+ selectedSymbols: string[];
+ selectedCategories: string[];
+ coverageRange: [number, number];
+ dateRange: [string, string] | null;
+ scanIntervalsRange: [number, number];
+ gapThreshold1: number;
+ gapThreshold2: number;
+ topNMode: "highest" | "lowest" | null;
+ topN: number;
+ symbolSearch: string;
+ plotNScope: "filtered" | "selected";
+ plotIScope: "filtered" | "selected";
+ symbolSort: SymbolSortSpec | null;
+ activeSymbol: string | null;
 
-  setPre:                 (p: PreOffset | null) => void;
-  setPost:                (p: PostOffset | null) => void;
-  setSelectedSymbols:     (s: string[]) => void;
-  toggleSymbol:           (s: string) => void;
-  setSelectedCategories:  (c: string[]) => void;
-  setCoverageRange:       (r: [number, number]) => void;
-  setDateRange:           (r: [string, string] | null) => void;
-  setScanIntervalsRange:  (r: [number, number]) => void;
-  setGapThreshold1:       (n: number) => void;
-  setGapThreshold2:       (n: number) => void;
-  setTopNMode:            (m: 'highest' | 'lowest' | null) => void;
-  setTopN:                (n: number) => void;
-  setSymbolSearch:        (s: string) => void;
-  setPlotNScope:          (s: 'filtered' | 'selected') => void;
-  setPlotIScope:          (s: 'filtered' | 'selected') => void;
-  setSymbolSort:          (s: SymbolSortSpec | null) => void;
-  toggleSymbolSort:       (column: SymbolSortColumn) => void;
-  setActiveSymbol:        (s: string | null) => void;
-  resetAll:               () => void;
+ setPre: (p: string | null) => void;
+ setPost: (p: string | null) => void;
+ setSelectedSymbols: (s: string[]) => void;
+ toggleSymbol: (s: string) => void;
+ setSelectedCategories: (c: string[]) => void;
+ setCoverageRange: (r: [number, number]) => void;
+ setDateRange: (r: [string, string] | null) => void;
+ setScanIntervalsRange: (r: [number, number]) => void;
+ setGapThreshold1: (n: number) => void;
+ setGapThreshold2: (n: number) => void;
+ setTopNMode: (m: "highest" | "lowest" | null) => void;
+ setTopN: (n: number) => void;
+ setSymbolSearch: (s: string) => void;
+ setPlotNScope: (s: "filtered" | "selected") => void;
+ setPlotIScope: (s: "filtered" | "selected") => void;
+ setSymbolSort: (s: SymbolSortSpec | null) => void;
+ toggleSymbolSort: (column: SymbolSortColumn) => void;
+ setActiveSymbol: (s: string | null) => void;
+ initializeWindows: (
+  defaultPre: string | null,
+  defaultPost: string | null,
+ ) => void;
+ resetAll: () => void;
 }
 
 export const DEFAULTS = {
-  pre:                '24w' as PreOffset | null,
-  post:               null as PostOffset | null,
-  selectedSymbols:    [] as string[],
-  selectedCategories: [] as string[],
-  coverageRange:      [0, 1] as [number, number],
-  dateRange:          null as [string, string] | null,
-  scanIntervalsRange: [0, Number.POSITIVE_INFINITY] as [number, number],
-  gapThreshold1:      5,
-  gapThreshold2:      21,
-  topNMode:           null as 'highest' | 'lowest' | null,
-  topN:               20,
-  symbolSearch:       '',
-  plotNScope:         'filtered' as 'filtered' | 'selected',
-  plotIScope:         'filtered' as 'filtered' | 'selected',
-  symbolSort:         null as SymbolSortSpec | null,
-  activeSymbol:       null as string | null,
+ selectedSymbols: [] as string[],
+ selectedCategories: [] as string[],
+ coverageRange: [0, 1] as [number, number],
+ dateRange: null as [string, string] | null,
+ scanIntervalsRange: [0, Number.POSITIVE_INFINITY] as [number, number],
+ gapThreshold1: 5,
+ gapThreshold2: 21,
+ topNMode: null as "highest" | "lowest" | null,
+ topN: 20,
+ symbolSearch: "",
+ plotNScope: "filtered" as "filtered" | "selected",
+ plotIScope: "filtered" as "filtered" | "selected",
+ symbolSort: null as SymbolSortSpec | null,
+ activeSymbol: null as string | null,
 };
 
 export const useFilterStore = create<FilterState>((set) => ({
-  ...DEFAULTS,
-  setPre:                (p) => set((st) => ({
-    pre: p === null && st.post === null ? st.pre : p,
+ _initialized: false,
+ pre: null,
+ post: null,
+ ...DEFAULTS,
+ setPre: (p) =>
+  set((st) => ({
+   pre:
+    p === null && st.post === null && st._initialized
+     ? st.pre
+     : p,
   })),
-  setPost:               (p) => set((st) => ({
-    post: p === null && st.pre === null ? st.post : p,
+ setPost: (p) =>
+  set((st) => ({
+   post:
+    p === null && st.pre === null && st._initialized
+     ? st.post
+     : p,
   })),
-  setSelectedSymbols:    (s) => set({ selectedSymbols: s }),
-  toggleSymbol:          (s) => set((st) => ({
-    selectedSymbols: st.selectedSymbols.includes(s)
-      ? st.selectedSymbols.filter(x => x !== s)
-      : [...st.selectedSymbols, s],
+ setSelectedSymbols: (s) => set({ selectedSymbols: s }),
+ toggleSymbol: (s) =>
+  set((st) => ({
+   selectedSymbols: st.selectedSymbols.includes(s)
+    ? st.selectedSymbols.filter((x) => x !== s)
+    : [...st.selectedSymbols, s],
   })),
-  setSelectedCategories: (c) => set({ selectedCategories: c }),
-  setCoverageRange:      (r) => set({ coverageRange: r }),
-  setDateRange:          (r) => set({ dateRange: r }),
-  setScanIntervalsRange: (r) => set({ scanIntervalsRange: r }),
-  setGapThreshold1:      (n) => set({ gapThreshold1: n }),
-  setGapThreshold2:      (n) => set({ gapThreshold2: n }),
-  setTopNMode:           (m) => set({ topNMode: m }),
-  setTopN:               (n) => set({ topN: n }),
-  setSymbolSearch:       (s) => set({ symbolSearch: s }),
-  setPlotNScope:         (s) => set({ plotNScope: s }),
-  setPlotIScope:         (s) => set({ plotIScope: s }),
-  setSymbolSort:         (s) => set({ symbolSort: s }),
-  toggleSymbolSort:      (column) => set((st) => {
-    const current = st.symbolSort;
-    if (!current || current.column !== column) {
-      return { symbolSort: { column, direction: 'asc' } };
-    }
-    if (current.direction === 'asc') {
-      return { symbolSort: { column, direction: 'desc' } };
-    }
-    return { symbolSort: null };
+ setSelectedCategories: (c) => set({ selectedCategories: c }),
+ setCoverageRange: (r) => set({ coverageRange: r }),
+ setDateRange: (r) => set({ dateRange: r }),
+ setScanIntervalsRange: (r) => set({ scanIntervalsRange: r }),
+ setGapThreshold1: (n) => set({ gapThreshold1: n }),
+ setGapThreshold2: (n) => set({ gapThreshold2: n }),
+ setTopNMode: (m) => set({ topNMode: m }),
+ setTopN: (n) => set({ topN: n }),
+ setSymbolSearch: (s) => set({ symbolSearch: s }),
+ setPlotNScope: (s) => set({ plotNScope: s }),
+ setPlotIScope: (s) => set({ plotIScope: s }),
+ setSymbolSort: (s) => set({ symbolSort: s }),
+ toggleSymbolSort: (column) =>
+  set((st) => {
+   const current = st.symbolSort;
+   if (!current || current.column !== column) {
+    return { symbolSort: { column, direction: "asc" } };
+   }
+   if (current.direction === "asc") {
+    return { symbolSort: { column, direction: "desc" } };
+   }
+   return { symbolSort: null };
   }),
-  setActiveSymbol:       (s) => set({ activeSymbol: s }),
-  resetAll:              ()  => set({ ...DEFAULTS }),
+ setActiveSymbol: (s) => set({ activeSymbol: s }),
+ initializeWindows: (defaultPre, defaultPost) =>
+  set({
+   pre: defaultPre,
+   post: defaultPost,
+   _initialized: true,
+  }),
+ resetAll: () =>
+  set((st) => ({
+   ...DEFAULTS,
+   pre: st.pre,
+   post: st.post,
+   _initialized: true,
+  })),
 }));
 ```
 
@@ -397,6 +424,8 @@ export function useScanIntervals(symbols?: string[]) {
 
 Follow the same pattern: read `pre`/`post` from the store, build `{ pre, post }`, use `[pre ?? 'null', post ?? 'null']` in the cache key. `useOutsideWindow` accepts optional `symbols`; `useYearMonthCoverage` also accepts optional `symbols` (when provided, sends a POST request to the symbol-filtered variant); `useCategories` takes no window argument.
 
+Note: Unlike GET variants where symbols are optional (omit to fetch all), POST variants for scan-intervals and outside-window **require** `symbols` in the request body (returns 400 if absent).
+
 ### `useGlobalStats.ts`
 
 Derives all GlobalStats panel values from already-cached query results. Returns `null` while either dataset is loading. Applies category, coverage-range, and scan-intervals-range filters.
@@ -431,6 +460,45 @@ export function useGlobalStats(): GlobalStats | null {
 ### `useAvailableWindows.ts`
 
 Fetches `GET /api/windows` once at startup (`staleTime: Infinity`). Returns the dynamically discovered pre-scan and post-scan offset lists, used to populate the header dropdowns and startup prefetch.
+
+```typescript
+import { useQuery } from "@tanstack/react-query";
+import type { AvailableWindows } from "@shared/types";
+
+export function useAvailableWindows() {
+ return useQuery({
+  queryKey: ["availableWindows"],
+  queryFn: async () => {
+   const res = await fetch("/api/windows");
+   if (!res.ok) throw new Error("Failed to fetch available windows");
+   return res.json() as Promise<AvailableWindows>;
+  },
+  staleTime: Infinity,
+ });
+}
+```
+
+### `useInitializeWindows.ts`
+
+One-shot effect that runs at app startup. Reads `GET /api/windows` (via `useAvailableWindows()`) and calls `initializeWindows()` on the filter store to set `pre`/`post`/`_initialized` from the server's defaults. Until this effect fires, all window-dependent queries remain disabled because `_initialized` is `false`.
+
+```typescript
+import { useEffect } from "react";
+import { useAvailableWindows } from "./useAvailableWindows";
+import { useFilterStore } from "../store/filterStore";
+
+export function useInitializeWindows() {
+ const { data: windows } = useAvailableWindows();
+ const initializeWindows = useFilterStore((s) => s.initializeWindows);
+
+ useEffect(() => {
+  if (!windows) return;
+  if (windows.preOffsets.length === 0 && windows.postOffsets.length === 0)
+   return;
+  initializeWindows(windows.defaultPre, windows.defaultPost);
+ }, [windows, initializeWindows]);
+}
+```
 
 ### Startup prefetch
 
@@ -668,6 +736,27 @@ The Sidebar's category filter populates an expandable sector tree from `useCateg
 
 ## 10. Key Algorithms and Implementation Notes
 
+### `sectorPalette` — `client/src/utils/sectorPalette.ts`
+
+20-color qualitative palette (Tableau-20-inspired) for sector-level traces, plus helpers for sub-sector shading and readable text-on-background colors.
+
+```typescript
+export const SECTOR_COLORS: string[] = [
+ "#4e79a7", "#59a14f", "#f28e2b", "#e15759", "#b07aa1",
+ "#76b7b2", "#ff9da7", "#9c755f", "#bab0ac", "#edc948",
+ "#af7aa1", "#86b7d9", "#f08e2b", "#c75a5a", "#9e755f",
+ "#babbac", "#edc938", "#4979a7", "#59a13f", "#e25749",
+];
+
+// Generate a shade of a base colour by varying lightness (HSL interpolation)
+export function shadeOfColor(
+ hex: string, index: number, total: number, alpha: number = 1,
+): string { /* ... */ }
+
+// Get a readable (light or dark) text colour for a given background hex
+export function textColorForBackground(hex: string): string { /* ... */ }
+```
+
 ### `computeGapRuns` — `client/src/utils/gaps.ts`
 
 Used by Plot H. Pure function, fully unit-testable.
@@ -833,6 +922,7 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.test.{ts,tsx}'],
+    globals: true,
   },
   resolve: {
     alias: { '@shared': resolve(__dirname, '../shared') },
@@ -861,62 +951,92 @@ afterAll(()   => server.close());
 
 ```typescript
 // client/tests/handlers.ts
-import { http, HttpResponse } from 'msw';
-import type { SymbolSummaryRow, GapStatsRow, SymbolCategory } from '@shared/types';
+import { http, HttpResponse } from "msw";
+import type {
+ SymbolSummaryRow,
+ GapStatsRow,
+ SymbolCategory,
+} from "@shared/types";
 
-const symbolSummaryFixture: SymbolSummaryRow[] = [
-  { symbol: 'spy',  total_dates: 963, dates_present: 944, coverage_rate: 0.98,
-    all_ohlcv_dates_present: false, scan_count: 278, scan_count_no_gaps: 261 },
-  { symbol: 'qqq',  total_dates: 963, dates_present: 944, coverage_rate: 0.98,
-    all_ohlcv_dates_present: false, scan_count: 278, scan_count_no_gaps: 270 },
-  { symbol: 'nugt', total_dates: 800, dates_present: 0,   coverage_rate: 0,
-    all_ohlcv_dates_present: false, scan_count: 316, scan_count_no_gaps: 0 },
+// Fixtures are exported so individual tests can reference them
+export const symbolSummaryFixture: SymbolSummaryRow[] = [
+ {
+  symbol: "spy", total_dates: 963, dates_present: 944,
+  coverage_rate: 0.98, all_ohlcv_dates_present: false,
+  scan_count: 278, scan_count_no_gaps: 261,
+ },
+ {
+  symbol: "qqq", total_dates: 963, dates_present: 944,
+  coverage_rate: 0.98, all_ohlcv_dates_present: false,
+  scan_count: 278, scan_count_no_gaps: 270,
+ },
+ {
+  symbol: "nugt", total_dates: 800, dates_present: 0,
+  coverage_rate: 0, all_ohlcv_dates_present: false,
+  scan_count: 316, scan_count_no_gaps: 0,
+ },
 ];
 
-const gapStatsFixture: GapStatsRow[] = [
-  { symbol: 'spy',  longest_gap: 3,   n_gaps: 2, mean_gap_length: 1.5 },
-  { symbol: 'qqq',  longest_gap: 2,   n_gaps: 3, mean_gap_length: 1.2 },
-  { symbol: 'nugt', longest_gap: 800, n_gaps: 1, mean_gap_length: 800 },
+export const gapStatsFixture: GapStatsRow[] = [
+ { symbol: "spy", longest_gap: 3, n_gaps: 2, mean_gap_length: 1.5 },
+ { symbol: "qqq", longest_gap: 2, n_gaps: 3, mean_gap_length: 1.2 },
+ { symbol: "nugt", longest_gap: 800, n_gaps: 1, mean_gap_length: 800 },
 ];
 
-const categoriesFixture: SymbolCategory[] = [
-  { symbol: 'nugt', sector: 'Manufacturing',                sub_sector: 'Chemical Manufacturing' },
-  { symbol: 'spy',  sector: 'Finance and Insurance',         sub_sector: 'Funds, Trusts, and Other Financial Vehicles' },
-  { symbol: 'qqq',  sector: 'Finance and Insurance',         sub_sector: 'Securities and Commodity Exchanges' },
+export const categoriesFixture: SymbolCategory[] = [
+ { symbol: "nugt", sector: "Manufacturing", sub_sector: "Chemical Manufacturing" },
+ { symbol: "spy", sector: "Finance and Insurance", sub_sector: "Funds, Trusts, and Other Financial Vehicles" },
+ { symbol: "qqq", sector: "Finance and Insurance", sub_sector: "Securities and Commodity Exchanges" },
 ];
 
-const PRE_VALUES = ['1w','2w','4w','12w','24w'];
-const POST_VALUES = ['1d','2d','3d','1w','2w'];
+// Fixtures also provide window data for the useAvailableWindows / useInitializeWindows hooks
+export const windowsFixture = {
+ preOffsets: ["1w", "2w", "4w", "12w", "24w"],
+ postOffsets: ["1d", "2d", "3d", "1w", "2w"],
+ defaultPre: "24w",
+ defaultPost: "1d",
+};
+
+export const narrowWindowsFixture = {
+ preOffsets: ["1w", "2w", "4w"],
+ postOffsets: ["1d", "2d", "3d", "1w", "2w"],
+ defaultPre: "4w",
+ defaultPost: "1d",
+};
+
+const PRE_VALUES = ["1w", "2w", "4w", "12w", "24w"];
+const POST_VALUES = ["1d", "2d", "3d", "1w", "2w"];
 
 function validConfig(url: string): boolean {
-  const p = new URL(url).searchParams;
-  const pre = p.get('pre');
-  const post = p.get('post');
-  const validPre = pre && pre !== 'null' && PRE_VALUES.includes(pre);
-  const validPost = post && post !== 'null' && POST_VALUES.includes(post);
-  return !!(validPre || validPost);
+ const p = new URL(url).searchParams;
+ const pre = p.get("pre");
+ const post = p.get("post");
+ const validPre = pre && pre !== "null" && PRE_VALUES.includes(pre);
+ const validPost = post && post !== "null" && POST_VALUES.includes(post);
+ return !!(validPre || validPost);
 }
 
 export const handlers = [
-  http.get('/api/symbol-summary', ({ request }) => {
-    if (!validConfig(request.url))
-      return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
-    return HttpResponse.json(symbolSummaryFixture);
-  }),
-  http.get('/api/gap-stats', ({ request }) => {
-    if (!validConfig(request.url))
-      return HttpResponse.json({ error: 'invalid window config' }, { status: 400 });
-    return HttpResponse.json(gapStatsFixture);
-  }),
-  http.get('/api/categories', () => HttpResponse.json(categoriesFixture)),
-  http.get('/api/presence', () => HttpResponse.json([])),
-  http.post('/api/presence', () => HttpResponse.json([])),
-  http.get('/api/scan-intervals', () => HttpResponse.json([])),
-  http.post('/api/scan-intervals', () => HttpResponse.json([])),
-  http.get('/api/outside-window', () => HttpResponse.json([])),
-  http.post('/api/outside-window', () => HttpResponse.json([])),
-  http.get('/api/year-month-coverage', () => HttpResponse.json([])),
-  http.post('/api/year-month-coverage', () => HttpResponse.json([])),
+ http.get("/api/windows", () => HttpResponse.json(windowsFixture)),
+ http.get("/api/symbol-summary", ({ request }) => {
+  if (!validConfig(request.url))
+   return HttpResponse.json({ error: "invalid window config" }, { status: 400 });
+  return HttpResponse.json(symbolSummaryFixture);
+ }),
+ http.get("/api/gap-stats", ({ request }) => {
+  if (!validConfig(request.url))
+   return HttpResponse.json({ error: "invalid window config" }, { status: 400 });
+  return HttpResponse.json(gapStatsFixture);
+ }),
+ http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
+ http.get("/api/presence", () => HttpResponse.json([])),
+ http.post("/api/presence", () => HttpResponse.json([])),
+ http.get("/api/scan-intervals", () => HttpResponse.json([])),
+ http.post("/api/scan-intervals", () => HttpResponse.json([])),
+ http.get("/api/outside-window", () => HttpResponse.json([])),
+ http.post("/api/outside-window", () => HttpResponse.json([])),
+ http.get("/api/year-month-coverage", () => HttpResponse.json([])),
+ http.post("/api/year-month-coverage", () => HttpResponse.json([])),
 ];
 ```
 
@@ -971,11 +1091,11 @@ it('updates gap percentage when threshold input changes', async () => {
 
 | Folder | Files |
 |--------|-------|
-| `client/tests/utils/` | `gaps.test.ts`, `timeline.test.ts`, `heatmap.test.ts`, `coverageByMonth.test.ts`, `coverageGradient.test.ts`, `windowConfig.test.ts` |
+| `client/tests/utils/` | `gaps.test.ts`, `timeline.test.ts`, `heatmap.test.ts`, `coverageByMonth.test.ts`, `coverageGradient.test.ts`, `windowConfig.test.ts`, `sectorPalette.test.ts` |
 | `client/tests/store/` | `filterStore.test.ts` |
 | `client/tests/api/` | `client.test.ts` |
-| `client/tests/components/` | `GlobalStats.test.tsx`, `PresenceTimeline.test.tsx`, `ScanIntervalBar.test.tsx`, `Sidebar.test.tsx` |
-| `client/tests/hooks/` | `useActiveSymbol.test.ts`, `useGapStats.test.tsx`, `useSymbolSummary.test.tsx` |
+| `client/tests/components/` | `GlobalStats.test.tsx`, `PresenceTimeline.test.tsx`, `ScanIntervalBar.test.tsx`, `Sidebar.test.tsx`, `OverviewTab.test.tsx`, `RollingCoverage.test.tsx` |
+| `client/tests/hooks/` | `useActiveSymbol.test.ts`, `useGapStats.test.tsx`, `useSymbolSummary.test.tsx`, `useAvailableWindows.test.tsx`, `useInitializeWindows.test.tsx` |
 | `client/tests/` | `smoke.test.tsx`, `setup.ts`, `mswServer.ts`, `handlers.ts` |
 
 **What to test per component/hook:**
@@ -1008,28 +1128,25 @@ export default defineConfig({
 // tests/e2e/app.spec.ts
 import { test, expect } from '@playwright/test';
 
-test('switching pre-scan window updates GlobalStats expected days', async ({ page }) => {
+test('switching window updates GlobalStats expected days', async ({ page }) => {
   await page.goto('/');
-  await page.waitForSelector('[data-testid="global-stats"]');
+  await page.waitForSelector('[data-testid="expected-days"]');
   const before = await page.textContent('[data-testid="expected-days"]');
 
-  await page.selectOption('[data-testid="pre-select"]', '1w');
+  await page.selectOption('[data-testid="window-select"]', '1w');
   await page.waitForFunction(
-    (prev) => document.querySelector('[data-testid="expected-days"]')?.textContent !== prev,
-    before
+    (prev) =>
+      document.querySelector('[data-testid="expected-days"]')?.textContent !== prev,
+    before,
   );
   expect(await page.textContent('[data-testid="expected-days"]')).not.toBe(before);
 });
 
-test('clicking a symbol in Plot D adds it to the timeline', async ({ page }) => {
+test('tabs are reachable and the Compare tab renders', async ({ page }) => {
   await page.goto('/');
   await page.waitForSelector('[data-testid="tab-overview"]');
-  await page.click('[data-testid="tab-overview"]');
-  // Click the first bar in Plot D (rank bar chart)
-  await page.click('[data-testid="plot-d"] .bars .point:first-child');
-  await page.click('[data-testid="tab-symbol"]');
-  // Timeline should now be visible
-  await expect(page.locator('[data-testid="plot-e"]')).toBeVisible();
+  await page.click('[data-testid="tab-compare"]');
+  await expect(page.locator('[data-testid="plot-l"]')).toBeVisible();
 });
 ```
 

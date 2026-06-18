@@ -40,6 +40,7 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 - Aggregate/scoped queries (symbol-summary, gap-stats, ym-coverage, categories) use `cached()` with `stdTTL: 0` (never expire).
 - **Note:** `POST /api/year-month-coverage` (the symbol-filtered variant) is **not cached** per-request — the route explicitly skips the response cache. TanStack Query on the client memoizes by query key, so repeat lookups with the same symbol set are still cheap.
 - Symbol-specific endpoints (presence, scan-intervals, outside-window) are **not cached**.
+- POST variants for scan-intervals and outside-window **require** a `symbols` array in the body (returns 400 if absent). GET variants accept optional symbols (omit to fetch all).
 - Do not change cache TTL — parquet data is read-only for the server lifetime.
 
 ### Testing layers
@@ -54,11 +55,13 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 ## Build & dev commands
 
 ```bash
-npm install           # installs all workspace deps (server + client)
-npm run dev           # starts Express :3001 + Vite :5173 concurrently
-npm run test          # server unit tests → client unit tests
-npm run test:e2e      # Playwright E2E (requires both servers)
-npm run build         # vite build for production
+npm install               # installs all workspace deps (server + client)
+npm run dev               # generates windows + starts Express :3001 + Vite :5173
+npm run test              # generates windows + server unit tests → client unit tests
+npm run test:e2e          # generates windows + Playwright E2E (requires both servers)
+npm run build             # generates windows + vite build for production
+npm run generate:windows  # regenerate shared/windows.generated.ts from disk offsets
+npm run generate:demo     # regenerate demo-data/ parquet files
 ```
 
 > **Config file:** `server.config.json` is read at server startup. Changes require a server restart to take effect.

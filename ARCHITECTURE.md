@@ -86,6 +86,10 @@ All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data
 |-----|---------|---------|
 | `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory for all per-offset parquet tables |
 | `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry/sector classification table |
+| `demoDataDir` | `"demo-data"` | (Optional) Demo data directory; defaults to `"demo-data"` |
+| `host` | `"127.0.0.1"` | Express listen host |
+| `port` | `3001` | Express listen port |
+| `clientDistDir` | `"client/dist"` | Production static build directory |
 
 All paths in the config file are relative to the project root (`ohlcv_missing_viz/`). The `prePath()` and `postPath()` helpers in `server/src/db.ts` resolve against `ohlcvGapOutputDir`; `categoriesParquetPath` resolves against `categoriesParquet`. See `server/src/config.ts` for the loader implementation.
 
@@ -325,6 +329,7 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 | Method | Route | Query params / Body | Response type | Cached |
 |--------|-------|---------------------|---------------|--------|
 | GET | `/api/health` | — | `{ status: string }` | No |
+| GET | `/api/windows` | — | `AvailableWindows` | No |
 | GET | `/api/symbol-summary` | `pre`, `post` (query) | `SymbolSummaryRow[]` | Yes |
 | GET | `/api/gap-stats` | `pre`, `post` (query) | `GapStatsRow[]` | Yes |
 | GET | `/api/year-month-coverage` | `pre`, `post` (query) | `YearMonthCoverageRow[]` | Yes |
@@ -332,9 +337,9 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 | GET | `/api/presence` | `pre`, `post`, `symbols` (query, required) | `PresenceRow[]` | No |
 | POST | `/api/presence` | `pre`, `post` (query); `symbols` (JSON body, required) | `PresenceRow[]` | No |
 | GET | `/api/scan-intervals` | `pre`, `post`, `symbols` (query, optional) | `ScanIntervalRow[]` | No |
-| POST | `/api/scan-intervals` | `pre`, `post` (query); `symbols` (JSON body, optional) | `ScanIntervalRow[]` | No |
+| POST | `/api/scan-intervals` | `pre`, `post` (query); `symbols` (JSON body, **required**) | `ScanIntervalRow[]` | No |
 | GET | `/api/outside-window` | `pre`, `post`, `symbols` (query, optional) | `OutsideWindowRow[]` | No |
-| POST | `/api/outside-window` | `pre`, `post` (query); `symbols` (JSON body, optional) | `OutsideWindowRow[]` | No |
+| POST | `/api/outside-window` | `pre`, `post` (query); `symbols` (JSON body, **required**) | `OutsideWindowRow[]` | No |
 | GET | `/api/categories` | — | `SymbolCategory[]` | Yes |
 
 - `GET /api/windows` returns the set of discovered pre-scan and post-scan offsets from disk. This endpoint has no caching and no window parameters. All other endpoints validate their `pre`/`post` params against this set.
@@ -345,7 +350,7 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 - Endpoints accept symbols in one of two ways:
   - **GET variants** — `symbols` as a comma-separated query parameter string (e.g. `?symbols=spy,qqq`). Suitable for small symbol lists.
   - **POST variants** — `symbols` in the JSON request body as a string array. Required when the symbol list may exceed URL header limits (e.g. bin-click or lasso selections with hundreds of tickers).
-  - When **required** (presence), an empty or absent value returns 400. When **optional** (scan-intervals, outside-window, year-month-coverage POST), omitting it returns data for all symbols.
+  - When **required** (presence), an empty or absent value returns 400. When **optional** (scan-intervals GET, outside-window GET, year-month-coverage POST), omitting it returns data for all symbols. POST variants for scan-intervals and outside-window **require** symbols (returns 400 if absent).
 - All dates in responses are serialized as `'YYYY-MM-DD'` strings.
 - Cached endpoints are keyed by `windowConfigKey(config)` and computed once per server lifetime (TTL = 0 in node-cache). The `POST /api/year-month-coverage` variant is **not cached** (TanStack Query memoizes by key on the client).
 
@@ -370,7 +375,11 @@ ohlcv_missing_viz/
 │   │   ├── index.ts
 │   │   ├── db.ts
 │   │   ├── cache.ts
+│   │   ├── config.ts
+│   │   ├── windows.ts                     ← window discovery (discoverWindows)
+│   │   ├── startupSource.ts               ← data source selection (real/demo/none)
 │   │   ├── routes/
+│   │   │   ├── windows.ts                 ← GET /api/windows
 │   │   │   ├── coverage.ts
 │   │   │   ├── gaps.ts
 │   │   │   ├── presence.ts
@@ -387,15 +396,20 @@ ohlcv_missing_viz/
 │   └── tests/
 │       ├── fixtures/
 │       │   ├── generate.ts
+│       │   ├── test-config.json
 │       │   ├── offset_-1w/*.parquet
 │       │   ├── offset_1d/*.parquet
 │       │   ├── tiny_24w_presence.parquet
 │       │   ├── tiny_24w_presence_with_error.parquet
 │       │   ├── tiny_24w_scans.parquet
 │       │   └── tiny_24w_summary.parquet
+│       ├── helpers/
+│       │   └── useFixtureConfig.ts
 │       ├── cache.test.ts
 │       ├── db.test.ts
 │       ├── smoke.test.ts
+│       ├── config.test.ts
+│       ├── windows.test.ts
 │       ├── queries/
 │       │   ├── symbolSummary.test.ts
 │       │   ├── gapStats.test.ts
@@ -404,7 +418,9 @@ ohlcv_missing_viz/
 │       └── routes/
 │           ├── coverage.test.ts
 │           ├── gaps.test.ts
-│           └── categories.test.ts
+│           ├── categories.test.ts
+│           ├── windows.test.ts
+│           └── autofallback.test.ts
 ├── client/
 │   ├── package.json
 │   ├── tsconfig.json
@@ -422,7 +438,8 @@ ohlcv_missing_viz/
 │   │   │   ├── timeline.ts
 │   │   │   ├── heatmap.ts
 │   │   │   ├── coverageGradient.ts
-│   │   │   └── coverageByMonth.ts
+│   │   │   ├── coverageByMonth.ts
+│   │   │   └── sectorPalette.ts
 │   │   ├── hooks/
 │   │   │   ├── useSymbolSummary.ts
 │   │   │   ├── useGapStats.ts
@@ -432,6 +449,8 @@ ohlcv_missing_viz/
 │   │   │   ├── useYearMonthCoverage.ts
 │   │   │   ├── useCategories.ts
 │   │   │   ├── useGlobalStats.ts
+│   │   │   ├── useAvailableWindows.ts
+│   │   │   ├── useInitializeWindows.ts
 │   │   │   ├── useActiveSymbol.ts
 │   │   │   ├── useOrderedSelectedSymbols.ts
 │   │   │   └── useSymbolTabDateRange.ts
@@ -474,23 +493,29 @@ ohlcv_missing_viz/
 │       │   ├── heatmap.test.ts
 │       │   ├── coverageByMonth.test.ts
 │       │   ├── coverageGradient.test.ts
-│       │   └── windowConfig.test.ts
+│       │   ├── windowConfig.test.ts
+│       │   └── sectorPalette.test.ts
 │       ├── components/
 │       │   ├── GlobalStats.test.tsx
 │       │   ├── PresenceTimeline.test.tsx
 │       │   ├── ScanIntervalBar.test.tsx
-│       │   └── Sidebar.test.tsx
+│       │   ├── Sidebar.test.tsx
+│       │   ├── OverviewTab.test.tsx
+│       │   └── RollingCoverage.test.tsx
 │       └── hooks/
 │           ├── useActiveSymbol.test.ts
 │           ├── useGapStats.test.tsx
-│           └── useSymbolSummary.test.tsx
+│           ├── useSymbolSummary.test.tsx
+│           ├── useAvailableWindows.test.tsx
+│           └── useInitializeWindows.test.tsx
 ├── tests/
 │   └── e2e/
 │       └── app.spec.ts
-├── (reads industry parquet froeads industry parquet from sibling pipeline)"]}]
 ├── reports/
 │   └── month_end_gaps.txt
 ├── scripts/
+│   ├── generate-demo-data.mjs            ← demo parquet generator
+│   ├── generate-window-types.mjs         ← window offset type generator
 │   └── month_end_gaps.py
 └── docs/
     └── research/
@@ -508,12 +533,16 @@ ohlcv_missing_viz/
 {
   "name": "coverage-explorer",
   "private": true,
+  "version": "1.0.0",
   "workspaces": ["server", "client"],
   "scripts": {
-    "dev":      "concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
-    "test":     "npm run test -w server && npm run test -w client",
-    "test:e2e": "playwright test",
-    "build":    "npm run build -w client"
+    "generate:windows":    "node scripts/generate-window-types.mjs",
+    "generate:demo":       "node scripts/generate-demo-data.mjs",
+    "test:check-generated": "node scripts/generate-window-types.mjs && git diff --exit-code shared/windows.generated.ts",
+    "dev":      "npm run generate:windows && concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
+    "test":     "npm run generate:windows && npm run test -w server && npm run test -w client",
+    "test:e2e": "npm run generate:windows && playwright test",
+    "build":    "npm run generate:windows && npm run build -w client"
   },
   "devDependencies": {
     "@playwright/test": "^1.45.0",
@@ -525,10 +554,13 @@ ohlcv_missing_viz/
 `shared/` is not a workspace package — it is a plain directory imported via the `@shared` path alias defined in each `tsconfig.json`. Both workspace `tsconfig.json` files must include `"../shared/**/*"` in their `include` array.
 
 ```bash
-npm install       # installs all workspace dependencies
-npm run dev       # starts Express :3001 and Vite :5173
-npm run test      # backend then frontend unit tests
-npm run test:e2e  # Playwright (requires both servers running)
+npm install         # installs all workspace dependencies
+npm run dev         # generates window types → starts Express :3001 and Vite :5173
+npm run test        # generates window types → backend then frontend unit tests
+npm run test:e2e    # generates window types → Playwright (requires both servers running)
+npm run build       # generates window types → vite build
+npm run generate:windows   # regenerate shared/windows.generated.ts from disk
+npm run generate:demo      # regenerate demo-data/ parquet files
 ```
 
 ---
@@ -539,6 +571,7 @@ npm run test:e2e  # Playwright (requires both servers running)
 |-------|----------|--------|--------------|
 | SQL query tests | `server/tests/queries/` | Vitest (Node.js) | `@duckdb/node-api`, fixture parquets |
 | HTTP route tests | `server/tests/routes/` | Vitest (Node.js) | `supertest` |
+| Module/utility tests | `server/tests/` | Vitest (Node.js) | config, window discovery, cache |
 | Component/hook tests | `client/tests/` | Vitest (jsdom) | `@testing-library/react`, `msw` |
 | E2E tests | `tests/e2e/` | Playwright | `@playwright/test` |
 
