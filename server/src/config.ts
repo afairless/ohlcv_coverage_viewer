@@ -8,9 +8,10 @@ import { resolve, dirname } from "path";
 export interface ServerConfig {
 	ohlcvGapOutputDir: string;
 	categoriesParquet: string;
+	clientDistDir?: string;
+	demoDataDir?: string;
 	host: string;
 	port: number;
-	clientDistDir?: string;
 }
 
 const REQUIRED_KEYS: (keyof ServerConfig)[] = [
@@ -20,7 +21,7 @@ const REQUIRED_KEYS: (keyof ServerConfig)[] = [
 	"port",
 ];
 
-const PATH_KEYS: (keyof ServerConfig)[] = [
+const OPTIONAL_PATH_KEYS: (keyof ServerConfig)[] = [
 	"ohlcvGapOutputDir",
 	"categoriesParquet",
 ];
@@ -144,12 +145,12 @@ function loadConfig(): void {
 	// Resolve project root for path resolution
 	const root = findProjectRoot(__dirname);
 
-	// Validate path keys exist on disk
-	for (const key of PATH_KEYS) {
+	// Warn for optional path keys that don't exist on disk (e.g. demo fallback)
+	for (const key of OPTIONAL_PATH_KEYS) {
 		const resolvedPath = resolve(root, String(parsed[key]));
 		if (!existsSync(resolvedPath)) {
-			throw new Error(
-				`Config path "${key}" resolved to "${resolvedPath}" — not found.`,
+			console.warn(
+				`Config path "${key}" resolved to "${resolvedPath}" — not found. Will fall back to demo data if available.`,
 			);
 		}
 	}
@@ -157,12 +158,16 @@ function loadConfig(): void {
 	_config = {
 		ohlcvGapOutputDir: String(parsed["ohlcvGapOutputDir"]),
 		categoriesParquet: String(parsed["categoriesParquet"]),
-		host: String(parsed["host"]),
-		port: Number(parsed["port"]),
 		clientDistDir:
 			parsed["clientDistDir"] !== undefined
 				? String(parsed["clientDistDir"])
 				: undefined,
+		demoDataDir:
+			parsed["demoDataDir"] !== undefined
+				? String(parsed["demoDataDir"])
+				: undefined,
+		host: String(parsed["host"]),
+		port: Number(parsed["port"]),
 	};
 
 	_configBaseDir = root;
@@ -229,6 +234,16 @@ export function postPath(post: string, table: string): string {
 export function getCategoriesParquetPath(): string {
 	ensureLoaded();
 	return resolve(_configBaseDir, _config!.categoriesParquet);
+}
+
+/**
+ * Resolves the demo data directory path.
+ * Defaults to "demo-data" (relative to project root) when not set in config.
+ */
+export function getDemoDataDir(): string {
+	ensureLoaded();
+	const demoDir = _config!.demoDataDir ?? "demo-data";
+	return resolve(_configBaseDir, demoDir);
 }
 
 /**

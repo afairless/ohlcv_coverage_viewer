@@ -7,6 +7,7 @@ import {
 	postPath,
 	getServerConfig,
 	getConfigBaseDir,
+	getDemoDataDir,
 } from "../src/config";
 import { categoriesParquetPath } from "../src/db";
 
@@ -108,6 +109,76 @@ describe("config loader", () => {
 				"ohlcv_present_by_date_df.parquet",
 			),
 		);
+	});
+
+	it("does not throw when an optional path key is missing from disk", () => {
+		const tempConfig = path.resolve(
+			__dirname,
+			"fixtures/_temp_missing_path.json",
+		);
+		try {
+			fs.writeFileSync(
+				tempConfig,
+				JSON.stringify({
+					ohlcvGapOutputDir: "server/tests/fixtures/nonexistent",
+					categoriesParquet:
+						"server/tests/fixtures/nonexistent/symbol_industry_df.parquet",
+					host: "127.0.0.1",
+					port: 3001,
+				}),
+			);
+
+			process.env["CONFIG_PATH"] = tempConfig;
+			reloadConfig();
+			// Should reach here without throwing
+			const cfg = getServerConfig();
+			expect(cfg.ohlcvGapOutputDir).toBe(
+				"server/tests/fixtures/nonexistent",
+			);
+		} finally {
+			try {
+				fs.unlinkSync(tempConfig);
+			} catch {
+				// ignore cleanup errors
+			}
+		}
+	});
+
+	it("getDemoDataDir resolves to default demo-data directory when not set", () => {
+		const demoDir = getDemoDataDir();
+		expect(path.isAbsolute(demoDir)).toBe(true);
+		expect(demoDir).toContain("demo-data");
+	});
+
+	it("getDemoDataDir resolves to configured value when set", () => {
+		const tempConfig = path.resolve(
+			__dirname,
+			"fixtures/_temp_demo_dir.json",
+		);
+		try {
+			fs.writeFileSync(
+				tempConfig,
+				JSON.stringify({
+					ohlcvGapOutputDir: "server/tests/fixtures",
+					categoriesParquet:
+						"server/tests/fixtures/tiny_24w_summary.parquet",
+					demoDataDir: "custom-demo",
+					host: "127.0.0.1",
+					port: 3001,
+				}),
+			);
+
+			process.env["CONFIG_PATH"] = tempConfig;
+			reloadConfig();
+			const demoDir = getDemoDataDir();
+			expect(demoDir).toContain("custom-demo");
+		} finally {
+			try {
+				fs.unlinkSync(tempConfig);
+			} catch {
+				// ignore cleanup errors
+			}
+		}
 	});
 
 	it("getConfigBaseDir returns an absolute path", () => {

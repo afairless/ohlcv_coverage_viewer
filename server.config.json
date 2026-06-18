@@ -3,5 +3,6 @@
   "categoriesParquet": "../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet",
   "host": "127.0.0.1",
   "port": 3001,
-  "clientDistDir": "client/dist"
+  "clientDistDir": "client/dist",
+  "demoDataDir": "demo-data"
 }
