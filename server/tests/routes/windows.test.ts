@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "fs";
 import { resolve } from "path";
 import { app } from "../../src/index";
 import { reloadConfig } from "../../src/config";
+import { reloadStartupSource } from "../../src/startupSource";
 import { clearWindowsCache } from "../../src/windows";
 
 async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
@@ -21,6 +22,7 @@ async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
 	writeFileSync(configPath, JSON.stringify(config));
 	process.env["CONFIG_PATH"] = configPath;
 	reloadConfig();
+	reloadStartupSource();
 	clearWindowsCache();
 	try {
 		await fn();
@@ -39,6 +41,8 @@ function createOffsetDirs(baseDir: string, dirs: string[]) {
 describe("GET /api/windows", () => {
 	afterEach(() => {
 		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+		reloadStartupSource();
 		clearWindowsCache();
 	});
 
