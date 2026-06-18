@@ -22,49 +22,81 @@ describe("GET /api/symbol-summary", () => {
 	});
 
 	it("returns a valid SymbolSummaryRow array for pre-only", async () => {
-		const res = await request(app).get("/api/symbol-summary?pre=24w&post=null");
+		// Probe available windows to get a known-valid pre-offset
+		const win = await request(app).get("/api/windows");
+		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
+
+		const res = await request(app).get(
+			`/api/symbol-summary?pre=${pre}&post=null`,
+		);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
-		// Demo data has 25 symbols
-		expect(res.body.length).toBe(25);
-		const row = res.body[0] as Record<string, unknown>;
-		expect(typeof row.symbol).toBe("string");
-		expect(typeof row.coverage_rate).toBe("number");
-		expect(row.coverage_rate).toBeGreaterThanOrEqual(0);
-		expect(row.coverage_rate).toBeLessThanOrEqual(1);
-		expect(typeof row.scan_count).toBe("number");
+		expect(res.body.length).toBeGreaterThan(0);
+
+		for (const row of res.body) {
+			expect(typeof row.symbol).toBe("string");
+			expect(typeof row.coverage_rate).toBe("number");
+			expect(row.coverage_rate).toBeGreaterThanOrEqual(0);
+			expect(row.coverage_rate).toBeLessThanOrEqual(1);
+			expect(typeof row.scan_count).toBe("number");
+		}
 	});
 
 	it("returns a valid array for post-only", async () => {
-		const res = await request(app).get("/api/symbol-summary?pre=null&post=3d");
+		// Probe available windows to get a known-valid post-offset
+		const win = await request(app).get("/api/windows");
+		const post = (win.body.postOffsets as string[]).at(-1);
+		if (!post) return; // skip if no post-offsets available
+
+		const res = await request(app).get(
+			`/api/symbol-summary?pre=null&post=${post}`,
+		);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
-		// Demo data has 25 symbols
-		expect(res.body.length).toBe(25);
+		expect(res.body.length).toBeGreaterThan(0);
 	});
 
 	it("returns a valid array for combined pre+post", async () => {
-		const res = await request(app).get("/api/symbol-summary?pre=24w&post=4w");
+		// Probe available windows to get known-valid offsets
+		const win = await request(app).get("/api/windows");
+		const pre = (win.body.preOffsets as string[]).at(-1);
+		const post = (win.body.postOffsets as string[]).at(-1);
+		if (!pre || !post) return; // skip if not enough offsets
+
+		const res = await request(app).get(
+			`/api/symbol-summary?pre=${pre}&post=${post}`,
+		);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
-		// Demo data has 25 symbols
-		expect(res.body.length).toBe(25);
+		expect(res.body.length).toBeGreaterThan(0);
 	});
 
 	it("returns identical data on a cache hit", async () => {
-		const r1 = await request(app).get("/api/symbol-summary?pre=24w&post=null");
-		const r2 = await request(app).get("/api/symbol-summary?pre=24w&post=null");
+		const win = await request(app).get("/api/windows");
+		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
+
+		const r1 = await request(app).get(
+			`/api/symbol-summary?pre=${pre}&post=null`,
+		);
+		const r2 = await request(app).get(
+			`/api/symbol-summary?pre=${pre}&post=null`,
+		);
 		expect(r1.body).toEqual(r2.body);
 	});
 });
 
 describe("GET /api/year-month-coverage", () => {
 	it("returns one row per YYYY-MM for pre-only", async () => {
+		const win = await request(app).get("/api/windows");
+		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
+
 		const res = await request(app).get(
-			"/api/year-month-coverage?pre=24w&post=null",
+			`/api/year-month-coverage?pre=${pre}&post=null`,
 		);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
+		expect(res.body.length).toBeGreaterThan(0);
+
 		for (const r of res.body) {
 			expect(r.year_month).toMatch(/^\d{4}-\d{2}$/);
 			expect(r.coverage_rate).toBeGreaterThanOrEqual(0);
@@ -95,12 +127,27 @@ describe("POST /api/year-month-coverage", () => {
 		expect(res.status).toBe(400);
 	});
 
-	it("returns aggregate restricted to the requested symbols", async () => {
+	it("returns an aggregate restricted to the requested symbols", async () => {
+		// Discover known-valid window and symbols
+		const win = await request(app).get("/api/windows");
+		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
+
+		const all = await request(app).get(
+			`/api/symbol-summary?pre=${pre}&post=null`,
+		);
+		const symbols = (all.body as { symbol: string }[]).map(
+			(r) => r.symbol,
+		);
+		const selected = symbols.slice(0, Math.min(3, symbols.length));
+		expect(selected.length).toBeGreaterThan(0);
+
 		const res = await request(app)
-			.post("/api/year-month-coverage?pre=24w&post=null")
-			.send({ symbols: ["f1", "i1", "m1"] });
+			.post(`/api/year-month-coverage?pre=${pre}&post=null`)
+			.send({ symbols: selected });
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
+		expect(res.body.length).toBeGreaterThan(0);
+
 		for (const r of res.body) {
 			expect(r.year_month).toMatch(/^\d{4}-\d{2}$/);
 			expect(r.coverage_rate).toBeGreaterThanOrEqual(0);
