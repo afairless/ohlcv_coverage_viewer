@@ -3,7 +3,7 @@ import type {
   SymbolSummaryRow,
   GapStatsRow,
   PresenceRow,
-  ScanIntervalRow,
+  SymbolEventRow,
   OutsideWindowRow,
   YearMonthCoverageRow,
   SymbolCategory,
@@ -47,10 +47,10 @@ export const api = {
   presence: (cfg: WindowConfig, symbols: string[]) =>
     postJson<PresenceRow[]>(`/api/presence?${windowConfigKey(cfg)}`, { symbols }),
 
-  scanIntervals: (cfg: WindowConfig, symbols?: string[]) =>
+  symbolEvents: (cfg: WindowConfig, symbols?: string[]) =>
     symbols
-      ? postJson<ScanIntervalRow[]>(`/api/scan-intervals?${windowConfigKey(cfg)}`, { symbols })
-      : get<ScanIntervalRow[]>(`/api/scan-intervals?${windowConfigKey(cfg)}`),
+      ? postJson<SymbolEventRow[]>(`/api/symbol-events?${windowConfigKey(cfg)}`, { symbols })
+      : get<SymbolEventRow[]>(`/api/symbol-events?${windowConfigKey(cfg)}`),
 
   outsideWindow: (cfg: WindowConfig, symbols?: string[]) =>
     symbols
