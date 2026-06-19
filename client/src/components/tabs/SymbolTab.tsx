@@ -76,27 +76,27 @@ const COLUMNS: {
       r.summary ? r.summary.total_dates.toLocaleString() : DASH,
   },
   {
-    id: 'scan_intervals',
-    label: '# Scan Intervals',
+    id: 'symbol_event_count',
+    label: '# Symbol Events',
     align: 'right',
     render: (r) =>
-      r.summary ? r.summary.scan_count.toLocaleString() : DASH,
+      r.summary ? r.summary.symbol_event_count.toLocaleString() : DASH,
   },
   {
-    id: 'scan_no_gaps',
-    label: '# Scan Intervals with No Gaps',
+    id: 'symbol_event_count_no_gaps',
+    label: '# Symbol Events with No Gaps',
     align: 'right',
     render: (r) =>
-      r.summary ? r.summary.scan_count_no_gaps.toLocaleString() : DASH,
+      r.summary ? r.summary.symbol_event_count_no_gaps.toLocaleString() : DASH,
   },
   {
-    id: 'scan_no_gaps_pct',
-    label: '% Scan Intervals with No Gaps',
+    id: 'symbol_event_no_gaps_pct',
+    label: '% Symbol Events with No Gaps',
     align: 'right',
     render: (r) => {
       const s = r.summary;
-      if (!s || s.scan_count === 0) return DASH;
-      return ((s.scan_count_no_gaps / s.scan_count) * 100).toFixed(1);
+      if (!s || s.symbol_event_count === 0) return DASH;
+      return ((s.symbol_event_count_no_gaps / s.symbol_event_count) * 100).toFixed(1);
     },
   },
   {

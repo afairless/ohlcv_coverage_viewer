@@ -16,7 +16,7 @@ export function OverviewTab() {
 	const { data: cats } = useCategories();
 	const selectedCategories = useFilterStore((s) => s.selectedCategories);
 	const coverageRange = useFilterStore((s) => s.coverageRange);
-	const scanIntervalsRange = useFilterStore((s) => s.scanIntervalsRange);
+	const symbolEventCountRange = useFilterStore((s) => s.symbolEventCountRange);
 
 	const filtered = useMemo(() => {
 		if (!rows) return [];
@@ -36,13 +36,13 @@ export function OverviewTab() {
 				if (!sc || !selectedCategories.some((c) => sc.has(c))) return false;
 			}
 			if (
-				r.scan_count < scanIntervalsRange[0] ||
-				r.scan_count > scanIntervalsRange[1]
+				r.symbol_event_count < symbolEventCountRange[0] ||
+				r.symbol_event_count > symbolEventCountRange[1]
 			)
 				return false;
 			return true;
 		});
-	}, [rows, cats, selectedCategories, coverageRange, scanIntervalsRange]);
+	}, [rows, cats, selectedCategories, coverageRange, symbolEventCountRange]);
 
 	const gapSymbols = useMemo(
 		() => new Set(filtered.map((r) => r.symbol)),

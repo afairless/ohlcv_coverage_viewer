@@ -71,7 +71,7 @@ export function PresenceTimeline({
 			const label = matrix.x[j];
 			if (v === null) return label;
 			if (v === DOWNLOAD_ERROR_Z) return `${label} · download error`;
-			if (v === OUTSIDE_WINDOW_Z) return `${label} · outside scan window`;
+			if (v === OUTSIDE_WINDOW_Z) return `${label} · outside Symbol Event`;
 			return `${label} · Coverage: ${(v * 100).toFixed(0)}%`;
 		}),
 	);
@@ -144,7 +144,7 @@ export function PresenceTimeline({
 							'<span style="color:red">■</span> 0% · ' +
 							'<span style="color:gold">■</span> 50% · ' +
 							'<span style="color:green">■</span> 100% · ' +
-							'<span style="color:#999">■</span> outside scan window · ' +
+							'<span style="color:#999">■</span> outside Symbol Event · ' +
 							'<span style="color:black">■</span> download error' +
 							"</sub>",
 					},
