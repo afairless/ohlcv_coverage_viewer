@@ -11,7 +11,8 @@ import { useFilterStore } from "../store/filterStore";
  * the error banner instead).
  */
 export function useInitializeWindows() {
-	const { data: windows } = useAvailableWindows();
+	const dataset = useFilterStore((s) => s.selectedDataset);
+	const { data: windows } = useAvailableWindows(dataset);
 	const initializeWindows = useFilterStore((s) => s.initializeWindows);
 
 	useEffect(() => {

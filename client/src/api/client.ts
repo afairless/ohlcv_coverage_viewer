@@ -7,6 +7,7 @@ import type {
 	OutsideWindowRow,
 	YearMonthCoverageRow,
 	SymbolCategory,
+	DatasetsResponse,
 } from "@shared/types";
 import { windowConfigKey } from "@shared/types";
 
@@ -26,46 +27,61 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
+function datasetParam(d?: string | null): string {
+	return d ? `&dataset=${encodeURIComponent(d)}` : "";
+}
+
 export const api = {
-	symbolSummary: (cfg: WindowConfig) =>
-		get<SymbolSummaryRow[]>(`/api/symbol-summary?${windowConfigKey(cfg)}`),
+	datasets: () => get<DatasetsResponse>("/api/datasets"),
 
-	gapStats: (cfg: WindowConfig) =>
-		get<GapStatsRow[]>(`/api/gap-stats?${windowConfigKey(cfg)}`),
+	symbolSummary: (cfg: WindowConfig, dataset?: string | null) =>
+		get<SymbolSummaryRow[]>(
+			`/api/symbol-summary?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
+		),
 
-	yearMonthCoverage: (cfg: WindowConfig, symbols?: string[]) =>
+	gapStats: (cfg: WindowConfig, dataset?: string | null) =>
+		get<GapStatsRow[]>(
+			`/api/gap-stats?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
+		),
+
+	yearMonthCoverage: (cfg: WindowConfig, symbols?: string[], dataset?: string | null) =>
 		symbols
 			? postJson<YearMonthCoverageRow[]>(
-					`/api/year-month-coverage?${windowConfigKey(cfg)}`,
+					`/api/year-month-coverage?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
 					{ symbols },
 				)
 			: get<YearMonthCoverageRow[]>(
-					`/api/year-month-coverage?${windowConfigKey(cfg)}`,
+					`/api/year-month-coverage?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
 				),
 
 	// Symbol-keyed endpoints always go over POST. Plot A bin-clicks and Plot I
 	// lasso selections can put thousands of tickers into selectedSymbols, which
 	// would overrun the URL header limit Vite's dev proxy enforces.
-	presence: (cfg: WindowConfig, symbols: string[]) =>
-		postJson<PresenceRow[]>(`/api/presence?${windowConfigKey(cfg)}`, {
-			symbols,
-		}),
+	presence: (cfg: WindowConfig, symbols: string[], dataset?: string | null) =>
+		postJson<PresenceRow[]>(
+			`/api/presence?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
+			{ symbols },
+		),
 
-	symbolEvents: (cfg: WindowConfig, symbols?: string[]) =>
+	symbolEvents: (cfg: WindowConfig, symbols?: string[], dataset?: string | null) =>
 		symbols
 			? postJson<SymbolEventRow[]>(
-					`/api/symbol-events?${windowConfigKey(cfg)}`,
+					`/api/symbol-events?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
 					{ symbols },
 				)
-			: get<SymbolEventRow[]>(`/api/symbol-events?${windowConfigKey(cfg)}`),
+			: get<SymbolEventRow[]>(
+					`/api/symbol-events?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
+				),
 
-	outsideWindow: (cfg: WindowConfig, symbols?: string[]) =>
+	outsideWindow: (cfg: WindowConfig, symbols?: string[], dataset?: string | null) =>
 		symbols
 			? postJson<OutsideWindowRow[]>(
-					`/api/outside-window?${windowConfigKey(cfg)}`,
+					`/api/outside-window?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
 					{ symbols },
 				)
-			: get<OutsideWindowRow[]>(`/api/outside-window?${windowConfigKey(cfg)}`),
+			: get<OutsideWindowRow[]>(
+					`/api/outside-window?${windowConfigKey(cfg)}${datasetParam(dataset)}`,
+				),
 
 	categories: () => get<SymbolCategory[]>("/api/categories"),
 };
