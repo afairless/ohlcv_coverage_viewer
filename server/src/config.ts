@@ -1,12 +1,12 @@
 import { readFileSync, existsSync } from "fs";
-import { resolve, dirname } from "path";
+import { resolve, dirname, basename } from "path";
 
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
 
 export interface ServerConfig {
-	ohlcvGapOutputDir: string;
+	ohlcvGapOutputDir: string | string[];
 	categoriesParquet: string;
 	clientDistDir?: string;
 	demoDataDir?: string;
@@ -98,6 +98,9 @@ function stripJsoncComments(raw: string): string {
 let _config: ServerConfig | null = null;
 let _configBaseDir: string = "";
 
+// Normalized dataset paths — resolved, validated, deduplicated
+let _datasetPaths: { name: string; path: string }[] = [];
+
 function getConfigFilePath(): string {
 	const envPath = process.env["CONFIG_PATH"];
 	if (envPath) {
@@ -145,8 +148,38 @@ function loadConfig(): void {
 	// Resolve project root for path resolution
 	const root = findProjectRoot(__dirname);
 
-	// Warn for optional path keys that don't exist on disk (e.g. demo fallback)
+	// Normalize ohlcvGapOutputDir to string array and validate
+	const rawDirs: string[] = Array.isArray(parsed["ohlcvGapOutputDir"])
+		? (parsed["ohlcvGapOutputDir"] as string[])
+		: [String(parsed["ohlcvGapOutputDir"])];
+
+	const seenNames = new Set<string>();
+	const validatedPaths: { name: string; path: string }[] = [];
+
+	for (const dir of rawDirs) {
+		const resolvedPath = resolve(root, dir);
+		if (!existsSync(resolvedPath)) {
+			console.warn(
+				`Config path "ohlcvGapOutputDir" entry "${dir}" resolved to "${resolvedPath}" — not found. Will skip this dataset.`,
+			);
+			continue;
+		}
+		const name = basename(resolvedPath);
+		if (seenNames.has(name)) {
+			console.warn(
+				`Duplicate dataset name "${name}" from path "${dir}" — skipping.`,
+			);
+			continue;
+		}
+		seenNames.add(name);
+		validatedPaths.push({ name, path: resolvedPath });
+	}
+
+	_datasetPaths = validatedPaths;
+
+	// Warn for other optional path keys that don't exist on disk
 	for (const key of OPTIONAL_PATH_KEYS) {
+		if (key === "ohlcvGapOutputDir") continue; // already handled above
 		const resolvedPath = resolve(root, String(parsed[key]));
 		if (!existsSync(resolvedPath)) {
 			console.warn(
@@ -156,7 +189,7 @@ function loadConfig(): void {
 	}
 
 	_config = {
-		ohlcvGapOutputDir: String(parsed["ohlcvGapOutputDir"]),
+		ohlcvGapOutputDir: parsed["ohlcvGapOutputDir"] as string | string[],
 		categoriesParquet: String(parsed["categoriesParquet"]),
 		clientDistDir:
 			parsed["clientDistDir"] !== undefined
@@ -201,31 +234,42 @@ export function getServerConfig(): ServerConfig {
 }
 
 /**
- * Resolves a pre-SymbolEvent parquet path.
- * Result: `<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet`
+ * Returns the resolved, validated dataset paths.
+ * Each entry has the directory base name and the resolved absolute path.
+ * Datasets with missing directories or duplicate names are excluded.
  */
-export function prePath(pre: string, table: string): string {
+export function getDatasetPaths(): { name: string; path: string }[] {
 	ensureLoaded();
-	return resolve(
-		_configBaseDir,
-		_config!.ohlcvGapOutputDir,
-		`offset_-${pre}`,
-		`${table}.parquet`,
-	);
+	return _datasetPaths;
 }
 
 /**
- * Resolves a post-SymbolEvent parquet path.
- * Result: `<ohlcvGapOutputDir>/offset_<post>/<table>.parquet`
+ * Returns the resolved absolute path for a named dataset, or null if not found.
+ */
+export function getDatasetDir(name: string): string | null {
+	ensureLoaded();
+	const found = _datasetPaths.find((d) => d.name === name);
+	return found ? found.path : null;
+}
+
+/**
+ * Resolves a pre-SymbolEvent parquet path against the first configured dataset.
+ * Result: `<firstDatasetDir>/offset_-<pre>/<table>.parquet`
+ */
+export function prePath(pre: string, table: string): string {
+	ensureLoaded();
+	const dir = _datasetPaths.length > 0 ? _datasetPaths[0].path : resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
+	return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
+}
+
+/**
+ * Resolves a post-SymbolEvent parquet path against the first configured dataset.
+ * Result: `<firstDatasetDir>/offset_<post>/<table>.parquet`
  */
 export function postPath(post: string, table: string): string {
 	ensureLoaded();
-	return resolve(
-		_configBaseDir,
-		_config!.ohlcvGapOutputDir,
-		`offset_${post}`,
-		`${table}.parquet`,
-	);
+	const dir = _datasetPaths.length > 0 ? _datasetPaths[0].path : resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
+	return resolve(dir, `offset_${post}`, `${table}.parquet`);
 }
 
 /**
