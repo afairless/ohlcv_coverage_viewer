@@ -60,6 +60,7 @@ export function useGlobalStats(): GlobalStats | null {
 		const fullCount = filtered.filter((r) => r.all_ohlcv_dates_present).length;
 		const expectedDays = filtered.reduce((s, r) => s + r.total_dates, 0);
 		const daysPresent = filtered.reduce((s, r) => s + r.dates_present, 0);
+		const daysCoverageRate = expectedDays > 0 ? daysPresent / expectedDays : 0;
 
 		const filteredSymSet = new Set(
 			filtered
@@ -93,6 +94,7 @@ export function useGlobalStats(): GlobalStats | null {
 			fullCount,
 			expectedDays,
 			daysPresent,
+			daysCoverageRate,
 			meanLongestGap,
 			medianLongestGap,
 			pctSymbolsAboveGapThreshold1: pct1,

@@ -45,6 +45,7 @@ export function GlobalStats() {
         <div style={{ fontWeight: 600 }}>Days</div>
         <div data-testid="expected-days">Expected: {int(stats.expectedDays)}</div>
         <div>Present: {int(stats.daysPresent)}</div>
+        <div data-testid="days-coverage-rate">Coverage: {pct(stats.daysCoverageRate)}</div>
       </div>
       <div>
         <div style={{ fontWeight: 600 }}>Gaps</div>
