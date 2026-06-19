@@ -36,7 +36,9 @@ describe("GlobalStats", () => {
 		render(<GlobalStats />, { wrapper: Providers });
 		// spy 944/963 + qqq 944/963 + nugt 0/800 = 1888 / 2726 ≈ 0.6926
 		await waitFor(() =>
-			expect(screen.getByTestId("days-coverage-rate")).toHaveTextContent("69.3%"),
+			expect(screen.getByTestId("days-coverage-rate")).toHaveTextContent(
+				"69.3%",
+			),
 		);
 	});
 
@@ -44,7 +46,9 @@ describe("GlobalStats", () => {
 		useFilterStore.getState().setCoverageRange([1.5, 2.0]);
 		render(<GlobalStats />, { wrapper: Providers });
 		await waitFor(() =>
-			expect(screen.getByTestId("days-coverage-rate")).toHaveTextContent("0.0%"),
+			expect(screen.getByTestId("days-coverage-rate")).toHaveTextContent(
+				"0.0%",
+			),
 		);
 	});
 
