@@ -325,4 +325,4 @@ Present: 28,730
 Coverage: 82.3%
 ```
 
-The new statistic updates reactively whenever the user changes window config, category filters, coverage range, or scan-intervals range — exactly like `expectedDays` and `daysPresent` do.
+The new statistic updates reactively whenever the user changes window config, category filters, coverage range, or symbol-events range — exactly like `expectedDays` and `daysPresent` do.

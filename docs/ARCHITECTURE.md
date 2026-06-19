@@ -9,14 +9,14 @@ Read this document first. It defines the system contract — shared types, API r
 
 ## 1. Purpose
 
-The Coverage Explorer is an interactive browser-based tool for auditing the completeness of the OHLCV equity price dataset against equity scan history. The upstream pipeline (`ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`) produces pre-computed parquet files for pre-scan and post-scan offset windows. This tool reads those files and makes them navigable without re-running any pipeline code.
+The Coverage Explorer is an interactive browser-based tool for auditing the completeness of the OHLCV equity price dataset against equity scan history. The upstream pipeline (`ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`) produces pre-computed parquet files for pre-SymbolEvent and post-SymbolEvent offset windows. This tool reads those files and makes them navigable without re-running any pipeline code.
 
 **Core questions the tool answers:**
 
-- For a given symbol, on which specific dates is price history present or absent within its scan windows?
+- For a given symbol, on which specific dates is price history present or absent within its Symbol Event windows?
 - Which symbols are best and worst covered, and how does ranking change with window length?
 - Are gaps concentrated in specific months/years or spread uniformly?
-- For a strategy requiring N weeks of price history per scan, how many symbols are reliably usable?
+- For a strategy requiring N weeks of price history per Symbol Event, how many symbols are reliably usable?
 
 ---
 
@@ -24,11 +24,11 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 
 ### In scope
 
-- Ten pre-computed parquet output directories (five pre-scan, five post-scan):
-  - Pre-scan: `offset_-1w/`, `offset_-2w/`, `offset_-4w/`, `offset_-12w/`, `offset_-24w/`
-  - Post-scan: `offset_1d/`, `offset_2d/`, `offset_3d/`, `offset_1w/`, `offset_2w/`
-- A _pre-scan offset_ covers the lookback window before each scan date; a _post-scan offset_ covers the forward window from each scan date. Exact interval definitions live with the Python pipeline.
-- The user selects a pre-scan offset, a post-scan offset, or both. When both are selected the two windows are merged into a single coverage metric (summed total_dates and dates_present).
+- Ten pre-computed parquet output directories (five pre-SymbolEvent, five post-SymbolEvent):
+  - Pre-SymbolEvent: `offset_-1w/`, `offset_-2w/`, `offset_-4w/`, `offset_-12w/`, `offset_-24w/`
+  - Post-SymbolEvent: `offset_1d/`, `offset_2d/`, `offset_3d/`, `offset_1w/`, `offset_2w/`
+- A _pre-SymbolEvent offset_ covers the lookback window before each Symbol Event date; a _post-SymbolEvent offset_ covers the forward window from each Symbol Event date. Exact interval definitions live with the Python pipeline.
+- The user selects a pre-SymbolEvent offset, a post-SymbolEvent offset, or both. When both are selected the two windows are merged into a single coverage metric (summed total_dates and dates_present).
 - Four Pipeline 1 tables per offset directory (see Section 4)
 - Interactive filtering, selection, and cross-window comparison
 - Plot image export via Plotly's built-in toolbar
@@ -48,8 +48,8 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 | Symbols total | 7,167 |
 | Symbols with any OHLCV data | 4,745 |
 | Symbols with zero OHLCV data | 2,422 |
-| Scan intervals (TI events) | 278,338 |
-| Scan date range | 2023-01-06 → 2026-05-22 |
+| Symbol Events (TI events) | 278,338 |
+| Symbol Event date range | 2023-01-06 → 2026-05-22 |
 | OHLCV date range | 2022-07-22 → 2026-05-22 |
 
 ---
@@ -100,14 +100,14 @@ All paths in the config file are relative to the project root (`ohlcv_missing_vi
 | Column | Type | Notes |
 |--------|------|-------|
 | `symbol` | Varchar | Lowercase ticker |
-| `total_dates` | Int64 | Expected trading days across all scan windows |
+| `total_dates` | Int64 | Expected trading days across all Symbol Event windows |
 | `dates_present` | Int64 | Days with OHLCV data |
 | `coverage_rate` | Float64 | `dates_present / total_dates` |
 | `all_ohlcv_dates_present` | Boolean | True only when coverage = 1.0 |
 
 Row count: 7,167 per window. **Used by `/api/symbol-summary` — do not use the larger date table for this.**
 
-**`ohlcv_present_by_date_df.parquet`** — one row per (symbol, trading day) in the merged scan-history windows.
+**`ohlcv_present_by_date_df.parquet`** — one row per (symbol, trading day) in the merged Symbol Event history windows.
 
 | Column | Type | Notes |
 |--------|------|-------|
@@ -115,21 +115,21 @@ Row count: 7,167 per window. **Used by `/api/symbol-summary` — do not use the 
 | `date` | Date | Trading day |
 | `ohlcv_present` | Boolean | True if OHLCV data exists for this day |
 | `download_error` | Boolean | Optional; true when OHLCV fetch failed, present only in pipeline runs that track this |
-| `end_date` | Date | Scan event boundary date |
+| `end_date` | Date | Symbol Event boundary date |
 
 Row counts: 775K (1w) → 3.8M (24w). Used by `/api/presence`, `/api/gap-stats`, `/api/year-month-coverage`.
 
-**`ohlcv_present_by_scan_df.parquet`** — one row per TI scan interval per symbol.
+**`ohlcv_present_by_scan_df.parquet`** — one row per TI Symbol Event per symbol.
 
 | Column | Type | Notes |
 |--------|------|-------|
 | `symbol` | Varchar | |
-| `end_date` | Date | Scan event date |
+| `end_date` | Date | Symbol Event date |
 | `total_dates` | Int64 | Trading days in this interval |
 | `dates_present` | Int64 | Days with OHLCV in this interval |
 | `all_ohlcv_dates_present` | Boolean | |
 
-Row count: ~278K per window. Used by `/api/scan-intervals` and to compute `scan_count` in `/api/symbol-summary`.
+Row count: ~278K per window. Used by `/api/symbol-events` and to compute `symbol_event_count` in `/api/symbol-summary`.
 
 **`ohlcv_with_no_scan_date_match_df.parquet`** — OHLCV data that exists for a symbol but falls outside all its scan windows.
 
@@ -250,8 +250,8 @@ export interface SymbolSummaryRow {
   dates_present: number;
   coverage_rate: number;
   all_ohlcv_dates_present: boolean;
-  scan_count: number;        // number of TI scan intervals for this symbol
-  scan_count_no_gaps: number; // scan intervals fully covered (all_ohlcv_dates_present)
+  symbol_event_count: number;        // number of TI Symbol Events for this symbol
+  symbol_event_count_no_gaps: number; // Symbol Events fully covered (all_ohlcv_dates_present)
 }
 
 // Returned by /api/gap-stats
@@ -274,8 +274,8 @@ export interface PresenceRow {
   download_error?: boolean;  // optional; true when OHLCV fetch failed; present only when parquet has the column
 }
 
-// Returned by /api/scan-intervals
-export interface ScanIntervalRow {
+// Returned by /api/symbol-events
+export interface SymbolEventRow {
   symbol: string;
   end_date: string;          // 'YYYY-MM-DD'
   total_dates: number;
@@ -337,13 +337,13 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 | POST | `/api/year-month-coverage` | `pre`, `post` (query); `symbols` (JSON body, optional) | `YearMonthCoverageRow[]` | No |
 | GET | `/api/presence` | `pre`, `post`, `symbols` (query, required) | `PresenceRow[]` | No |
 | POST | `/api/presence` | `pre`, `post` (query); `symbols` (JSON body, required) | `PresenceRow[]` | No |
-| GET | `/api/scan-intervals` | `pre`, `post`, `symbols` (query, optional) | `ScanIntervalRow[]` | No |
-| POST | `/api/scan-intervals` | `pre`, `post` (query); `symbols` (JSON body, **required**) | `ScanIntervalRow[]` | No |
+| GET | `/api/symbol-events` | `pre`, `post`, `symbols` (query, optional) | `SymbolEventRow[]` | No |
+| POST | `/api/symbol-events` | `pre`, `post` (query); `symbols` (JSON body, **required**) | `SymbolEventRow[]` | No |
 | GET | `/api/outside-window` | `pre`, `post`, `symbols` (query, optional) | `OutsideWindowRow[]` | No |
 | POST | `/api/outside-window` | `pre`, `post` (query); `symbols` (JSON body, **required**) | `OutsideWindowRow[]` | No |
 | GET | `/api/categories` | — | `SymbolCategory[]` | Yes |
 
-- `GET /api/windows` returns the set of discovered pre-scan and post-scan offsets from disk. This endpoint has no caching and no window parameters. All other endpoints validate their `pre`/`post` params against this set.
+- `GET /api/windows` returns the set of discovered pre-SymbolEvent and post-SymbolEvent offsets from disk. This endpoint has no caching and no window parameters. All other endpoints validate their `pre`/`post` params against this set.
 
 **Parameter rules:**
 
@@ -351,7 +351,7 @@ All endpoints are served under `/api`. The frontend proxy routes `/api/*` from V
 - Endpoints accept symbols in one of two ways:
   - **GET variants** — `symbols` as a comma-separated query parameter string (e.g. `?symbols=spy,qqq`). Suitable for small symbol lists.
   - **POST variants** — `symbols` in the JSON request body as a string array. Required when the symbol list may exceed URL header limits (e.g. bin-click or lasso selections with hundreds of tickers).
-  - When **required** (presence), an empty or absent value returns 400. When **optional** (scan-intervals GET, outside-window GET, year-month-coverage POST), omitting it returns data for all symbols. POST variants for scan-intervals and outside-window **require** symbols (returns 400 if absent).
+  - When **required** (presence), an empty or absent value returns 400. When **optional** (symbol-events GET, outside-window GET, year-month-coverage POST), omitting it returns data for all symbols. POST variants for symbol-events and outside-window **require** symbols (returns 400 if absent).
 - All dates in responses are serialized as `'YYYY-MM-DD'` strings.
 - Cached endpoints are keyed by `windowConfigKey(config)` and computed once per server lifetime (TTL = 0 in node-cache). The `POST /api/year-month-coverage` variant is **not cached** (TanStack Query memoizes by key on the client).
 
@@ -390,7 +390,7 @@ ohlcv_missing_viz/
 │   │       ├── symbolSummary.ts
 │   │       ├── gapStats.ts
 │   │       ├── presenceData.ts
-│   │       ├── scanIntervals.ts
+│   │       ├── symbolEvents.ts
 │   │       ├── outsideWindow.ts
 │   │       ├── yearMonthCoverage.ts
 │   │       └── categories.ts
@@ -445,7 +445,7 @@ ohlcv_missing_viz/
 │   │   │   ├── useSymbolSummary.ts
 │   │   │   ├── useGapStats.ts
 │   │   │   ├── usePresenceData.ts
-│   │   │   ├── useScanIntervals.ts
+│   │   │   ├── useSymbolEvents.ts
 │   │   │   ├── useOutsideWindow.ts
 │   │   │   ├── useYearMonthCoverage.ts
 │   │   │   ├── useCategories.ts
@@ -464,7 +464,7 @@ ohlcv_missing_viz/
 │   │       ├── tabs/
 │   │       │   ├── OverviewTab.tsx
 │   │       │   ├── SymbolTab.tsx
-│   │       │   ├── ScanTab.tsx
+│   │       │   ├── TrendsTab.tsx
 │   │       │   └── WindowTab.tsx
 │   │       └── plots/
 │   │           ├── CoverageHistogram.tsx     ← Plot A
@@ -473,8 +473,8 @@ ohlcv_missing_viz/
 │   │           ├── SymbolRankBar.tsx         ← Plot D
 │   │           ├── GapHistogram.tsx          ← Plot O / H
 │   │           ├── PresenceTimeline.tsx      ← Plot E
-│   │           ├── ScanIntervalBar.tsx       ← Plot F
-│   │           ├── ScanCoverageScatter.tsx   ← Plot I
+│   │           ├── SymbolEventIntervalBar.tsx       ← Plot F
+│   │           ├── SymbolEventCoverageScatter.tsx   ← Plot I
 │   │           ├── RollingCoverage.tsx       ← Plot J
 │   │           ├── YearlyCoverageBar.tsx     ← Plot K
 │   │           ├── CoverageVsWindowLine.tsx  ← Plot M
@@ -499,7 +499,7 @@ ohlcv_missing_viz/
 │       ├── components/
 │       │   ├── GlobalStats.test.tsx
 │       │   ├── PresenceTimeline.test.tsx
-│       │   ├── ScanIntervalBar.test.tsx
+│       │   ├── SymbolEventIntervalBar.test.tsx
 │       │   ├── Sidebar.test.tsx
 │       │   ├── OverviewTab.test.tsx
 │       │   └── RollingCoverage.test.tsx

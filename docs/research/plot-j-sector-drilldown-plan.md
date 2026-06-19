@@ -51,7 +51,7 @@ The component maintains a single piece of local state:
 const [expandedSectors, setExpandedSectors] = useState<Set<string>>(new Set());
 ```
 
-No store-level changes needed — this is component-local UI state. The same `useScanIntervals()` and `useCategories()` hooks continue to supply the data.
+No store-level changes needed — this is component-local UI state. The same `useSymbolEvents()` and `useCategories()` hooks continue to supply the data.
 
 **Loading guard:** The `onLegendClick` handler must not toggle sectors when `categories` is still loading (otherwise `lookupSector` gets an empty array and all clicks become no-ops). Wrap the handler in a check — if categories haven't loaded yet, return `false` without state mutation.
 
@@ -61,11 +61,11 @@ Replace the single `rollingCoverageByCategory()` with two functions:
 
 **`rollingCoverageBySector(rows, categories): MonthlyCoverageGroup[]`**
 
-Aggregates scan-interval rows at the **sector** level (one group per sector + universe). Logic mirrors the existing function but groups by `sector` instead of `sub_sector`.
+Aggregates Symbol Event rows at the **sector** level (one group per sector + universe). Logic mirrors the existing function but groups by `sector` instead of `sub_sector`.
 
 **`rollingCoverageBySubSectors(rows, categories, sector): MonthlyCoverageGroup[]`**
 
-Aggregates scan-interval rows at the **sub-sector** level for a single sector (one group per sub-sector within that sector). No universe trace — this function is called per expanded sector.
+Aggregates Symbol Event rows at the **sub-sector** level for a single sector (one group per sub-sector within that sector). No universe trace — this function is called per expanded sector.
 
 **Edge case — missing `sub_sector`:** Some `SymbolCategory` rows may have a valid `sector` but an empty or null `sub_sector`. `rollingCoverageBySubSectors` should skip such rows (they contribute to the sector aggregate but not to any sub-sector trace). Document this in the function's JSDoc.
 
@@ -127,7 +127,7 @@ The component is substantially reworked. High-level structure:
 
 ```
 RollingCoverage
-├── useScanIntervals()          — all scan interval rows
+├── useSymbolEvents()          — all Symbol Event rows
 ├── useCategories()             — all symbol→sector→sub_sector mappings
 ├── useState<Set<string>>       — expandedSectors
 │
@@ -302,7 +302,7 @@ The dynamic trace count approach (rebuilding the traces array when a sector is e
 | `client/src/utils/sectorPalette.ts` | New file: 20-sector categorical palette + per-sector shade generator | Create |
 | `client/src/components/plots/RollingCoverage.tsx` | Rewrite: expandedSectors state, dynamic trace building, legend click handler, opacity, z-order. Preserve `data-testid="plot-j"` on outer div. | Modify |
 | `client/tests/utils/coverageByMonth.test.ts` | Update tests for the two new functions | Modify |
-| `client/tests/components/RollingCoverage.test.tsx` | New: component tests following `ScanIntervalBar.test.tsx` pattern — capturable Plotly mock, trace counts, legend click simulation | Create |
+| `client/tests/components/RollingCoverage.test.tsx` | New: component tests following `SymbolEventIntervalBar.test.tsx` pattern — capturable Plotly mock, trace counts, legend click simulation | Create |
 | `client/src/utils/coverageGradient.ts` | No changes needed (coverage gradient is used by other plots, not Plot J) | — |
 
 ## 7. Implementation order
@@ -312,7 +312,7 @@ The dynamic trace count approach (rebuilding the traces array when a sector is e
 | 1 | **Create `sectorPalette.ts`** | 20-color palette array + `shadeOfColor()` function. Unit-test that shades are valid CSS colors and produce correct HSL variations, including the single-sub-sector edge case. |
 | 2 | **Refactor `coverageByMonth.ts`** | `rollingCoverageBySector()` (sector-level aggregate) + `rollingCoverageBySubSectors()` (per-sector sub-sector aggregate, skipping null/empty `sub_sector`). Update existing tests and add new ones. |
 | 3 | **Rewrite `RollingCoverage.tsx`** | Dynamic traces, legend click handler, expandedSectors state, opacity, z-order, hover template. Preserve `data-testid="plot-j"` on the outer div. |
-| 4 | **Update component tests** | Add tests for RollingCoverage behavior following the `ScanIntervalBar.test.tsx` pattern — capturable Plotly mock, trace count assertions, legend click simulation. |
+| 4 | **Update component tests** | Add tests for RollingCoverage behavior following the `SymbolEventIntervalBar.test.tsx` pattern — capturable Plotly mock, trace count assertions, legend click simulation. |
 | 5 | **Verify manually** | `npm run dev`, check: default view (21 traces), expand/collapse cycles, multi-expand, hover tooltips, z-order (black line on top), translucency. |
 | 6 | **Clean up & commit** | Remove dead code, final review, conventional commit. |
 
@@ -378,16 +378,16 @@ If all 20 sectors are expanded simultaneously, the legend shows ~82 sub-sector e
 |-----------|-------|----------|
 | Unit | `sectorPalette.ts` | `shadeOfColor` produces valid CSS, shades are distinct, single-sub-sector edge case returns midpoint lightness |
 | Unit | `coverageByMonth.ts` | `rollingCoverageBySector` correctly aggregates 20 sectors; `rollingCoverageBySubSectors` returns correct groups for a sector, skips empty/null `sub_sector` rows |
-| Component | `RollingCoverage.tsx` | Use the established mock pattern from `ScanIntervalBar.test.tsx` — override the global react-plotly.js mock to capture `data`, `layout`, and the `onLegendClick` handler. Assert trace count and structure for default (21 traces) and expanded states. |
+| Component | `RollingCoverage.tsx` | Use the established mock pattern from `SymbolEventIntervalBar.test.tsx` — override the global react-plotly.js mock to capture `data`, `layout`, and the `onLegendClick` handler. Assert trace count and structure for default (21 traces) and expanded states. |
 | Component | Legend click | Capture the mock `onLegendClick` prop, invoke it with a synthetic `LegendClickEvent`, assert `expandedSectors` state updates correctly via re-render trace count changes |
 
 **Existing test infrastructure leveraged:**
 
 - `setup.ts` already mocks react-plotly.js → override per test to capture props
 - MSW handlers in `handlers.ts` serve `categoriesFixture` with 3 known symbols across 2 sectors
-- For scan-interval data, add a per-test MSW override (same pattern as `ScanIntervalBar.test.tsx`) or use the default `[]` if the unit tests cover logic
+- For Symbol Event data, add a per-test MSW override (same pattern as `SymbolEventIntervalBar.test.tsx`) or use the default `[]` if the unit tests cover logic
 
-**Component test for click behavior** (following `ScanIntervalBar.test.tsx` pattern):
+**Component test for click behavior** (following `SymbolEventIntervalBar.test.tsx` pattern):
 
 ```typescript
 // Override global mock to capture onLegendClick
@@ -401,7 +401,7 @@ vi.mock("react-plotly.js", () => ({
 
 it("expands sector on legend click", async () => {
   server.use(
-    http.post("/api/scan-intervals", () =>
+    http.post("/api/symbol-events", () =>
       HttpResponse.json(scanIntervalFixture),
     ),
   );

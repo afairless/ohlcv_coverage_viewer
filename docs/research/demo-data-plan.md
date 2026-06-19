@@ -50,7 +50,7 @@ The choice between real data and demo data is made **once at server startup** an
 | `GET /api/gap-stats` | `[]` |
 | `GET /api/categories` | `[]` |
 | `GET /api/presence` | 400 (requires symbols) |
-| `GET /api/scan-intervals` | `[]` |
+| `GET /api/symbol-events` | `[]` |
 | `GET /api/outside-window` | `[]` |
 | `GET /api/year-month-coverage` | `[]` |
 
@@ -156,7 +156,7 @@ Each symbol gets a combination of the following dimensions:
 
 #### A. Scan count across the span
 
-| Level | Scan intervals | Description |
+| Level | Symbol Events | Description |
 |-------|---------------|-------------|
 | High | ~12 scans/year (one per month) | Full 2 years → ~24 scans |
 | Medium | ~4 scans/year (one per quarter) | Full 2 years → ~8 scans |
@@ -254,11 +254,11 @@ The coverage matrix in §3.4 defines each symbol's canonical presence over the *
    for each symbol based on §3.4 matrix:
    - Determines which dates the symbol exists (time span)
    - Determines which dates have OHLCV data (coverage level with gap personality)
-   - Determines scan interval dates (scans/year frequency with jitter)
+   - Determines Symbol Event dates (scans/year frequency with jitter)
 
 2. For each offset directory (e.g., offset_-24w):
-   a. Compute each scan interval's lookback window
-      (e.g., 24-week lookback before each scan interval end_date)
+   a. Compute each Symbol Event's lookback window
+      (e.g., 24-week lookback before each Symbol Event end_date)
    b. Collect ALL trading days across ALL lookback windows (deduplicated)
       → these are the "expected" days for this offset
    c. Intersect the expected days with the canonical presence:
@@ -342,7 +342,7 @@ One row per (symbol, trading day) in the merged scan-history windows. This is th
 
 **⚠️ Column name differs from what you might expect.** The real pipeline uses `total_dates_ohlcv_present` (not `dates_present`) for the field that is aliased as `dates_present` in the SQL query in `server/src/queries/scanIntervals.ts`.
 
-One row per scan interval per symbol.
+One row per Symbol Event per symbol.
 
 | Column (parquet) | Type | Notes |
 |---|---|---|
@@ -482,7 +482,7 @@ generate-demo-data.mjs
 │   ├── STEP 2: For each offset:
 │   │   ├── Compute subsampled presence per symbol via offset lookback windows
 │   │   ├── Compute summary (count/sum/prop) per symbol
-│   │   ├── Compute scan intervals per symbol
+│   │   ├── Compute Symbol Events per symbol
 │   │   ├── Compute outside-window dates (t1, t5 only)
 │   │   ├── Write all 4 parquet files
 │   │   ├── Validate each written parquet (file exists, non-zero size)
@@ -531,7 +531,7 @@ The generator uses a **seeded PRNG** (mulberry32) so that output is reproducible
 |----------|---------------|-----------|
 | Symbol list, sectors, sub-sectors | Yes | Hardcoded in §3.2 — must not change between runs |
 | Coverage rate targets per symbol | Yes | Hardcoded in §3.4 — defines the diversity of the demo |
-| **Exact scan dates** | **No** — jittered | Scan end_dates are jittered by ±1–5 trading days around the regular frequency interval, so symbols with the same scans/year value (e.g. `f1`, `h1`, `i1`) have different actual scan calendars |
+| **Exact Symbol Event dates** | **No** — jittered | Scan end_dates are jittered by ±1–5 trading days around the regular frequency interval, so symbols with the same scans/year value (e.g. `f1`, `h1`, `i1`) have different actual scan calendars |
 | **Gap positions (canonical timeline)** | **No** — random | Which consecutive-day blocks are marked missing is chosen at random (within the constraints of the target coverage rate). Two symbols with the same coverage rate get gaps in different months |
 | **Gap lengths (canonical timeline)** | **No** — random | Gap sizes are drawn from a per-symbol distribution (some symbols get many small gaps, others get a few large gaps) |
 | **Exact coverage rate achieved** | **No** — jittered | The script targets the rate from §3.4 but samples days randomly, so actual rate may differ by ±0.01–0.02 |
@@ -563,7 +563,7 @@ function generateTradingDays(start, end) {
 For each symbol:
 
 1. Determine the symbol's **time span** (start date, end date from §3.4)
-2. Generate **scan interval end_dates** across the time span:
+2. Generate **Symbol Event end_dates** across the time span:
    - Compute the ideal interval: `tradingDaysInSpan / max(1, scansInSpan)`
    - For each scan, pick a random offset between ±20% of the ideal interval (seeded PRNG)
    - This ensures symbols with the same scans/year value don't have scans on the same dates
@@ -592,13 +592,13 @@ Even symbols with the same target coverage rate get different gap "personalities
 
 For each (symbol, offset) pair:
 
-1. Determine which scan intervals fall within the symbol's time span
-2. For each scan interval, compute the offset lookback window:
+1. Determine which Symbol Events fall within the symbol's time span
+2. For each Symbol Event, compute the offset lookback window:
    - Pre-scan offsets (`-24w`, `-12w`, `-4w`): `[end_date - N weeks, end_date]` for each scan
    - Post-scan offsets (`+3d`, `+4w`): `[end_date, end_date + N days/weeks]` for each scan
 3. Collect all trading days across all lookback windows (deduplicated) — these are the **expected days** for this offset
 4. Intersect with the canonical presence map: a day is "present" in this offset iff it exists in the canonical map AND is marked `ohlcv_present = true`
-5. For each scan interval, compute:
+5. For each Symbol Event, compute:
    - `total_dates`: trading days in that interval
    - `total_dates_ohlcv_present`: of those, how many are present in the canonical map
    - `all_ohlcv_dates_present`: `total_dates === total_dates_ohlcv_present`
@@ -718,7 +718,7 @@ import { prePath as cfgPrePath, postPath as cfgPostPath } from "./config";
 import { resolve } from "path";
 
 /**
- * Resolve a pre-scan parquet path.
+ * Resolve a pre-SymbolEvent parquet path.
  * When `baseDir` is provided (for tests), resolve against that directory.
  * Otherwise resolve against `activeDir` from startupSource.
  * Falls back to config-based resolution when activeDir is null.
@@ -789,7 +789,7 @@ import { readdirSync, existsSync } from "fs";
 
 /**
  * Scans the given directory for offset_* subdirectories and returns sorted
- * arrays of pre-scan and post-scan offset names.
+ * arrays of pre-SymbolEvent and post-SymbolEvent offset names.
  *
  * No caching — the startupSource module provides module-level constants
  * that are evaluated once and never change, and the directory listing is

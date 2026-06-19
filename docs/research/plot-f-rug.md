@@ -2,7 +2,7 @@
 
 ## Problem
 
-Plot F (Scan Interval Coverage Bar Chart) shows one bar per scan interval for the
+Plot F (Symbol Event Coverage Bar Chart) shows one bar per Symbol Event for the
 active symbol. Bars with 0% coverage have y = 0 and are invisible — the user
 cannot tell whether a scan occurred on a given date or not.
 
@@ -24,7 +24,7 @@ Add a second trace to the existing `data` array: a `scatter` with
 vertical line) so they look like tick marks. This shows every scan's end_date
 regardless of coverage rate.
 
-### Changes required in `ScanIntervalBar.tsx`
+### Changes required in `SymbolEventIntervalBar.tsx`
 
 1. **Add rug trace** after the existing bar trace in the `data` array:
    - `type: 'scatter'`
@@ -36,7 +36,7 @@ regardless of coverage rate.
    - `showlegend: false`
 
    **Design rationale for `color: '#333'` / `size: 8`:**
-   The purpose of the rug is to make invisible zero-coverage scan dates visible.
+   The purpose of the rug is to make invisible zero-coverage Symbol Event dates visible.
    A medium gray (`#666`) at small size (`6`) is too subtle — the ticks disappear
    against a white background, defeating the feature's goal. `#333` (dark gray)
    with `size: 8` (slightly taller ticks) provides enough contrast to be
@@ -50,11 +50,11 @@ regardless of coverage rate.
 2. **Extend y-axis range** from `[0, 1]` to `[-0.05, 1]` so the rug trace is
    visible in the plotting area.
 
-No other component files need changes — surveyed `ScanCoverageScatter.tsx`,
+No other component files need changes — surveyed `SymbolEventCoverageScatter.tsx`,
 `RollingCoverage.tsx`, `YearlyCoverageBar.tsx`, `CoverageVsWindowLine.tsx`:
 all have their own `yaxis: { range: [0, 1] }` and correctly do not get the rug
 (only Plot F benefits). `SymbolTab.tsx` needs no changes since it passes
-`xRange` to `ScanIntervalBar` — the parent is unaffected.
+`xRange` to `SymbolEventIntervalBar` — the parent is unaffected.
 
 ### Interaction note: rug clicks
 
@@ -63,13 +63,13 @@ The existing `onClick` handler on the Plot component calls
 **all** traces, not just the bar trace. This means clicking a rug scatter marker
 also sets `dateRange` to that scan's end_date — the same behavior as clicking a
 bar. This is intentional and useful: it lets the user highlight a zero-coverage
-scan interval on Plot E even though the bar is invisible.
+Symbol Event on Plot E even though the bar is invisible.
 
 ### Edge cases
 
 | Edge case | Behavior | Safe? |
 |-----------|----------|-------|
-| `rows` is empty (no scan intervals for active symbol) | Empty scatter arrays → Plotly renders nothing | Yes, harmless |
+| `rows` is empty (no Symbol Events for active symbol) | Empty scatter arrays → Plotly renders nothing | Yes, harmless |
 | `rows` has 1 row | 1 rug tick at y=-0.03 | Yes, fine |
 | `activeSymbol` is null | Component returns early "Select a symbol" text before any Plot rendering | Yes, rug never created |
 | `data` is undefined (loading) | Component returns "Loading..." before any Plot rendering | Yes, rug never created |
@@ -78,10 +78,10 @@ No additional guard code is needed for these cases.
 
 ### Verification across the codebase
 
-- `client/src/components/plots/ScanIntervalBar.tsx` — the only file changed.
+- `client/src/components/plots/SymbolEventIntervalBar.tsx` — the only file changed.
 - `client/src/components/tabs/SymbolTab.tsx` — passes `xRange` unchanged; no modification needed.
-- `client/src/components/plots/ScanCoverageScatter.tsx` — has its own y-axis, separate from Plot F. No rug needed here (scatter plot, not a bar chart).
-- `client/tests/handlers.ts` — MSW handlers for `/api/scan-intervals` return `[]`. New test fixtures can be added for ScanIntervalBar tests without modifying existing handlers.
+- `client/src/components/plots/SymbolEventCoverageScatter.tsx` — has its own y-axis, separate from Plot F. No rug needed here (scatter plot, not a bar chart).
+- `client/tests/handlers.ts` — MSW handlers for `/api/symbol-events` return `[]`. New test fixtures can be added for SymbolEventIntervalBar tests without modifying existing handlers.
 
 ## Visual result
 
@@ -98,24 +98,24 @@ No additional guard code is needed for these cases.
 ```
 
 Note that the bar row at y=0.0 is empty — zero-coverage bars are invisible.
-The rug ticks below reveal the scan dates that would otherwise be hidden.
+The rug ticks below reveal the Symbol Event dates that would otherwise be hidden.
 
-All scan dates are visible as tiny vertical ticks, even those with 0% coverage.
+All Symbol Event dates are visible as tiny vertical ticks, even those with 0% coverage.
 
 ## Testing
 
-Add `client/tests/components/ScanIntervalBar.test.tsx` — Layer 3 component test
+Add `client/tests/components/SymbolEventIntervalBar.test.tsx` — Layer 3 component test
 (Vitest + jsdom + MSW, following the pattern of existing component tests).
 
 ### Required test scenarios
 
 1. **Rug trace is present in the data array** alongside the bar trace when an
-   active symbol and scan-interval data are available.
+   active symbol and Symbol Event data are available.
 2. **Rug trace configuration is correct:** `type: 'scatter'`, `mode: 'markers'`,
    `symbol: 'line-ns'`, constant `y: -0.03`, `showlegend: false`.
 3. **Y-axis range is extended:** the `layout.yaxis.range` is `[-0.05, 1]`.
 4. **Empty state preserved:** when `activeSymbol` is null, the component renders
-   "Select a symbol to see scan intervals." and no Plot is created.
+   "Select a symbol to see Symbol Events." and no Plot is created.
 5. **Loading state preserved:** when data is still loading, the component renders
    "Loading..." and no Plot is created.
 6. **Click on rug tick sets dateRange:** when a rug scatter marker is clicked,
@@ -134,7 +134,7 @@ const scanIntervalFixture: ScanIntervalRow[] = [
 ```
 
 No changes to `client/tests/handlers.ts` are required — the test can use MSW's
-`server.use()` to override the `/api/scan-intervals` handler for the specific
+`server.use()` to override the `/api/symbol-events` handler for the specific
 test scope, or pass data directly via TanStack Query's `queryClient.setQueryData()`.
 
 ### Assertion approach
@@ -150,7 +150,7 @@ Example structure:
 ```typescript
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ScanIntervalBar } from '../../src/components/plots/ScanIntervalBar';
+import { SymbolEventIntervalBar } from '../../src/components/plots/SymbolEventIntervalBar';
 import { useFilterStore } from '../../src/store/filterStore';
 import type { ScanIntervalRow } from '@shared/types';
 

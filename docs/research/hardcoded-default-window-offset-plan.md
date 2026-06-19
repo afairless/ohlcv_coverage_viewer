@@ -9,11 +9,11 @@ without any error message.
 
 ## Background
 
-The app has two pre-scan offset systems:
+The app has two pre-SymbolEvent offset systems:
 
 | System | Location | How it works |
 |--------|----------|--------------|
-| **Runtime discovery** | `server/src/windows.ts` | Scans the filesystem for `offset_*` directories. Returns `defaultPre` = widest available pre-scan offset. |
+| **Runtime discovery** | `server/src/windows.ts` | Scans the filesystem for `offset_*` directories. Returns `defaultPre` = widest available pre-SymbolEvent offset. |
 | **Store default** | `client/src/store/filterStore.ts` | Hardcoded `pre: "24w"` in `DEFAULTS`. |
 
 The runtime discovery is authoritative: the server only accepts offsets that
@@ -278,7 +278,7 @@ window before `initializeWindows` is called.
 | `useSymbolSummary` | (none) | `_initialized` |
 | `useGapStats` | (none) | `_initialized` |
 | `usePresenceData` | `symbols.length > 0` | `_initialized && symbols.length > 0` |
-| `useScanIntervals` | (none) | `_initialized` |
+| `useSymbolEvents` | (none) | `_initialized` |
 | `useYearMonthCoverage` | (none) | `_initialized` |
 | `useOutsideWindow` | (none) | `_initialized` |
 

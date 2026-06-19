@@ -39,8 +39,8 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 
 - Aggregate/scoped queries (symbol-summary, gap-stats, ym-coverage, categories) use `cached()` with `stdTTL: 0` (never expire).
 - **Note:** `POST /api/year-month-coverage` (the symbol-filtered variant) is **not cached** per-request — the route explicitly skips the response cache. TanStack Query on the client memoizes by query key, so repeat lookups with the same symbol set are still cheap.
-- Symbol-specific endpoints (presence, scan-intervals, outside-window) are **not cached**.
-- POST variants for scan-intervals and outside-window **require** a `symbols` array in the body (returns 400 if absent). GET variants accept optional symbols (omit to fetch all).
+- Symbol-specific endpoints (presence, symbol-events, outside-window) are **not cached**.
+- POST variants for symbol-events and outside-window **require** a `symbols` array in the body (returns 400 if absent). GET variants accept optional symbols (omit to fetch all).
 - Do not change cache TTL — parquet data is read-only for the server lifetime.
 
 ### Testing layers
@@ -92,10 +92,10 @@ See `docs/research/demo-data-plan.md` for the full specification. Key points:
 
 ## Key architectural rules
 
-- **Filters compose with AND**: category → coverage range → min scan intervals → symbol search → top-N. See `FRONTEND.md` §5.
+- **Filters compose with AND**: category → coverage range → min Symbol Events → symbol search → top-N. See `FRONTEND.md` §5.
 - **`selectedSymbols` is independent** of filtered symbol list — selections persist across filter changes.
 - **GlobalStats exclude zero-coverage symbols** from gap denominators (their single large gap would distort aggregates).
-- **Plot I** (scan scatter, 278K rows) lives in the **Symbol Timelines tab** and is **always visible** regardless of symbol selection. It uses `scattergl` (WebGL). Accept ~1–3s initial load; data is cached after first fetch.
+- **Plot I** (Symbol Event scatter, 278K rows) lives in the **Symbol Timelines tab** and is **always visible** regardless of symbol selection. It uses `scattergl` (WebGL). Accept ~1–3s initial load; data is cached after first fetch.
 - **E2E tests are intentionally few** — they test cross-layer integration, not unit calculations (covered by Layers 1–3).
 
 ## When in doubt

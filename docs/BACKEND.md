@@ -175,11 +175,11 @@ All query functions accept `config: WindowConfig` and dispatch to single-file or
 
 ### `symbolSummary.ts`
 
-Uses `ohlcv_prop_days_present_df` (pre-aggregated) rather than re-aggregating the large date table. Joins with `ohlcv_present_by_scan_df` to obtain per-symbol scan interval counts.
+Uses `ohlcv_prop_days_present_df` (pre-aggregated) rather than re-aggregating the large date table. Joins with `ohlcv_present_by_scan_df` to obtain per-symbol Symbol Event counts.
 
 Single-file (pre-only or post-only): straightforward SELECT with LEFT JOIN.
 
-Combined (both offsets active): FULL OUTER JOIN on `symbol` to merge the two summary tables, UNION ALL for scan intervals.
+Combined (both offsets active): FULL OUTER JOIN on `symbol` to merge the two summary tables, UNION ALL for Symbol Events.
 
 ```typescript
 import { existsSync } from "fs";
@@ -189,8 +189,8 @@ import type { WindowConfig, SymbolSummaryRow } from "@shared/types";
 export interface SymbolSummaryOverride {
  preSummary?: string;
  postSummary?: string;
- preScans?: string;
- postScans?: string;
+ preSymbolEvents?: string;
+ postSymbolEvents?: string;
 }
 
 export async function querySymbolSummary(
@@ -202,19 +202,19 @@ export async function querySymbolSummary(
  if (pre && !post) {
   const summaryFile =
    override?.preSummary ?? prePath(pre, "ohlcv_prop_days_present_df");
-  const scansFile =
-   override?.preScans ?? prePath(pre, "ohlcv_present_by_scan_df");
-  if (!existsSync(summaryFile) || !existsSync(scansFile)) return [];
-  return singleFile(summaryFile, scansFile);
+  const symbolEventsFile =
+   override?.preSymbolEvents ?? prePath(pre, "ohlcv_present_by_scan_df");
+  if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) return [];
+  return singleFile(summaryFile, symbolEventsFile);
  }
 
  if (!pre && post) {
   const summaryFile =
    override?.postSummary ?? postPath(post, "ohlcv_prop_days_present_df");
-  const scansFile =
-   override?.postScans ?? postPath(post, "ohlcv_present_by_scan_df");
-  if (!existsSync(summaryFile) || !existsSync(scansFile)) return [];
-  return singleFile(summaryFile, scansFile);
+  const symbolEventsFile =
+   override?.postSymbolEvents ?? postPath(post, "ohlcv_present_by_scan_df");
+  if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) return [];
+  return singleFile(summaryFile, symbolEventsFile);
  }
 
  // Both set — combined
@@ -222,36 +222,36 @@ export async function querySymbolSummary(
   override?.preSummary ?? prePath(pre!, "ohlcv_prop_days_present_df");
  const postSummary =
   override?.postSummary ?? postPath(post!, "ohlcv_prop_days_present_df");
- const preScans =
-  override?.preScans ?? prePath(pre!, "ohlcv_present_by_scan_df");
- const postScans =
-  override?.postScans ?? postPath(post!, "ohlcv_present_by_scan_df");
+ const preSymbolEvents =
+  override?.preSymbolEvents ?? prePath(pre!, "ohlcv_present_by_scan_df");
+ const postSymbolEvents =
+  override?.postSymbolEvents ?? postPath(post!, "ohlcv_present_by_scan_df");
 
- const preOK = existsSync(preSummary) && existsSync(preScans);
- const postOK = existsSync(postSummary) && existsSync(postScans);
+ const preOK = existsSync(preSummary) && existsSync(preSymbolEvents);
+ const postOK = existsSync(postSummary) && existsSync(postSymbolEvents);
 
  if (preOK && postOK)
-  return combinedFiles(preSummary, postSummary, preScans, postScans);
- if (preOK) return singleFile(preSummary, preScans);
- if (postOK) return singleFile(postSummary, postScans);
+  return combinedFiles(preSummary, postSummary, preSymbolEvents, postSymbolEvents);
+ if (preOK) return singleFile(preSummary, preSymbolEvents);
+ if (postOK) return singleFile(postSummary, postSymbolEvents);
  return [];
 }
 
-function singleFile(summaryFile: string, scansFile: string) {
+function singleFile(summaryFile: string, symbolEventsFile: string) {
  return query<SymbolSummaryRow>(`
     SELECT p.symbol,
            p.count::int                            AS total_dates,
            p.sum::int                              AS dates_present,
            p.prop                                  AS coverage_rate,
            (p.prop = 1.0)                          AS all_ohlcv_dates_present,
-           COALESCE(s.scan_count, 0)::int          AS scan_count,
-           COALESCE(s.scan_count_no_gaps, 0)::int  AS scan_count_no_gaps
+           COALESCE(s.symbol_event_count, 0)::int          AS symbol_event_count,
+           COALESCE(s.symbol_event_count_no_gaps, 0)::int  AS symbol_event_count_no_gaps
     FROM read_parquet('${summaryFile}') p
     LEFT JOIN (
       SELECT symbol,
-             COUNT(*)                                            AS scan_count,
-             COUNT(*) FILTER (WHERE all_ohlcv_dates_present)    AS scan_count_no_gaps
-      FROM read_parquet('${scansFile}')
+             COUNT(*)                                            AS symbol_event_count,
+             COUNT(*) FILTER (WHERE all_ohlcv_dates_present)    AS symbol_event_count_no_gaps
+      FROM read_parquet('${symbolEventsFile}')
       GROUP BY symbol
     ) s ON p.symbol = s.symbol
     ORDER BY p.symbol
@@ -261,8 +261,8 @@ function singleFile(summaryFile: string, scansFile: string) {
 function combinedFiles(
  preSummary: string,
  postSummary: string,
- preScans: string,
- postScans: string,
+ preSymbolEvents: string,
+ postSymbolEvents: string,
 ) {
  return query<SymbolSummaryRow>(`
     WITH prop AS (
@@ -274,14 +274,14 @@ function combinedFiles(
       FROM read_parquet('${preSummary}') a
       FULL OUTER JOIN read_parquet('${postSummary}') b ON a.symbol = b.symbol
     ),
-    scans AS (
+    symbol_events AS (
       SELECT symbol,
-             COUNT(DISTINCT end_date)                                     AS scan_count,
-             COUNT(DISTINCT end_date) FILTER (WHERE all_ohlcv_dates_present) AS scan_count_no_gaps
+             COUNT(DISTINCT end_date)                                     AS symbol_event_count,
+             COUNT(DISTINCT end_date) FILTER (WHERE all_ohlcv_dates_present) AS symbol_event_count_no_gaps
       FROM (
-        SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${preScans}')
+        SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${preSymbolEvents}')
         UNION ALL
-        SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${postScans}')
+        SELECT symbol, end_date, all_ohlcv_dates_present FROM read_parquet('${postSymbolEvents}')
       ) x GROUP BY symbol
     )
     SELECT p.symbol,
@@ -289,9 +289,9 @@ function combinedFiles(
            p.dates_present,
            p.coverage_rate,
            (p.coverage_rate = 1.0)          AS all_ohlcv_dates_present,
-           COALESCE(s.scan_count, 0)::int         AS scan_count,
-           COALESCE(s.scan_count_no_gaps, 0)::int AS scan_count_no_gaps
-    FROM prop p LEFT JOIN scans s ON p.symbol = s.symbol
+           COALESCE(s.symbol_event_count, 0)::int         AS symbol_event_count,
+           COALESCE(s.symbol_event_count_no_gaps, 0)::int AS symbol_event_count_no_gaps
+    FROM prop p LEFT JOIN symbol_events s ON p.symbol = s.symbol
     ORDER BY p.symbol
   `);
 }
@@ -441,9 +441,9 @@ async function combinedFiles(preFile: string, postFile: string, inList: string):
 
 `queryPresenceData` dispatches to `singleFile` or `combinedFiles` based on the `WindowConfig`, just like other query functions.
 
-### `scanIntervals.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts`
+### `symbolEvents.ts`, `outsideWindow.ts`, `yearMonthCoverage.ts`
 
-Follow the same UNION ALL pattern for combined configs and include `existsSync` guards. Each function accepts an optional override object (`ScanIntervalsOverride`, `OutsideWindowOverride`, `YearMonthCoverageOverride`) with `preFile?`/`postFile?` fields. `scanIntervals` passes `symbols = null` to fetch all (Plot I full scatter). `yearMonthCoverage` aggregates by year_month after deduplication.
+Follow the same UNION ALL pattern for combined configs and include `existsSync` guards. Each function accepts an optional override object (`SymbolEventsOverride`, `OutsideWindowOverride`, `YearMonthCoverageOverride`) with `preFile?`/`postFile?` fields. `symbolEvents` passes `symbols = null` to fetch all (Plot I full scatter). `yearMonthCoverage` aggregates by year_month after deduplication.
 
 ### `categories.ts`
 
@@ -573,7 +573,7 @@ gapsRouter.get('/gap-stats', async (req, res, next) => {
 ```typescript
 import { Router } from 'express';
 import { queryPresenceData } from '../queries/presenceData';
-import { queryScanIntervals } from '../queries/scanIntervals';
+import { querySymbolEvents } from '../queries/symbolEvents';
 import { queryOutsideWindow } from '../queries/outsideWindow';
 import { parseWindowConfig } from './parseWindowConfig';
 
@@ -607,14 +607,14 @@ presenceRouter.get('/presence', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-presenceRouter.get('/scan-intervals', async (req, res, next) => {
+presenceRouter.get('/symbol-events', async (req, res, next) => {
   try {
     const config = parseWindowConfig(req.query);
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
     const { symbols } = req.query;
     const syms = symbols !== undefined ? parseSymbols(symbols) : null;
     if (symbols !== undefined && !syms?.length) { res.status(400).json({ error: 'invalid symbols' }); return; }
-    res.json(await queryScanIntervals(config, syms));
+    res.json(await querySymbolEvents(config, syms));
   } catch (err) { next(err); }
 });
 
@@ -641,13 +641,13 @@ presenceRouter.post('/presence', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-presenceRouter.post('/scan-intervals', async (req, res, next) => {
+presenceRouter.post('/symbol-events', async (req, res, next) => {
   try {
     const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
     const syms = bodySymbols(req.body);
     if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
-    res.json(await queryScanIntervals(config, syms));
+    res.json(await querySymbolEvents(config, syms));
   } catch (err) { next(err); }
 });
 
@@ -678,7 +678,7 @@ categoriesRouter.get('/categories', async (_req, res) => {
 
 ### `windows.ts` — window discovery utility
 
-A stateless scanner that lists `offset_*` subdirectories from a given base directory, classifies them as pre-scan (`offset_-{name}`) or post-scan (`offset_{name}`), and returns sorted arrays. No caching — directory listing is cheap (~20 entries max).
+A stateless scanner that lists `offset_*` subdirectories from a given base directory, classifies them as pre-SymbolEvent (`offset_-{name}`) or post-SymbolEvent (`offset_{name}`), and returns sorted arrays. No caching — directory listing is cheap (~20 entries max).
 
 ```typescript
 // server/src/windows.ts
@@ -1019,7 +1019,7 @@ describe('queryGapStats', () => {
 
 **What to test per query file:**
 
-- `symbolSummary`: `coverage_rate` equals `dates_present / total_dates`; `scan_count` matches the count of intervals for that symbol; symbols with zero coverage appear with `dates_present = 0`
+- `symbolSummary`: `coverage_rate` equals `dates_present / total_dates`; `symbol_event_count` matches the count of intervals for that symbol; symbols with zero coverage appear with `dates_present = 0`
 - `gapStats`: fully-covered symbols absent; consecutive missing days form one run not N; zero-coverage symbols appear as a single large run
 - `presenceData`: symbol filter works; result ordered by symbol then date; `date` is a `YYYY-MM-DD` string, not a Date; **download-error column present → `download_error` field is a boolean; missing column (backwards compat) → field is undefined**
 - `yearMonthCoverage`: months with no data are absent from the result; `coverage_rate` is between 0 and 1
@@ -1124,7 +1124,7 @@ describe('GET /api/symbol-summary', () => {
     expect(typeof row.coverage_rate).toBe('number');
     expect(row.coverage_rate).toBeGreaterThanOrEqual(0);
     expect(row.coverage_rate).toBeLessThanOrEqual(1);
-    expect(typeof row.scan_count).toBe('number');
+    expect(typeof row.symbol_event_count).toBe('number');
   });
 
   it('serves the same data on a second call (cache hit)', async () => {
@@ -1162,17 +1162,17 @@ describe('POST /api/presence', () => {
   });
 });
 
-describe('POST /api/scan-intervals', () => {
+describe('POST /api/symbol-events', () => {
   it('returns 400 when symbols param is omitted (POST requires symbols)', async () => {
     const res = await request(app)
-      .post('/api/scan-intervals?pre=1w&post=null')
+      .post('/api/symbol-events?pre=1w&post=null')
       .send({});
     expect(res.status).toBe(400);
   });
 
   it('returns data for requested symbols on POST', async () => {
     const res = await request(app)
-      .post('/api/scan-intervals?pre=1w&post=null')
+      .post('/api/symbol-events?pre=1w&post=null')
       .send({ symbols: ['spy', 'qqq'] });
     expect(res.status).toBe(200);
     const syms = new Set((res.body as any[]).map(r => r.symbol));
