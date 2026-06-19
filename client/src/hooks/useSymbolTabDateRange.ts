@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { usePresenceData } from './usePresenceData';
 import { useOutsideWindow } from './useOutsideWindow';
-import { useScanIntervals } from './useScanIntervals';
+import { useSymbolEvents } from './useSymbolEvents';
 import { useFilterStore } from '../store/filterStore';
 
 /** Union of every date observed across the Symbol Explorer's per-symbol data:
@@ -16,7 +16,7 @@ export function useSymbolTabDateRange(): [string, string] | null {
   const { data: outside } = useOutsideWindow(
     selectedSymbols.length ? selectedSymbols : undefined,
   );
-  const { data: scans } = useScanIntervals(
+	const { data: symbolEvents } = useSymbolEvents(
     selectedSymbols.length ? selectedSymbols : undefined,
   );
 
@@ -29,7 +29,7 @@ export function useSymbolTabDateRange(): [string, string] | null {
     };
     for (const r of presence ?? []) track(r.date);
     for (const r of outside ?? []) track(r.date);
-    for (const r of scans ?? []) track(r.end_date);
+    for (const r of symbolEvents ?? []) track(r.end_date);
     return min && max ? [min, max] : null;
-  }, [presence, outside, scans]);
+  }, [presence, outside, symbolEvents]);
 }

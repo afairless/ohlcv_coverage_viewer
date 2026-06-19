@@ -41,14 +41,14 @@ function valueFor(
 			return row.summary
 				? row.summary.total_dates - row.summary.dates_present
 				: SORT_KEY_FOR_NULL;
-		case "scan_intervals":
-			return row.summary?.scan_count ?? SORT_KEY_FOR_NULL;
-		case "scan_no_gaps":
-			return row.summary?.scan_count_no_gaps ?? SORT_KEY_FOR_NULL;
-		case "scan_no_gaps_pct": {
+		case "symbol_event_count":
+			return row.summary?.symbol_event_count ?? SORT_KEY_FOR_NULL;
+		case "symbol_event_count_no_gaps":
+			return row.summary?.symbol_event_count_no_gaps ?? SORT_KEY_FOR_NULL;
+		case "symbol_event_no_gaps_pct": {
 			const s = row.summary;
-			if (!s || s.scan_count === 0) return SORT_KEY_FOR_NULL;
-			return (s.scan_count_no_gaps / s.scan_count) * 100;
+			if (!s || s.symbol_event_count === 0) return SORT_KEY_FOR_NULL;
+			return (s.symbol_event_count_no_gaps / s.symbol_event_count) * 100;
 		}
 		case "days_gap":
 			// Fully covered symbols have no GapStatsRow but their gap is 0.
