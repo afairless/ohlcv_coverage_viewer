@@ -9,6 +9,7 @@ import { api } from "./api/client";
 import { useFilterStore } from "./store/filterStore";
 import { useAvailableWindows } from "./hooks/useAvailableWindows";
 import { useInitializeWindows } from "./hooks/useInitializeWindows";
+import { useDatasets } from "./hooks/useDatasets";
 import { Sidebar } from "./components/layout/Sidebar";
 import { TabLayout, type Tab } from "./components/layout/TabLayout";
 import { OverviewTab } from "./components/tabs/OverviewTab";
@@ -22,12 +23,45 @@ const queryClient = new QueryClient({
 	},
 });
 
+function DatasetUrlSync() {
+	const selectedDataset = useFilterStore((s) => s.selectedDataset);
+	const setSelectedDataset = useFilterStore((s) => s.setSelectedDataset);
+	const resetAll = useFilterStore((s) => s.resetAll);
+	const { data: datasetsResponse } = useDatasets();
+
+	useEffect(() => {
+		if (!datasetsResponse) return;
+		const params = new URLSearchParams(window.location.search);
+		const urlDs = params.get("dataset");
+		if (urlDs && datasetsResponse.datasets.includes(urlDs)) {
+			setSelectedDataset(urlDs);
+			resetAll();
+		} else if (datasetsResponse.default && !selectedDataset) {
+			setSelectedDataset(datasetsResponse.default);
+		}
+	}, [datasetsResponse, setSelectedDataset, resetAll, selectedDataset]);
+
+	useEffect(() => {
+		if (!selectedDataset) return;
+		const url = new URL(window.location.href);
+		url.searchParams.set("dataset", selectedDataset);
+		window.history.replaceState({}, "", url.toString());
+	}, [selectedDataset]);
+
+	return null;
+}
+
 function Header() {
 	const pre = useFilterStore((s) => s.pre);
 	const post = useFilterStore((s) => s.post);
 	const setPre = useFilterStore((s) => s.setPre);
 	const setPost = useFilterStore((s) => s.setPost);
+	const selectedDataset = useFilterStore((s) => s.selectedDataset);
+	const setSelectedDataset = useFilterStore((s) => s.setSelectedDataset);
+	const resetAll = useFilterStore((s) => s.resetAll);
 	const { data: windows } = useAvailableWindows();
+	const { data: datasetsResponse } = useDatasets();
+	const datasets = datasetsResponse?.datasets ?? [];
 
 	const preOffsets = windows?.preOffsets ?? [];
 	const postOffsets = windows?.postOffsets ?? [];
@@ -53,6 +87,25 @@ function Header() {
 				</p>
 			) : (
 				<div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
+					{datasets.length > 1 && (
+						<label>
+							Dataset:{" "}
+							<select
+								data-testid="dataset-select"
+								value={selectedDataset ?? datasets[0] ?? ""}
+								onChange={(e) => {
+									setSelectedDataset(e.target.value || null);
+									resetAll();
+								}}
+							>
+								{datasets.map((d) => (
+									<option key={d} value={d}>
+										{d}
+									</option>
+								))}
+							</select>
+						</label>
+					)}
 					<label>
 						Pre-SymbolEvent:{" "}
 						<select
@@ -96,25 +149,26 @@ function Header() {
 function StartupPrefetch() {
 	const qc = useQueryClient();
 	const { data: windows } = useAvailableWindows();
+	const dataset = useFilterStore((s) => s.selectedDataset);
 
 	useEffect(() => {
 		if (!windows) return;
 		const allConfigs = buildAllWindowConfigs(windows);
 		for (const cfg of allConfigs) {
 			qc.prefetchQuery({
-				queryKey: ["symbolSummary", cfg.pre ?? "null", cfg.post ?? "null"],
-				queryFn: () => api.symbolSummary(cfg),
+				queryKey: ["symbolSummary", dataset ?? "", cfg.pre ?? "null", cfg.post ?? "null"],
+				queryFn: () => api.symbolSummary(cfg, dataset),
 				staleTime: Infinity,
 			});
 		}
 		for (const pre of windows.preOffsets) {
 			qc.prefetchQuery({
-				queryKey: ["gapStats", pre, "null"],
-				queryFn: () => api.gapStats({ pre, post: null }),
+				queryKey: ["gapStats", dataset ?? "", pre, "null"],
+				queryFn: () => api.gapStats({ pre, post: null }, dataset),
 				staleTime: Infinity,
 			});
 		}
-	}, [qc, windows]);
+	}, [qc, windows, dataset]);
 
 	return null;
 }
@@ -154,6 +208,7 @@ function Shell() {
 	const { data: windows } = useAvailableWindows();
 	return (
 		<>
+			<DatasetUrlSync />
 			<StartupPrefetch />
 			<Header />
 			<div style={{ display: "flex", height: "calc(100vh - 130px)" }}>
