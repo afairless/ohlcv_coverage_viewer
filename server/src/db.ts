@@ -3,6 +3,7 @@ import {
 	prePath as cfgPrePath,
 	postPath as cfgPostPath,
 	getCategoriesParquetPath,
+	getDatasetDir,
 } from "./config";
 import { getActiveDir, getActiveSource } from "./startupSource";
 import { resolve } from "path";
@@ -41,11 +42,22 @@ export async function query<T>(sql: string): Promise<T[]> {
 /**
  * Resolve a pre-SymbolEvent parquet path.
  * When `baseDir` is provided (for tests), resolve against that directory.
- * Otherwise resolve against `activeDir` from startupSource.
- * Falls back to config-based resolution when activeDir is null.
+ * When `dataset` is provided (and no baseDir), resolve against the named
+ * dataset's directory. Otherwise resolve against `activeDir` from
+ * startupSource. Falls back to config-based resolution when no data
+ * source is available.
  */
-export function prePath(pre: string, table: string, baseDir?: string): string {
+export function prePath(
+	pre: string,
+	table: string,
+	baseDir?: string,
+	dataset?: string,
+): string {
 	if (baseDir) return resolve(baseDir, `offset_-${pre}`, `${table}.parquet`);
+	if (dataset) {
+		const dir = getDatasetDir(dataset);
+		if (dir) return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
+	}
 	const dir = getActiveDir();
 	if (dir) return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
 	return cfgPrePath(pre, table);
@@ -54,15 +66,22 @@ export function prePath(pre: string, table: string, baseDir?: string): string {
 /**
  * Resolve a post-SymbolEvent parquet path.
  * When `baseDir` is provided (for tests), resolve against that directory.
- * Otherwise resolve against `activeDir` from startupSource.
- * Falls back to config-based resolution when activeDir is null.
+ * When `dataset` is provided (and no baseDir), resolve against the named
+ * dataset's directory. Otherwise resolve against `activeDir` from
+ * startupSource. Falls back to config-based resolution when no data
+ * source is available.
  */
 export function postPath(
 	post: string,
 	table: string,
 	baseDir?: string,
+	dataset?: string,
 ): string {
 	if (baseDir) return resolve(baseDir, `offset_${post}`, `${table}.parquet`);
+	if (dataset) {
+		const dir = getDatasetDir(dataset);
+		if (dir) return resolve(dir, `offset_${post}`, `${table}.parquet`);
+	}
 	const dir = getActiveDir();
 	if (dir) return resolve(dir, `offset_${post}`, `${table}.parquet`);
 	return cfgPostPath(post, table);

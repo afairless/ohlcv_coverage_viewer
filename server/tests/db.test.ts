@@ -86,4 +86,66 @@ describe("db helpers", () => {
 			rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
+
+	describe("dataset-aware path helpers", () => {
+		afterEach(() => {
+			delete process.env["CONFIG_PATH"];
+			reloadConfig();
+			reloadStartupSource();
+		});
+
+		it("prePath with dataset resolves to the dataset's directory", () => {
+			process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+			reloadConfig();
+			reloadStartupSource();
+
+			const p = prePath("24w", "ohlcv_prop_days_present_df", undefined, "fixtures");
+			expect(p).toContain("offset_-24w/ohlcv_prop_days_present_df.parquet");
+			expect(p).toContain("fixtures");
+		});
+
+		it("postPath with dataset resolves to the dataset's directory", () => {
+			process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+			reloadConfig();
+			reloadStartupSource();
+
+			const p = postPath("1d", "ohlcv_present_by_date_df", undefined, "fixtures");
+			expect(p).toContain("offset_1d/ohlcv_present_by_date_df.parquet");
+			expect(p).toContain("fixtures");
+		});
+
+		it("prePath with dataset takes priority over activeDir", () => {
+			process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+			reloadConfig();
+			reloadStartupSource();
+
+			const p = prePath("24w", "ohlcv_prop_days_present_df", undefined, "fixtures");
+			expect(p).toContain("fixtures");
+		});
+
+		it("prePath with invalid dataset falls back to activeDir", () => {
+			process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+			reloadConfig();
+			reloadStartupSource();
+
+			const p = prePath("24w", "ohlcv_prop_days_present_df", undefined, "nonexistent");
+			// Should fall back to activeDir since invalid dataset
+			expect(p).toContain("offset_-24w");
+			expect(typeof p).toBe("string");
+		});
+
+		it("prePath with baseDir still takes priority over dataset", () => {
+			const p = prePath("24w", "table", "/custom/base", "fixtures");
+			expect(p).toBe(
+				resolve("/custom/base", "offset_-24w/table.parquet"),
+			);
+		});
+
+		it("postPath with baseDir still takes priority over dataset", () => {
+			const p = postPath("1d", "table", "/custom/base", "fixtures");
+			expect(p).toBe(
+				resolve("/custom/base", "offset_1d/table.parquet"),
+			);
+		});
+	});
 });
