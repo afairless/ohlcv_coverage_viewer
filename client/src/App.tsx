@@ -47,8 +47,8 @@ function Header() {
 			windows.preOffsets.length === 0 &&
 			windows.postOffsets.length === 0 ? (
 				<p style={{ color: "#c33", margin: 0, fontSize: "0.9rem" }}>
-					No Symbol Event window data found. Ensure the pipeline has been run and
-					ohlcvGapOutputDir points to a directory containing offset_*
+					No Symbol Event window data found. Ensure the pipeline has been run
+					and ohlcvGapOutputDir points to a directory containing offset_*
 					subdirectories.
 				</p>
 			) : (

@@ -67,7 +67,8 @@ export function RollingCoverage() {
 
 	// Compute sector groups once. Must be before early return (hooks rule).
 	const allSectorGroups = useMemo(
-		() => (symbolEventData ? rollingCoverageBySector(symbolEventData, cats) : []),
+		() =>
+			symbolEventData ? rollingCoverageBySector(symbolEventData, cats) : [],
 		[symbolEventData, cats],
 	);
 
@@ -83,7 +84,10 @@ export function RollingCoverage() {
 		const cache = new Map<string, MonthlyCoverageGroup[]>();
 		if (!symbolEventData) return cache;
 		for (const sector of expandedSectors) {
-			cache.set(sector, rollingCoverageBySubSectors(symbolEventData, cats, sector));
+			cache.set(
+				sector,
+				rollingCoverageBySubSectors(symbolEventData, cats, sector),
+			);
 		}
 		return cache;
 		// eslint-disable-next-line react-hooks/exhaustive-deps

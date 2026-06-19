@@ -122,7 +122,7 @@ describe("SymbolEventIntervalBar", () => {
 	});
 
 	it("yaxis range is extended to include rug", async () => {
-			server.use(
+		server.use(
 			http.post("/api/symbol-events", () =>
 				HttpResponse.json(symbolEventFixture),
 			),

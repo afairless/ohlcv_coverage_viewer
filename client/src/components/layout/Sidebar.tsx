@@ -103,7 +103,10 @@ export function Sidebar() {
 
 	const symbolEventCountMax = useMemo(() => {
 		if (!symbols?.length) return 0;
-		return symbols.reduce((m, r) => (r.symbol_event_count > m ? r.symbol_event_count : m), 0);
+		return symbols.reduce(
+			(m, r) => (r.symbol_event_count > m ? r.symbol_event_count : m),
+			0,
+		);
 	}, [symbols]);
 
 	// Effective Symbol Event count range, clamped against the data extent. The store's

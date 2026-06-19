@@ -14,7 +14,8 @@ export function SymbolEventCoverageScatter({
 	const setPlotIScope = useFilterStore((s) => s.setPlotIScope);
 	const selected = useFilterStore((s) => s.selectedSymbols);
 
-	if (!data) return <div data-testid="plot-i">Loading Symbol Event scatter...</div>;
+	if (!data)
+		return <div data-testid="plot-i">Loading Symbol Event scatter...</div>;
 
 	if (plotIScope === "selected" && selected.length === 0) {
 		return (

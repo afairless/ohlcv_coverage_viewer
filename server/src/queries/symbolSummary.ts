@@ -3,10 +3,10 @@ import { query, prePath, postPath } from "../db";
 import type { WindowConfig, SymbolSummaryRow } from "@shared/types";
 
 export interface SymbolSummaryOverride {
-preSummary?: string;
-postSummary?: string;
-preSymbolEvents?: string;
-postSymbolEvents?: string;
+	preSummary?: string;
+	postSummary?: string;
+	preSymbolEvents?: string;
+	postSymbolEvents?: string;
 }
 
 export async function querySymbolSummary(
@@ -47,7 +47,12 @@ export async function querySymbolSummary(
 	const postOK = existsSync(postSummary) && existsSync(postSymbolEvents);
 
 	if (preOK && postOK)
-		return combinedFiles(preSummary, postSummary, preSymbolEvents, postSymbolEvents);
+		return combinedFiles(
+			preSummary,
+			postSummary,
+			preSymbolEvents,
+			postSymbolEvents,
+		);
 	if (preOK) return singleFile(preSummary, preSymbolEvents);
 	if (postOK) return singleFile(postSummary, postSymbolEvents);
 	return [];
