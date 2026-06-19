@@ -313,6 +313,7 @@ export interface GlobalStats {
   fullCount: number;
   expectedDays: number;
   daysPresent: number;
+  daysCoverageRate: number;   // daysPresent / expectedDays (0–1 ratio); displayed as "Coverage"
   meanLongestGap: number;
   medianLongestGap: number;
   pctSymbolsAboveGapThreshold1: number;  // threshold from filterStore.gapThreshold1

@@ -430,6 +430,8 @@ Note: Unlike GET variants where symbols are optional (omit to fetch all), POST v
 
 Derives all GlobalStats panel values from already-cached query results. Returns `null` while either dataset is loading. Applies category, coverage-range, and scan-intervals-range filters.
 
+Returns `daysCoverageRate` (`daysPresent / expectedDays`, 0–1 ratio) alongside `daysPresent` and `expectedDays`; displayed as "Coverage" in the Days column.
+
 ```typescript
 export function useGlobalStats(): GlobalStats | null {
   const pre                = useFilterStore(s => s.pre);
@@ -1100,7 +1102,7 @@ it('updates gap percentage when threshold input changes', async () => {
 
 **What to test per component/hook:**
 
-- `GlobalStats`: loading state; correct mean/median from mocked data; gap threshold inputs update displayed percentages without network calls
+- `GlobalStats`: loading state; correct mean/median from mocked data; days coverage rate from mocked data; zero-state coverage rate when all filtered out; gap threshold inputs update displayed percentages without network calls
 - `Sidebar`: category filter restricts visible symbol list; "Reset all" restores defaults; quick-filter buttons set coverageRange; symbolSearch filters the list by prefix
 - `useGlobalStats`: filters compose correctly; null returned when data not yet loaded; zero-coverage symbols excluded from gap denominators
 - `PresenceTimeline`: renders when symbols are selected; empty state when none selected; outside-window toggle adds/removes gray cells; `buildTimelineMatrix` unit-tested separately in `utils/timeline.test.ts`
