@@ -56,7 +56,7 @@ export function ScanCoverageScatter({
 				layout={{
 					title: {
 						text:
-							"Plot I — Scan coverage scatter (WebGL)" +
+							"Plot I — Scan coverage scatter" +
 							"<br><sub>" +
 							"each point = one scan interval &nbsp;·&nbsp; " +
 							'<span style="color:red">■</span> 0% &nbsp; ' +
