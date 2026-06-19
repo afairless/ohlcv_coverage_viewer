@@ -1,5 +1,5 @@
 import { discoverWindows } from "./windows";
-import { getConfigBaseDir, getServerConfig } from "./config";
+import { getConfigBaseDir, getServerConfig, getDatasetPaths } from "./config";
 import { resolve } from "path";
 
 // ---------------------------------------------------------------------------
@@ -11,21 +11,34 @@ let _activeDir: string | null = null;
 
 function compute(): void {
 	const root = getConfigBaseDir();
-	const cfg = getServerConfig();
-	const realDir = resolve(root, cfg.ohlcvGapOutputDir);
-	const windows = discoverWindows(realDir);
-	if (windows.pre.length > 0 || windows.post.length > 0) {
-		_activeSource = "real";
-		_activeDir = resolve(root, cfg.ohlcvGapOutputDir);
-		return;
+	const datasets = getDatasetPaths();
+
+	// Check all configured datasets for windows; first available becomes activeDir
+	for (const ds of datasets) {
+		const windows = discoverWindows(ds.path);
+		if (windows.pre.length > 0 || windows.post.length > 0) {
+			_activeSource = "real";
+			_activeDir = ds.path;
+			return;
+		}
 	}
 
-	const demoDir = resolve(root, cfg.demoDataDir ?? "demo-data");
-	const demoWindows = discoverWindows(demoDir);
-	if (demoWindows.pre.length > 0 || demoWindows.post.length > 0) {
-		_activeSource = "demo";
-		_activeDir = resolve(root, cfg.demoDataDir ?? "demo-data");
-		return;
+	// Collision detection: if any real dataset has base name "demo-data",
+	// skip the synthetic demo dataset to avoid ambiguity.
+	const hasDemoNameCollision = datasets.some(d => d.name === "demo-data");
+	if (hasDemoNameCollision) {
+		console.warn(
+			'Dataset name "demo-data" conflicts with synthetic demo dataset — skipping demo fallback.',
+		);
+	} else {
+		const cfg = getServerConfig();
+		const demoDir = resolve(root, cfg.demoDataDir ?? "demo-data");
+		const demoWindows = discoverWindows(demoDir);
+		if (demoWindows.pre.length > 0 || demoWindows.post.length > 0) {
+			_activeSource = "demo";
+			_activeDir = demoDir;
+			return;
+		}
 	}
 
 	_activeSource = "none";
