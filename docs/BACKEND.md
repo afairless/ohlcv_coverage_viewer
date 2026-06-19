@@ -117,25 +117,28 @@ The config schema is:
 
 | Key | Example | Purpose |
 |-----|---------|--------|
-| `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory for offset parquet tables |
+| `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory (or array of directories) for offset parquet tables |
 | `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry classification table |
 | `demoDataDir` | `"demo-data"` | (Optional) Demo data directory; defaults to `"demo-data"` |
 | `host` | `"127.0.0.1"` | Express listen host |
 | `port` | `3001` | Express listen port |
 | `clientDistDir` | `"client/dist"` | Production static build directory |
 
-**Auto-fallback:** Both `ohlcvGapOutputDir` AND `categoriesParquet` paths are **optional at startup** — if they don't exist on disk, the server logs a warning and continues. At startup, `startupSource.ts` tries real data first, then falls back to demo data, then sets source to `"none"`. All query functions gracefully handle the `"none"` state by returning empty arrays.
+**Multi-dataset support:** `ohlcvGapOutputDir` accepts either a single string (backward compatible) or an array of strings. Each entry becomes a named dataset (base name = dataset identifier).
+
+**Auto-fallback:** All `ohlcvGapOutputDir` entries AND `categoriesParquet` paths are **optional at startup** — if they don't exist on disk, the server logs a warning and continues. At startup, `startupSource.ts` tries each configured dataset first, then falls back to demo data, then sets source to `"none"`. All query functions gracefully handle the `"none"` state by returning empty arrays.
 
 All directory paths in the config are relative to the project root (`ohlcv_missing_viz/`).
 
 ```typescript
 import { prePath, postPath, categoriesParquetPath } from '../db';
 
-// prePath(pre, table, baseDir?) returns:
+// prePath(pre, table, baseDir?, dataset?) returns:
 //   When baseDir is provided (tests):   <baseDir>/offset_-<pre>/<table>.parquet
+//   When dataset is provided:           <datasetDir>/offset_-<pre>/<table>.parquet
 //   When activeDir is set (runtime):    <activeDir>/offset_-<pre>/<table>.parquet
-//   Otherwise (fallback):              <projectRoot>/<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet
-// postPath(post, table, baseDir?) follows the same resolution order.
+//   Otherwise (fallback):              <firstDatasetDir>/offset_-<pre>/<table>.parquet
+// postPath(post, table, baseDir?, dataset?) follows the same resolution order.
 // categoriesParquetPath() resolves to demo-data path when demo is active,
 // empty string when source is "none", or the config-based path otherwise.
 ```
@@ -171,7 +174,19 @@ export async function cached<T>(key: string, fn: () => Promise<T>): Promise<T> {
 
 ## 5. SQL Queries — `server/src/queries/`
 
-All query functions accept `config: WindowConfig` and dispatch to single-file or combined SQL depending on which offsets are active. Each function also accepts optional `parquetOverride` path(s) for tests.
+All query functions accept `config: WindowConfig` and dispatch to single-file or combined SQL depending on which offsets are active. Each function also accepts optional `parquetOverride` path(s) for tests and an optional `dataset?: string` parameter (last param) for dataset-aware parquet resolution.
+
+All query function signatures now follow this pattern:
+
+```typescript
+export async function queryXxx(
+  config: WindowConfig,
+  override?: XxxOverride,
+  dataset?: string,       // optional — resolves to a specific dataset's parquet dir
+): Promise<XxxRow[]>
+```
+
+When `dataset` is provided, `prePath`/`postPath` resolve against that dataset's directory instead of the default (first) dataset.
 
 ### `symbolSummary.ts`
 
@@ -196,6 +211,7 @@ export interface SymbolSummaryOverride {
 export async function querySymbolSummary(
  config: WindowConfig,
  override?: SymbolSummaryOverride,
+ dataset?: string,
 ): Promise<SymbolSummaryRow[]> {
  const { pre, post } = config;
 
@@ -314,6 +330,7 @@ export interface GapStatsOverride {
 export async function queryGapStats(
  config: WindowConfig,
  override?: GapStatsOverride,
+ dataset?: string,
 ): Promise<GapStatsRow[]> {
  const { pre, post } = config;
 
@@ -512,8 +529,9 @@ coverageRouter.get('/symbol-summary', async (req, res, next) => {
   try {
     const config = parseWindowConfig(req.query);
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const data = await cached(`symbol-summary:${windowConfigKey(config)}`,
-      () => querySymbolSummary(config));
+    const dataset = parseDataset(req.query.dataset);
+    const data = await cached(`symbol-summary:${dataset ?? 'default'}:${windowConfigKey(config)}`,
+      () => querySymbolSummary(config, undefined, dataset ?? undefined));
     res.json(data);
   } catch (err) { next(err); }
 });
@@ -554,6 +572,7 @@ import { cached } from '../cache';
 import { queryGapStats } from '../queries/gapStats';
 import { windowConfigKey } from '@shared/types';
 import { parseWindowConfig } from './parseWindowConfig';
+import { parseDataset } from '../datasetUtils';
 
 export const gapsRouter = Router();
 
@@ -561,8 +580,9 @@ gapsRouter.get('/gap-stats', async (req, res, next) => {
   try {
     const config = parseWindowConfig(req.query);
     if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const data = await cached(`gap-stats:${windowConfigKey(config)}`,
-      () => queryGapStats(config));
+    const dataset = parseDataset(req.query.dataset);
+    const data = await cached(`gap-stats:${dataset ?? 'default'}:${windowConfigKey(config)}`,
+      () => queryGapStats(config, undefined, dataset ?? undefined));
     res.json(data);
   } catch (err) { next(err); }
 });
@@ -676,6 +696,32 @@ categoriesRouter.get('/categories', async (_req, res) => {
 });
 ```
 
+### `datasets.ts` — datasets route
+
+Returns the available dataset names sorted alphabetically and the default (first) dataset.
+
+```typescript
+import { Router } from 'express';
+import { getDatasetPaths } from '../config';
+
+export const datasetsRouter = Router();
+
+datasetsRouter.get('/datasets', (_req, res) => {
+  const datasets = getDatasetPaths();
+  const names = datasets.map(d => d.name).sort();
+  res.json({ datasets: names, default: names[0] ?? null });
+});
+```
+
+Response type (`DatasetsResponse` in `shared/types.ts`):
+
+```typescript
+export interface DatasetsResponse {
+  datasets: string[];    // sorted alphabetically by name
+  default: string | null;
+}
+```
+
 ### `windows.ts` — window discovery utility
 
 A stateless scanner that lists `offset_*` subdirectories from a given base directory, classifies them as pre-SymbolEvent (`offset_-{name}`) or post-SymbolEvent (`offset_{name}`), and returns sorted arrays. No caching — directory listing is cheap (~20 entries max).
@@ -720,12 +766,12 @@ export function discoverWindows(baseDir: string): {
 
 ### `startupSource.ts` — data source selection
 
-Evaluated once at import time. Tries real data → demo data → "none". Exposes reactive functions for test config reloads.
+Evaluated once at import time. Iterates all configured datasets, tries each for windows, then falls back to demo data → "none". Exposes reactive functions for test config reloads.
 
 ```typescript
 // server/src/startupSource.ts
 import { discoverWindows } from "./windows";
-import { getConfigBaseDir, getServerConfig } from "./config";
+import { getConfigBaseDir, getServerConfig, getDatasetPaths } from "./config";
 import { resolve } from "path";
 
 let _activeSource: "real" | "demo" | "none" = "none";
@@ -734,22 +780,31 @@ let _activeDir: string | null = null;
 export function getActiveSource(): "real" | "demo" | "none" { return _activeSource; }
 export function getActiveDir(): string | null { return _activeDir; }
 export function reloadStartupSource(): void { /* re-evaluates */ }
+
+// getActiveDir() returns the first dataset's path (backward compatible).
+// Dataset-aware callers use getDatasetDir(name) from config.ts directly.
 ```
+
+**Multi-dataset collision detection:** If a real dataset has the base name `"demo-data"`, the synthetic demo dataset is skipped to avoid ambiguity.
 
 ### `windows.ts` route — `server/src/routes/windows.ts`
 
-Returns the runtime-discovered offsets from the active data source. Used by the frontend to populate the window selectors.
+Returns the runtime-discovered offsets from the active data source (or a specific dataset's directory if `?dataset=` is provided). Used by the frontend to populate the window selectors.
 
 ```typescript
 import { Router } from "express";
 import { discoverWindows } from "../windows";
 import { getActiveDir } from "../startupSource";
+import { parseDataset } from "../datasetUtils";
+import { getDatasetDir } from "../config";
 
 export const windowsRouter = Router();
 
-windowsRouter.get("/windows", (_req, res) => {
- const { pre, post } = getActiveDir()
-  ? discoverWindows(getActiveDir()!)
+windowsRouter.get("/windows", (req, res) => {
+ const dataset = parseDataset(req.query.dataset);
+ const dir = dataset ? getDatasetDir(dataset) : getActiveDir();
+ const { pre, post } = dir
+  ? discoverWindows(dir)
   : { pre: [], post: [] };
  res.json({
   preOffsets: pre,

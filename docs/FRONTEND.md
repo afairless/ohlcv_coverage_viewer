@@ -112,6 +112,7 @@ All `fetch` calls are centralized here. Components and hooks never call `fetch` 
 import type {
   WindowConfig, SymbolSummaryRow, GapStatsRow, PresenceRow,
   SymbolEventRow, OutsideWindowRow, YearMonthCoverageRow, SymbolCategory,
+  DatasetsResponse,
 } from '@shared/types';
 import { windowConfigKey } from '@shared/types';
 
@@ -133,36 +134,42 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 
 function wq(cfg: WindowConfig) { return windowConfigKey(cfg); }
 
+function datasetParam(d?: string | null): string {
+  return d ? `&dataset=${encodeURIComponent(d)}` : "";
+}
+
 export const api = {
-  symbolSummary:     (cfg: WindowConfig) =>
-    get<SymbolSummaryRow[]>(`/api/symbol-summary?${wq(cfg)}`),
+  datasets:          () => get<DatasetsResponse>('/api/datasets'),
 
-  gapStats:          (cfg: WindowConfig) =>
-    get<GapStatsRow[]>(`/api/gap-stats?${wq(cfg)}`),
+  symbolSummary:     (cfg: WindowConfig, dataset?: string | null) =>
+    get<SymbolSummaryRow[]>(`/api/symbol-summary?${wq(cfg)}${datasetParam(dataset)}`),
 
-  yearMonthCoverage: (cfg: WindowConfig, symbols?: string[]) =>
+  gapStats:          (cfg: WindowConfig, dataset?: string | null) =>
+    get<GapStatsRow[]>(`/api/gap-stats?${wq(cfg)}${datasetParam(dataset)}`),
+
+  yearMonthCoverage: (cfg: WindowConfig, symbols?: string[], dataset?: string | null) =>
     symbols
-      ? postJson<YearMonthCoverageRow[]>(`/api/year-month-coverage?${wq(cfg)}`, { symbols })
-      : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?${wq(cfg)}`),
+      ? postJson<YearMonthCoverageRow[]>(`/api/year-month-coverage?${wq(cfg)}${datasetParam(dataset)}`, { symbols })
+      : get<YearMonthCoverageRow[]>(`/api/year-month-coverage?${wq(cfg)}${datasetParam(dataset)}`),
 
-  // Symbol-keyed endpoints use POST — large symbol lists overrun URL header limits
-  presence:          (cfg: WindowConfig, symbols: string[]) =>
-    postJson<PresenceRow[]>(`/api/presence?${wq(cfg)}`, { symbols }),
+  presence:          (cfg: WindowConfig, symbols: string[], dataset?: string | null) =>
+    postJson<PresenceRow[]>(`/api/presence?${wq(cfg)}${datasetParam(dataset)}`, { symbols }),
 
-  scanIntervals:     (cfg: WindowConfig, symbols?: string[]) =>
+  symbolEvents:      (cfg: WindowConfig, symbols?: string[], dataset?: string | null) =>
     symbols
-      ? postJson<SymbolEventRow[]>(`/api/symbol-events?${wq(cfg)}`, { symbols })
-      : get<SymbolEventRow[]>(`/api/symbol-events?${wq(cfg)}`),
+      ? postJson<SymbolEventRow[]>(`/api/symbol-events?${wq(cfg)}${datasetParam(dataset)}`, { symbols })
+      : get<SymbolEventRow[]>(`/api/symbol-events?${wq(cfg)}${datasetParam(dataset)}`),
 
-  outsideWindow:     (cfg: WindowConfig, symbols?: string[]) =>
+  outsideWindow:     (cfg: WindowConfig, symbols?: string[], dataset?: string | null) =>
     symbols
-      ? postJson<OutsideWindowRow[]>(`/api/outside-window?${wq(cfg)}`, { symbols })
-      : get<OutsideWindowRow[]>(`/api/outside-window?${wq(cfg)}`),
+      ? postJson<OutsideWindowRow[]>(`/api/outside-window?${wq(cfg)}${datasetParam(dataset)}`, { symbols })
+      : get<OutsideWindowRow[]>(`/api/outside-window?${wq(cfg)}${datasetParam(dataset)}`),
 
-  categories:        () =>
-    get<SymbolCategory[]>('/api/categories'),
+  categories:        () => get<SymbolCategory[]>('/api/categories'),
 };
 ```
+
+**Dataset parameter helper:** `datasetParam(d)` appends `&dataset=<name>` when a dataset is provided, or returns an empty string when omitted (backward compatible).
 
 ---
 
@@ -194,6 +201,7 @@ export interface FilterState {
  _initialized: boolean;
  pre: string | null;
  post: string | null;
+ selectedDataset: string | null;
  selectedSymbols: string[];
  selectedCategories: string[];
  coverageRange: [number, number];
@@ -226,6 +234,7 @@ export interface FilterState {
  setPlotIScope: (s: "filtered" | "selected") => void;
  setSymbolSort: (s: SymbolSortSpec | null) => void;
  toggleSymbolSort: (column: SymbolSortColumn) => void;
+ setSelectedDataset: (d: string | null) => void;
  setActiveSymbol: (s: string | null) => void;
  initializeWindows: (
   defaultPre: string | null,
@@ -235,6 +244,7 @@ export interface FilterState {
 }
 
 export const DEFAULTS = {
+ selectedDataset: null as string | null,
  selectedSymbols: [] as string[],
  selectedCategories: [] as string[],
  coverageRange: [0, 1] as [number, number],
@@ -300,6 +310,7 @@ export const useFilterStore = create<FilterState>((set) => ({
    }
    return { symbolSort: null };
   }),
+ setSelectedDataset: (d) => set({ selectedDataset: d }),
  setActiveSymbol: (s) => set({ activeSymbol: s }),
  initializeWindows: (defaultPre, defaultPost) =>
   set({
@@ -312,6 +323,7 @@ export const useFilterStore = create<FilterState>((set) => ({
    ...DEFAULTS,
    pre: st.pre,
    post: st.post,
+   selectedDataset: st.selectedDataset,
    _initialized: true,
   })),
 }));
@@ -349,7 +361,26 @@ Quick-filter buttons are shortcuts that call `setCoverageRange` with preset valu
 
 All hooks use TanStack Query with `staleTime: Infinity`. Data does not change while the server is running. Cache keys are tuples using `pre ?? 'null'` and `post ?? 'null'` strings to distinguish all 35 configs unambiguously.
 
+### `useDatasets.ts`
+
+Fetches the list of available datasets from `GET /api/datasets`. Used by the header dropdown and URL sync.
+
+```typescript
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api/client";
+
+export function useDatasets() {
+  return useQuery({
+    queryKey: ["datasets"],
+    queryFn: () => api.datasets(),
+    staleTime: Infinity,
+  });
+}
+```
+
 ### `useSymbolSummary.ts`
+
+Now reads `selectedDataset` from store and includes it in query keys for automatic cache invalidation on dataset switch.
 
 ```typescript
 import { useQuery } from '@tanstack/react-query';
@@ -358,12 +389,13 @@ import { useFilterStore } from '../store/filterStore';
 import type { WindowConfig } from '@shared/types';
 
 export function useSymbolSummary(configOverride?: WindowConfig) {
-  const pre  = useFilterStore(s => s.pre);
-  const post = useFilterStore(s => s.post);
-  const cfg  = configOverride ?? { pre, post };
+  const pre     = useFilterStore(s => s.pre);
+  const post    = useFilterStore(s => s.post);
+  const dataset = useFilterStore(s => s.selectedDataset);
+  const cfg     = configOverride ?? { pre, post };
   return useQuery({
-    queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
-    queryFn:  () => api.symbolSummary(cfg),
+    queryKey: ['symbolSummary', dataset ?? '', cfg.pre ?? 'null', cfg.post ?? 'null'],
+    queryFn:  () => api.symbolSummary(cfg, dataset),
     staleTime: Infinity,
   });
 }
@@ -371,16 +403,17 @@ export function useSymbolSummary(configOverride?: WindowConfig) {
 
 ### `useGapStats.ts`
 
-Accepts an optional `configOverride` so the Across Windows tab can request data for specific pre-SymbolEvent configs independent of the active selection.
+Same dataset-aware pattern.
 
 ```typescript
 export function useGapStats(configOverride?: WindowConfig) {
-  const pre  = useFilterStore(s => s.pre);
-  const post = useFilterStore(s => s.post);
-  const cfg  = configOverride ?? { pre, post };
+  const pre     = useFilterStore(s => s.pre);
+  const post    = useFilterStore(s => s.post);
+  const dataset = useFilterStore(s => s.selectedDataset);
+  const cfg     = configOverride ?? { pre, post };
   return useQuery({
-    queryKey: ['gapStats', cfg.pre ?? 'null', cfg.post ?? 'null'],
-    queryFn:  () => api.gapStats(cfg),
+    queryKey: ['gapStats', dataset ?? '', cfg.pre ?? 'null', cfg.post ?? 'null'],
+    queryFn:  () => api.gapStats(cfg, dataset),
     staleTime: Infinity,
   });
 }
@@ -388,16 +421,17 @@ export function useGapStats(configOverride?: WindowConfig) {
 
 ### `usePresenceData.ts`
 
-Only fires when at least one symbol is selected.
+Only fires when at least one symbol is selected. Dataset-aware.
 
 ```typescript
 export function usePresenceData() {
   const pre     = useFilterStore(s => s.pre);
   const post    = useFilterStore(s => s.post);
+  const dataset = useFilterStore(s => s.selectedDataset);
   const symbols = useFilterStore(s => s.selectedSymbols);
   return useQuery({
-    queryKey: ['presence', pre ?? 'null', post ?? 'null', [...symbols].sort()],
-    queryFn:  () => api.presence({ pre, post }, symbols),
+    queryKey: ['presence', dataset ?? '', pre ?? 'null', post ?? 'null', [...symbols].sort()],
+    queryFn:  () => api.presence({ pre, post }, symbols, dataset),
     staleTime: Infinity,
     enabled: symbols.length > 0,
   });
@@ -406,15 +440,16 @@ export function usePresenceData() {
 
 ### `useSymbolEvents.ts`
 
-Pass `symbols` to fetch a filtered subset (Symbol Timelines tab). Omit `symbols` to fetch all (Plot I in the Symbol Timelines tab).
+Pass `symbols` to fetch a filtered subset (Symbol Timelines tab). Omit `symbols` to fetch all (Plot I). Dataset-aware.
 
 ```typescript
 export function useSymbolEvents(symbols?: string[]) {
-  const pre  = useFilterStore(s => s.pre);
-  const post = useFilterStore(s => s.post);
+  const pre     = useFilterStore(s => s.pre);
+  const post    = useFilterStore(s => s.post);
+  const dataset = useFilterStore(s => s.selectedDataset);
   return useQuery({
-    queryKey: ['scanIntervals', pre ?? 'null', post ?? 'null', symbols ?? 'all'],
-    queryFn:  () => api.scanIntervals({ pre, post }, symbols),
+    queryKey: ['symbolEvents', dataset ?? '', pre ?? 'null', post ?? 'null', symbols ?? 'all'],
+    queryFn:  () => api.symbolEvents({ pre, post }, symbols, dataset),
     staleTime: Infinity,
   });
 }
@@ -422,7 +457,7 @@ export function useSymbolEvents(symbols?: string[]) {
 
 ### `useOutsideWindow.ts`, `useYearMonthCoverage.ts`, `useCategories.ts`
 
-Follow the same pattern: read `pre`/`post` from the store, build `{ pre, post }`, use `[pre ?? 'null', post ?? 'null']` in the cache key. `useOutsideWindow` accepts optional `symbols`; `useYearMonthCoverage` also accepts optional `symbols` (when provided, sends a POST request to the symbol-filtered variant); `useCategories` takes no window argument.
+Follow the same dataset-aware pattern: read `dataset` from the store, include `dataset ?? ''` as the first element of the query key, and pass `dataset` to the API call. `useCategories` takes no dataset argument (categories are dataset-independent).
 
 Note: Unlike GET variants where symbols are optional (omit to fetch all), POST variants for symbol-events and outside-window **require** `symbols` in the request body (returns 400 if absent).
 
@@ -461,28 +496,32 @@ export function useGlobalStats(): GlobalStats | null {
 
 ### `useAvailableWindows.ts`
 
-Fetches `GET /api/windows` once at startup (`staleTime: Infinity`). Returns the dynamically discovered pre-SymbolEvent and post-SymbolEvent offset lists, used to populate the header dropdowns and startup prefetch.
+Fetches `GET /api/windows` once at startup (`staleTime: Infinity`). Accepts an optional `dataset` parameter to fetch windows for a specific dataset. When omitted, reads dataset from the filter store.
 
 ```typescript
 import { useQuery } from "@tanstack/react-query";
+import { useFilterStore } from "../store/filterStore";
 import type { AvailableWindows } from "@shared/types";
 
-export function useAvailableWindows() {
- return useQuery({
-  queryKey: ["availableWindows"],
-  queryFn: async () => {
-   const res = await fetch("/api/windows");
-   if (!res.ok) throw new Error("Failed to fetch available windows");
-   return res.json() as Promise<AvailableWindows>;
-  },
-  staleTime: Infinity,
- });
+export function useAvailableWindows(dataset?: string | null) {
+  const storeDataset = useFilterStore(s => s.selectedDataset);
+  const ds = dataset ?? storeDataset;
+  return useQuery({
+    queryKey: ["availableWindows", ds ?? ""],
+    queryFn: async () => {
+      const qs = ds ? `?dataset=${encodeURIComponent(ds)}` : "";
+      const res = await fetch(`/api/windows${qs}`);
+      if (!res.ok) throw new Error("Failed to fetch available windows");
+      return res.json() as Promise<AvailableWindows>;
+    },
+    staleTime: Infinity,
+  });
 }
 ```
 
 ### `useInitializeWindows.ts`
 
-One-shot effect that runs at app startup. Reads `GET /api/windows` (via `useAvailableWindows()`) and calls `initializeWindows()` on the filter store to set `pre`/`post`/`_initialized` from the server's defaults. Until this effect fires, all window-dependent queries remain disabled because `_initialized` is `false`.
+One-shot effect that runs at app startup. Reads `GET /api/windows` (via `useAvailableWindows(dataset)`) and calls `initializeWindows()` on the filter store to set `pre`/`post`/`_initialized` from the server's defaults. Now reads `selectedDataset` from the store and passes it to `useAvailableWindows` so windows are fetched for the correct dataset.
 
 ```typescript
 import { useEffect } from "react";
@@ -490,7 +529,8 @@ import { useAvailableWindows } from "./useAvailableWindows";
 import { useFilterStore } from "../store/filterStore";
 
 export function useInitializeWindows() {
- const { data: windows } = useAvailableWindows();
+ const dataset = useFilterStore((s) => s.selectedDataset);
+ const { data: windows } = useAvailableWindows(dataset);
  const initializeWindows = useFilterStore((s) => s.initializeWindows);
 
  useEffect(() => {
@@ -504,38 +544,37 @@ export function useInitializeWindows() {
 
 ### Startup prefetch
 
-In `App.tsx`, prefetch at startup so the Across Windows tab is populated without user interaction:
-
-- **`symbolSummary`**: prefetched for all discovered config permutations via `buildAllWindowConfigs(windows)`.
-- **`gapStats`**: prefetched only for pre-SymbolEvent offsets — gap data is only needed for pre-SymbolEvent-only windows in Plot M and the comparison table.
+In `App.tsx`, prefetch at startup so the Across Windows tab is populated without user interaction. Query keys and API calls now include the dataset for dataset-aware caching.
 
 ```typescript
 import { useQueryClient } from '@tanstack/react-query';
 import { buildAllWindowConfigs } from '@shared/types';
 import { useAvailableWindows } from './hooks/useAvailableWindows';
+import { useFilterStore } from './store/filterStore';
 import { api } from './api/client';
 
 function StartupPrefetch() {
   const qc = useQueryClient();
   const { data: windows } = useAvailableWindows();
+  const dataset = useFilterStore((s) => s.selectedDataset);
   useEffect(() => {
     if (!windows) return;
     const allConfigs = buildAllWindowConfigs(windows);
     for (const cfg of allConfigs) {
       qc.prefetchQuery({
-        queryKey: ['symbolSummary', cfg.pre ?? 'null', cfg.post ?? 'null'],
-        queryFn:  () => api.symbolSummary(cfg),
+        queryKey: ['symbolSummary', dataset ?? '', cfg.pre ?? 'null', cfg.post ?? 'null'],
+        queryFn:  () => api.symbolSummary(cfg, dataset),
         staleTime: Infinity,
       });
     }
     for (const pre of windows.preOffsets) {
       qc.prefetchQuery({
-        queryKey: ['gapStats', pre, 'null'],
-        queryFn:  () => api.gapStats({ pre, post: null }),
+        queryKey: ['gapStats', dataset ?? '', pre, 'null'],
+        queryFn:  () => api.gapStats({ pre, post: null }, dataset),
         staleTime: Infinity,
       });
     }
-  }, [qc, windows]);
+  }, [qc, windows, dataset]);
   return null;
 }
 ```
