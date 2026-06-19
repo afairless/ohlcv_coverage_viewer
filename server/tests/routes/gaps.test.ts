@@ -112,13 +112,13 @@ describe("GET /api/presence", () => {
 	});
 });
 
-describe("GET /api/scan-intervals", () => {
+describe("GET /api/symbol-events", () => {
 	it("returns data for all symbols when symbols is omitted", async () => {
 		const win = await request(app).get("/api/windows");
 		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
 
 		const res = await request(app).get(
-			`/api/scan-intervals?pre=${pre}&post=null`,
+			`/api/symbol-events?pre=${pre}&post=null`,
 		);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
@@ -143,7 +143,7 @@ describe("GET /api/scan-intervals", () => {
 		const sym1 = symbols[0];
 
 		const res = await request(app).get(
-			`/api/scan-intervals?pre=${pre}&post=null&symbols=${sym1}`,
+			`/api/symbol-events?pre=${pre}&post=null&symbols=${sym1}`,
 		);
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);
@@ -208,7 +208,7 @@ describe("POST symbol-keyed endpoints", () => {
 		expect(res.status).toBe(400);
 	});
 
-	it("POST /api/scan-intervals filters to the requested symbols", async () => {
+	it("POST /api/symbol-events filters to the requested symbols", async () => {
 		const win = await request(app).get("/api/windows");
 		const pre = (win.body.preOffsets as string[]).at(-1) ?? "24w";
 
@@ -221,7 +221,7 @@ describe("POST symbol-keyed endpoints", () => {
 		const sym1 = symbols[0];
 
 		const res = await request(app)
-			.post(`/api/scan-intervals?pre=${pre}&post=null`)
+			.post(`/api/symbol-events?pre=${pre}&post=null`)
 			.send({ symbols: [sym1] });
 		expect(res.status).toBe(200);
 		expect(Array.isArray(res.body)).toBe(true);

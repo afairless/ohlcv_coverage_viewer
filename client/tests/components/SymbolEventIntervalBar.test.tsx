@@ -3,10 +3,10 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
-import { ScanIntervalBar } from "../../src/components/plots/ScanIntervalBar";
+import { SymbolEventIntervalBar } from "../../src/components/plots/SymbolEventIntervalBar";
 import { useFilterStore } from "../../src/store/filterStore";
 import { server } from "../mswServer";
-import type { ScanIntervalRow } from "@shared/types";
+import type { SymbolEventRow } from "@shared/types";
 
 // Override global react-plotly.js mock (from setup.ts) to capture data/layout/onClick props.
 let capturedData: unknown = null;
@@ -25,7 +25,7 @@ vi.mock("react-plotly.js", () => ({
 	},
 }));
 
-const scanIntervalFixture: ScanIntervalRow[] = [
+const symbolEventFixture: SymbolEventRow[] = [
 	{
 		symbol: "spy",
 		end_date: "2025-01-01",
@@ -63,9 +63,9 @@ beforeEach(() => {
 	capturedOnClick = null;
 });
 
-describe("ScanIntervalBar", () => {
+describe("SymbolEventIntervalBar", () => {
 	it("renders empty state when no active symbol", () => {
-		render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
+		render(<SymbolEventIntervalBar xRange={null} />, { wrapper: Wrapper });
 		expect(screen.getByTestId("plot-f").textContent).toMatch(
 			/Select a symbol/i,
 		);
@@ -73,30 +73,30 @@ describe("ScanIntervalBar", () => {
 
 	it("renders loading state when data is undefined", () => {
 		useFilterStore.getState().setSelectedSymbols(["spy"]);
-		render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
+		render(<SymbolEventIntervalBar xRange={null} />, { wrapper: Wrapper });
 		expect(screen.getByTestId("plot-f").textContent).toMatch(/Loading/i);
 	});
 
 	it("renders rug trace alongside bar trace", async () => {
 		server.use(
-			http.post("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.post("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 		);
 		useFilterStore.getState().setSelectedSymbols(["spy"]);
-		render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
+		render(<SymbolEventIntervalBar xRange={null} />, { wrapper: Wrapper });
 		await waitFor(() => expect(capturedData).not.toBeNull());
 		expect(capturedData).toHaveLength(2);
 	});
 
 	it("rug trace has correct configuration", async () => {
 		server.use(
-			http.post("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.post("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 		);
 		useFilterStore.getState().setSelectedSymbols(["spy"]);
-		render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
+		render(<SymbolEventIntervalBar xRange={null} />, { wrapper: Wrapper });
 		await waitFor(() => expect(capturedData).not.toBeNull());
 		const traces = capturedData as unknown[];
 		const rugTrace = traces[0] as Record<string, unknown>;
@@ -122,13 +122,13 @@ describe("ScanIntervalBar", () => {
 	});
 
 	it("yaxis range is extended to include rug", async () => {
-		server.use(
-			http.post("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			server.use(
+			http.post("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 		);
 		useFilterStore.getState().setSelectedSymbols(["spy"]);
-		render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
+		render(<SymbolEventIntervalBar xRange={null} />, { wrapper: Wrapper });
 		await waitFor(() => expect(capturedLayout).not.toBeNull());
 		const layout = capturedLayout as Record<string, unknown>;
 		const yaxis = layout.yaxis as { range: number[]; autorange: boolean };
@@ -138,12 +138,12 @@ describe("ScanIntervalBar", () => {
 
 	it("click on rug tick sets dateRange", async () => {
 		server.use(
-			http.post("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.post("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 		);
 		useFilterStore.getState().setSelectedSymbols(["spy"]);
-		render(<ScanIntervalBar xRange={null} />, { wrapper: Wrapper });
+		render(<SymbolEventIntervalBar xRange={null} />, { wrapper: Wrapper });
 		await waitFor(() => expect(capturedOnClick).not.toBeNull());
 		capturedOnClick!({ points: [{ x: "2025-01-02" }] });
 		expect(useFilterStore.getState().dateRange).toEqual([

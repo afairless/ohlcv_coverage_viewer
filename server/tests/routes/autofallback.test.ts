@@ -213,11 +213,11 @@ describe("Auto-fallback with demo data", () => {
 		});
 	});
 
-	describe("GET /api/scan-intervals", () => {
-		it("returns scan intervals for demo symbols", async () => {
+	describe("GET /api/symbol-events", () => {
+		it("returns Symbol Events for demo symbols", async () => {
 			await withDemoFixture(async () => {
 				const res = await request(app).get(
-					"/api/scan-intervals?pre=24w&post=null",
+					"/api/symbol-events?pre=24w&post=null",
 				);
 				expect(res.status).toBe(200);
 				expect(Array.isArray(res.body)).toBe(true);
@@ -308,7 +308,7 @@ describe("No data state", () => {
 		const endpoints = [
 			["GET", "/api/symbol-summary?pre=24w&post=null"],
 			["GET", "/api/gap-stats?pre=24w&post=null"],
-			["GET", "/api/scan-intervals?pre=24w&post=null"],
+			["GET", "/api/symbol-events?pre=24w&post=null"],
 			["GET", "/api/outside-window?pre=24w&post=null"],
 			["GET", "/api/year-month-coverage?pre=24w&post=null"],
 		] as const;

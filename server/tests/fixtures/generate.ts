@@ -44,7 +44,7 @@ async function main(): Promise<void> {
 	const db = await DuckDBInstance.create(":memory:");
 	const conn = await db.connect();
 
-	// Legacy flat fixtures used by pre-existing tests (pre-scan, 24w offset).
+	// Legacy flat fixtures used by pre-existing tests (pre-SymbolEvent, 24w offset).
 	// Explicitly exclude download_error so it remains column-free for the
 	// backwards-compatibility fallback test. Do NOT add download_error here.
 	const pre24wDir = `${REAL_BASE}/offset_-24w`;

@@ -4,14 +4,14 @@ import {
 	rollingCoverageBySubSectors,
 	UNIVERSE_LABEL,
 } from "../../src/utils/coverageByMonth";
-import type { ScanIntervalRow, SymbolCategory } from "@shared/types";
+import type { SymbolEventRow, SymbolCategory } from "@shared/types";
 
 const row = (
 	symbol: string,
 	end_date: string,
 	total_dates: number,
 	dates_present: number,
-): ScanIntervalRow => ({
+): SymbolEventRow => ({
 	symbol,
 	end_date,
 	total_dates,
