@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { queryPresenceData } from '../queries/presenceData';
-import { queryScanIntervals } from '../queries/scanIntervals';
+import { querySymbolEvents } from '../queries/symbolEvents';
 import { queryOutsideWindow } from '../queries/outsideWindow';
 import { parseWindowConfig } from './parseWindowConfig';
 
-const TICKER_RE = /^[a-z0-9.\-]+$/;
+const TICKER_RE = /^[a-z0-9.-]+$/;
 
 export function parseSymbols(raw: unknown): string[] | null {
   if (typeof raw !== 'string' || !raw.trim()) return null;
@@ -63,7 +63,7 @@ presenceRouter.post('/presence', async (req, res, next) => {
   }
 });
 
-presenceRouter.get('/scan-intervals', async (req, res, next) => {
+presenceRouter.get('/symbol-events', async (req, res, next) => {
   try {
     const config = parseWindowConfig(req.query);
     if (!config) {
@@ -76,13 +76,13 @@ presenceRouter.get('/scan-intervals', async (req, res, next) => {
       res.status(400).json({ error: 'invalid symbols' });
       return;
     }
-    res.json(await queryScanIntervals(config, syms));
+    res.json(await querySymbolEvents(config, syms));
   } catch (err) {
     next(err);
   }
 });
 
-presenceRouter.post('/scan-intervals', async (req, res, next) => {
+presenceRouter.post('/symbol-events', async (req, res, next) => {
   try {
     const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
     if (!config) {
@@ -94,7 +94,7 @@ presenceRouter.post('/scan-intervals', async (req, res, next) => {
       res.status(400).json({ error: 'symbols required' });
       return;
     }
-    res.json(await queryScanIntervals(config, syms));
+    res.json(await querySymbolEvents(config, syms));
   } catch (err) {
     next(err);
   }

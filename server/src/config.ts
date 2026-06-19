@@ -201,7 +201,7 @@ export function getServerConfig(): ServerConfig {
 }
 
 /**
- * Resolves a pre-scan parquet path.
+ * Resolves a pre-SymbolEvent parquet path.
  * Result: `<ohlcvGapOutputDir>/offset_-<pre>/<table>.parquet`
  */
 export function prePath(pre: string, table: string): string {
@@ -215,7 +215,7 @@ export function prePath(pre: string, table: string): string {
 }
 
 /**
- * Resolves a post-scan parquet path.
+ * Resolves a post-SymbolEvent parquet path.
  * Result: `<ohlcvGapOutputDir>/offset_<post>/<table>.parquet`
  */
 export function postPath(post: string, table: string): string {
