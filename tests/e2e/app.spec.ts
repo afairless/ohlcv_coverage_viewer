@@ -1,5 +1,12 @@
 import { test, expect } from '@playwright/test';
 
+test('dataset selector is hidden when only one dataset is configured', async ({ page }) => {
+ await page.goto('/');
+ await page.waitForSelector('[data-testid="expected-days"]');
+ // With a single dataset, the dataset selector should not render
+ await expect(page.locator('[data-testid="dataset-select"]')).toHaveCount(0);
+});
+
 test('switching window updates GlobalStats expected days', async ({ page }) => {
   await page.goto('/');
   await page.waitForSelector('[data-testid="expected-days"]');
