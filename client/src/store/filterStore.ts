@@ -7,9 +7,9 @@ export type SymbolSortColumn =
 	| "covered_days"
 	| "coverage_pct"
 	| "missing_days"
-	| "scan_intervals"
-	| "scan_no_gaps"
-	| "scan_no_gaps_pct"
+	| "symbol_event_count"
+	| "symbol_event_count_no_gaps"
+	| "symbol_event_no_gaps_pct"
 	| "days_gap"
 	| "first_date"
 	| "last_date";
@@ -27,7 +27,7 @@ export interface FilterState {
 	selectedCategories: string[];
 	coverageRange: [number, number];
 	dateRange: [string, string] | null;
-	scanIntervalsRange: [number, number];
+	symbolEventCountRange: [number, number];
 	gapThreshold1: number;
 	gapThreshold2: number;
 	topNMode: "highest" | "lowest" | null;
@@ -48,7 +48,7 @@ export interface FilterState {
 	setSelectedCategories: (c: string[]) => void;
 	setCoverageRange: (r: [number, number]) => void;
 	setDateRange: (r: [string, string] | null) => void;
-	setScanIntervalsRange: (r: [number, number]) => void;
+	setSymbolEventCountRange: (r: [number, number]) => void;
 	setGapThreshold1: (n: number) => void;
 	setGapThreshold2: (n: number) => void;
 	setTopNMode: (m: "highest" | "lowest" | null) => void;
@@ -71,7 +71,7 @@ export const DEFAULTS = {
 	selectedCategories: [] as string[],
 	coverageRange: [0, 1] as [number, number],
 	dateRange: null as [string, string] | null,
-	scanIntervalsRange: [0, Number.POSITIVE_INFINITY] as [number, number],
+	symbolEventCountRange: [0, Number.POSITIVE_INFINITY] as [number, number],
 	gapThreshold1: 5,
 	gapThreshold2: 21,
 	topNMode: null as "highest" | "lowest" | null,
@@ -106,7 +106,7 @@ export const useFilterStore = create<FilterState>((set) => ({
 	setSelectedCategories: (c) => set({ selectedCategories: c }),
 	setCoverageRange: (r) => set({ coverageRange: r }),
 	setDateRange: (r) => set({ dateRange: r }),
-	setScanIntervalsRange: (r) => set({ scanIntervalsRange: r }),
+	setSymbolEventCountRange: (r) => set({ symbolEventCountRange: r }),
 	setGapThreshold1: (n) => set({ gapThreshold1: n }),
 	setGapThreshold2: (n) => set({ gapThreshold2: n }),
 	setTopNMode: (m) => set({ topNMode: m }),
