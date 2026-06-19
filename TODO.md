@@ -1,140 +1,166 @@
-# Implementation Plan: Rename "scan" → "Symbol Event" Throughout the App
+# Implementation Plan: Multi-Dataset Support
 
-Source: `docs/research/scan-to-symbol-event-rename-plan.md`
+Source: `docs/research/multi-dataset-support-plan.md`
+
+## Summary
+
+Allow `ohlcvGapOutputDir` to accept an array of directory paths. A header dropdown lets the user switch between named datasets at runtime. Each API request carries an optional `dataset` query param. Backward compatible — existing single-string configs continue to work unchanged.
+
+## Steps
 
 | # | Commit message | Logical unit | Key deliverables | Tests |
 |---|---|---|---|---|
-| 1 | `refactor: rename ScanIntervalRow to SymbolEventRow in shared types` | Shared types | `shared/types.ts` | unit (type-check) |
-| 2 | `refactor: rename server query file and function names (scanIntervals → symbolEvents)` | Server query layer | `server/src/queries/scanIntervals.ts` → `server/src/queries/symbolEvents.ts`, `server/src/queries/symbolSummary.ts` | unit (SQL query tests) |
-| 3 | `refactor: rename API routes /api/scan-intervals → /api/symbol-events and update client API method` | API layer (server routes + client API) | `server/src/routes/presence.ts`, `client/src/api/client.ts` | integration (route tests) |
-| 4 | `refactor: rename useScanIntervals hook and store fields (scanIntervalsRange → symbolEventCountRange)` | Client hooks + store | `client/src/hooks/useScanIntervals.ts` → `client/src/hooks/useSymbolEvents.ts`, `client/src/store/filterStore.ts` | unit (store tests) |
-| 5 | `refactor: rename store-derived consumers (useGlobalStats, useOrderedSelectedSymbols, useSymbolTabDateRange)` | Store-derived hooks | `client/src/hooks/useGlobalStats.ts`, `client/src/hooks/useOrderedSelectedSymbols.ts`, `client/src/hooks/useSymbolTabDateRange.ts` | unit |
-| 6 | `refactor: rename ScanCoverageScatter → SymbolEventCoverageScatter` | Plot component rename | `client/src/components/plots/ScanCoverageScatter.tsx` → `client/src/components/plots/SymbolEventCoverageScatter.tsx`, imports in consumers | — |
-| 7 | `refactor: rename ScanIntervalBar → SymbolEventIntervalBar` | Plot component rename | `client/src/components/plots/ScanIntervalBar.tsx` → `client/src/components/plots/SymbolEventIntervalBar.tsx`, imports in consumers | — |
-| 8 | `refactor: rename ScanTab → TrendsTab and update App.tsx references` | Tab component rename | `client/src/components/tabs/ScanTab.tsx` → `client/src/components/tabs/TrendsTab.tsx`, `client/src/App.tsx` | — |
-| 9 | `refactor: update UI labels and legends in Sidebar, PresenceTimeline, and remaining components` | UI labels | `client/src/components/layout/Sidebar.tsx`, `client/src/components/plots/PresenceTimeline.tsx`, `client/src/components/plots/RollingCoverage.tsx`, `client/src/components/plots/YearlyCoverageBar.tsx`, `client/src/components/tabs/SymbolTab.tsx`, `client/src/components/tabs/OverviewTab.tsx` | — |
-| 10 | `refactor: update utils imports (coverageByMonth, timeline, coverageGradient)` | Utils | `client/src/utils/coverageByMonth.ts`, `client/src/utils/timeline.ts`, `client/src/utils/coverageGradient.ts` | unit |
-| 11 | `test: update test files for renamed types, hooks, components, and API routes` | Test file updates | `client/tests/api/client.test.ts`, `client/tests/components/ScanIntervalBar.test.tsx` → `SymbolEventIntervalBar.test.tsx`, `client/tests/components/RollingCoverage.test.tsx`, `client/tests/components/OverviewTab.test.tsx`, `client/tests/handlers.ts`, `server/tests/queries/symbolSummary.test.ts`, `server/tests/routes/gaps.test.ts`, `server/tests/routes/coverage.test.ts`, `server/tests/routes/autofallback.test.ts`, `server/tests/fixtures/generate.ts`, `client/tests/store/filterStore.test.ts`, `client/tests/utils/coverageByMonth.test.ts`, `client/tests/utils/timeline.test.ts` | unit, integration |
-| 12 | `docs: update ARCHITECTURE.md, BACKEND.md, FRONTEND.md, AGENTS.md` | Documentation | `docs/ARCHITECTURE.md`, `docs/BACKEND.md`, `docs/FRONTEND.md`, `AGENTS.md` | — |
-| 13 | `docs: update research plan documents for consistency` | Research docs | `docs/research/plot-f-rug.md`, `docs/research/plot-j-sector-drilldown-plan.md`, `docs/research/demo-data-plan.md`, `docs/research/days-coverage-percentage-plan.md`, `docs/research/coverage-100pct-exclusion-fix-plan.md`, `docs/research/hardcoded-default-window-offset-plan.md` | — |
-| 14 | `refactor: update scripts/generate-demo-data.mjs comments and variable names` | Scripts | `scripts/generate-demo-data.mjs` | — |
+| 1a | `feat: support array ohlcvGapOutputDir in config, add dataset helpers` | Config type + helpers | `server/src/config.ts`, `server/src/datasetUtils.ts` | unit (config array, single-string compat, missing paths, duplicate names, `parseDataset`) |
+| 1b | `feat: add dataset-aware path resolution to db.ts` | DB path helpers | `server/src/db.ts` | unit (dataset-aware prePath/postPath) |
+| 1c | `feat: multi-dataset awareness in startupSource` | Startup source | `server/src/startupSource.ts` | unit (`getDatasetDir` valid/invalid, property-based round-trip) |
+| 2 | `feat: add GET /api/datasets endpoint and DatasetsResponse type` | Datasets route | `server/src/routes/datasets.ts`, `shared/types.ts`, `server/src/index.ts` | integration (route tests: response shape, sorted, default) |
+| 3 | `feat: thread dataset param through all server routes and queries` | Route/query dataset param | `server/src/routes/coverage.ts`, `routes/gaps.ts`, `routes/presence.ts`, `routes/windows.ts`, `routes/categories.ts`, `routes/parseWindowConfig.ts`, `queries/symbolSummary.ts`, `queries/gapStats.ts`, `queries/presenceData.ts`, `queries/symbolEvents.ts`, `queries/outsideWindow.ts`, `queries/yearMonthCoverage.ts`, `server/src/cache.ts` | integration (each endpoint with dataset param, invalid dataset 400, cache key change, cross-contamination test) |
+| 4 | `chore: regenerate window types from union of all datasets` | Window type generation | `scripts/generate-window-types.mjs`, `shared/windows.generated.ts` | — (regenerated artifact) |
+| 5 | `feat: add selectedDataset to filterStore` | Frontend store | `client/src/store/filterStore.ts` | unit (selectedDataset state, setter, resetAll preserves dataset) |
+| 6 | `feat: add dataset param to frontend API client` | API client | `client/src/api/client.ts` | unit (datasetParam helper, dataset arg in all methods) |
+| 7 | `feat: add dataset awareness to all frontend hooks` | Frontend hooks | `client/src/hooks/useDatasets.ts`, `useSymbolSummary.ts`, `useGapStats.ts`, `usePresenceData.ts`, `useSymbolEvents.ts`, `useOutsideWindow.ts`, `useYearMonthCoverage.ts`, `useGlobalStats.ts`, `useAvailableWindows.ts`, `useInitializeWindows.ts` | unit (dataset in query key, API call, MSW handlers) |
+| 8 | `feat: dataset selector dropdown and URL sync` | Frontend UI | `client/src/App.tsx`, `client/src/hooks/useDatasets.ts` (already in step 7) | unit (dropdown renders/hides, URL sync, filter reset on switch) |
+| 9 | `test: add E2E test for dataset switching` | E2E test | `tests/e2e/app.spec.ts` | integration (Playwright, switch dataset, verify data change) |
+| 10 | `docs: update documentation for multi-dataset support` | Documentation | `docs/ARCHITECTURE.md`, `docs/BACKEND.md`, `docs/FRONTEND.md`, `AGENTS.md`, `docs/research/demo-data-plan.md` | — |
 
 ## Detailed per-step notes
 
-### Step 1 — Shared types
+### Step 1a — Config type change + helpers
 
-- `shared/types.ts`: Rename interface `ScanIntervalRow` → `SymbolEventRow`
-- Rename fields `scan_count` → `symbol_event_count` and `scan_count_no_gaps` → `symbol_event_count_no_gaps` on `SymbolSummaryRow`
-- Update all associated JSDoc comments
-- Verify no other shared types reference old names
+- `server/src/config.ts`:
+  - Change `ServerConfig.ohlcvGapOutputDir` type from `string` to `string | string[]`
+  - Normalize to `string[]` during loading: if parsed value is a string, wrap in `[value]`; if array, use as-is (do NOT call `String()` on array)
+  - Validate each path via `existsSync`, filter out missing paths with per-path warnings
+  - Detect duplicate base names (last path component), skip second occurrence with warning
+  - If all paths missing or empty array, log warning and let existing demo/none fallback apply
+  - Export `getDatasetPaths(): { name: string; path: string }[]`
+  - Export `getDatasetDir(name: string): string | null`
 
-### Step 2 — Server query layer
+- `server/src/datasetUtils.ts` (NEW):
+  - Export `parseDataset(q: unknown): string | null`
+  - Validates against known dataset names from `getDatasetPaths()`
+  - Returns null for missing/invalid (caller uses default/first dataset)
 
-- `git mv server/src/queries/scanIntervals.ts server/src/queries/symbolEvents.ts`
-- Rename `queryScanIntervals` → `querySymbolEvents`, `ScanIntervalsOverride` → `SymbolEventsOverride`
-- In `server/src/queries/symbolSummary.ts`: rename `preScans`/`postScans` → `preSymbolEvents`/`postSymbolEvents`, `scansFile` → `symbolEventsFile`, `scans` CTE → `symbol_events`, SQL aliases `scan_count` → `symbol_event_count` and `scan_count_no_gaps` → `symbol_event_count_no_gaps`
-- Update imports from `../queries/scanIntervals` → `../queries/symbolEvents`
-- Update comments in `server/src/config.ts`, `server/src/db.ts`, `server/src/windows.ts`
+**Tests:** `server/tests/config.test.ts`, `server/tests/datasetUtils.test.ts`
 
-### Step 3 — API layer (server routes + client API, same commit)
+### Step 1b — db.ts dataset-aware path helpers
 
-**Server side:**
+- `server/src/db.ts`:
+  - Add optional `dataset` param as **last** param to both `prePath()` and `postPath()` (after `baseDir`)
+  - Existing callers passing `baseDir` remain unaffected
+  - When `dataset` is provided (and no `baseDir`), resolve via `getDatasetDir(dataset)`
 
-- `server/src/routes/presence.ts`: Change route paths `'/scan-intervals'` → `'/symbol-events'` for both GET and POST; update imported function name to `querySymbolEvents`
-- Import from `'../queries/symbolEvents'` instead of `'../queries/scanIntervals'`
-- Update any comments referencing "scan"
+**Tests:** `server/tests/db.test.ts` (new or extended)
 
-**Client side (same commit to avoid 404s in dev mode):**
+### Step 1c — startupSource multi-dataset awareness
 
-- `client/src/api/client.ts`: Rename import `ScanIntervalRow` → `SymbolEventRow`; rename `scanIntervals` method → `symbolEvents`; API path `'/api/scan-intervals'` → `'/api/symbol-events'`
+- `server/src/startupSource.ts`:
+  - Keep `getActiveDir()` returning **first** dataset's path for backward compatibility
+  - Add `getDatasetDir(name: string)` lookup for dataset-aware code paths
+  - Iterate all dataset paths; fallback to demo only when ALL datasets are missing
+  - Collision detection: if a real dataset has base name `"demo-data"`, skip the synthetic demo dataset and log a warning
 
-### Step 4 — Client hooks + store
+**Tests:** `server/tests/startupSource.test.ts` (new or extended)
 
-- `git mv client/src/hooks/useScanIntervals.ts client/src/hooks/useSymbolEvents.ts`
-- Rename `useScanIntervals` → `useSymbolEvents`
-- Rename TanStack Query key `"scanIntervals"` → `"symbolEvents"`
-- In `client/src/store/filterStore.ts`: Rename state field `scanIntervalsRange` → `symbolEventCountRange`; method `setScanIntervalsRange` → `setSymbolEventCountRange`; sort column values `"scan_intervals"` → `"symbol_event_count"`, `"scan_no_gaps"` → `"symbol_event_count_no_gaps"`, `"scan_no_gaps_pct"` → `"symbol_event_no_gaps_pct"`; `DEFAULTS.scanIntervalsRange` → `DEFAULTS.symbolEventCountRange`
+### Step 2 — Datasets route
 
-### Step 5 — Store-derived hooks
+- `server/src/routes/datasets.ts` (NEW):
+  - `GET /api/datasets` returns `{ datasets: string[], default: string | null }`
+  - Datasets sorted alphabetically by name
+- `shared/types.ts`: Add `DatasetsResponse` interface
+- `server/src/index.ts`: Register `datasetsRouter` on `/api`
 
-- `client/src/hooks/useGlobalStats.ts`: Update destructured `scanIntervalsRange` → `symbolEventCountRange`; update `row.scan_count` → `row.symbol_event_count` references in filter/memo logic
-- `client/src/hooks/useOrderedSelectedSymbols.ts`: Update `case "scan_intervals"` → `case "symbol_event_count"`, `case "scan_no_gaps"` → `case "symbol_event_count_no_gaps"`, `case "scan_no_gaps_pct"` → `case "symbol_event_no_gaps_pct"`; update `row.summary.scan_count` → `row.summary.symbol_event_count` and `row.summary.scan_count_no_gaps` → `row.summary.symbol_event_count_no_gaps`
-- `client/src/hooks/useSymbolTabDateRange.ts`: Update import from `./useSymbolEvents`; rename local variable `scans` → `symbolEvents`
+**Tests:** `server/tests/routes/datasets.test.ts`
 
-### Step 6 — ScanCoverageScatter → SymbolEventCoverageScatter
+### Step 3 — Thread dataset through all routes and queries
 
-- `git mv client/src/components/plots/ScanCoverageScatter.tsx client/src/components/plots/SymbolEventCoverageScatter.tsx`
-- Rename component `ScanCoverageScatter` → `SymbolEventCoverageScatter`
-- Update import `useScanIntervals` → `useSymbolEvents`
-- Update UI text: loading message, plot title, tooltip subtext, axis title
-- Update imports in all consumer files
+**Route changes** (add `parseDataset` call in each):
 
-### Step 7 — ScanIntervalBar → SymbolEventIntervalBar
+- `server/src/routes/coverage.ts`: Extract dataset from `req.query.dataset`, pass to `querySymbolSummary`, `queryYearMonthCoverage`; update cache keys with `:` separator
+- `server/src/routes/gaps.ts`: Extract dataset, pass to `queryGapStats`; update cache keys
+- `server/src/routes/presence.ts`: Extract dataset, pass to `queryPresenceData`, `querySymbolEvents`, `queryOutsideWindow`; update cache keys
+- `server/src/routes/windows.ts`: Accept `?dataset=` param, discover windows from dataset-specific directory
+- `server/src/routes/parseWindowConfig.ts`: No change needed (dataset handled externally)
+- `server/src/routes/categories.ts`: No change (categories are dataset-independent)
 
-- `git mv client/src/components/plots/ScanIntervalBar.tsx client/src/components/plots/SymbolEventIntervalBar.tsx`
-- Rename component `ScanIntervalBar` → `SymbolEventIntervalBar`
-- Update import `useScanIntervals` → `useSymbolEvents`
-- Update UI text: empty state, hover template, plot title, description, axis title
-- Update imports in `SymbolTab.tsx`
+**Query changes** (add optional `dataset` as last param):
 
-### Step 8 — ScanTab → TrendsTab
+- `server/src/queries/symbolSummary.ts`
+- `server/src/queries/gapStats.ts`
+- `server/src/queries/presenceData.ts`
+- `server/src/queries/symbolEvents.ts`
+- `server/src/queries/outsideWindow.ts`
+- `server/src/queries/yearMonthCoverage.ts`
+- `server/src/queries/categories.ts` — no change
 
-- `git mv client/src/components/tabs/ScanTab.tsx client/src/components/tabs/TrendsTab.tsx`
-- Rename export `ScanTab` → `TrendsTab`
-- In `client/src/App.tsx`: Update import `ScanTab` → `TrendsTab`; tab id `"scan"` → `"trends"`; `testId: "tab-scan"` → `"tab-trends"`; `render: () => <ScanTab />` → `render: () => <TrendsTab />`; update error message "No scan window data found" → "No Symbol Event window data found"; update labels "Pre-Scan:" → "Pre-SymbolEvent:" and "Post-Scan:" → "Post-SymbolEvent:"
+Each query passes `dataset` to `prePath()`/`postPath()` at the call site.
 
-### Step 9 — UI labels in remaining components
+**Cache pruning:** On first request for a new dataset, clear all existing cache entries from the previous dataset to prevent unbounded memory growth.
 
-- `Sidebar.tsx`: Update `scanIntervalsRange` → `symbolEventCountRange`, `setScanIntervalsRange` → `setSymbolEventCountRange`, `scanCountMax` → `symbolEventCountMax`, `effectiveScanRange` → `effectiveCountRange`, `r.scan_count` → `r.symbol_event_count`, "Scan intervals:" → "Symbol Event count:"
-- `SymbolTab.tsx`: Update table column ids, labels, `r.summary.scan_count` → `r.summary.symbol_event_count`, `r.summary.scan_count_no_gaps` → `r.summary.symbol_event_count_no_gaps`, component references to renamed variants
-- `OverviewTab.tsx`: Update `scanIntervalsRange` → `symbolEventCountRange`, `r.scan_count` → `r.symbol_event_count`
-- `PresenceTimeline.tsx`: Update legend text "outside scan window" → "outside Symbol Event"
-- `RollingCoverage.tsx`: Update import `useScanIntervals` → `useSymbolEvents`, variable `scanData` → `symbolEventData`
-- `YearlyCoverageBar.tsx`: Update import `useScanIntervals` → `useSymbolEvents`
+**Tests:** Update existing route tests with dataset param; add negative test for invalid dataset name (400).
 
-### Step 10 — Utils
+### Step 4 — Window type generation
 
-- `client/src/utils/coverageByMonth.ts`: Import `SymbolEventRow` instead of `ScanIntervalRow`
-- `client/src/utils/timeline.ts`: Update comments "in-scan" → "in-SymbolEvent"
+- `scripts/generate-window-types.mjs`:
+  - Support `process.env["CONFIG_PATH"]` override
+  - Handle `ohlcvGapOutputDir` as array (or single string, wrap to array)
+  - For each path: resolve, scan, collect offsets
+  - Use `unionWindows()` reducer to merge all datasets' offsets
+  - Generate `windows.generated.ts` with union of all datasets
+- Regenerate `shared/windows.generated.ts`
 
-### Step 11 — Test files
+### Step 5 — Frontend store
 
-- `client/tests/components/ScanIntervalBar.test.tsx`: `git mv` to `SymbolEventIntervalBar.test.tsx`; update all `ScanIntervalBar` → `SymbolEventIntervalBar`, `scanIntervalFixture` → `symbolEventFixture`, `ScanIntervalRow` → `SymbolEventRow`; API mocks `/api/scan-intervals` → `/api/symbol-events`
-- `client/tests/api/client.test.ts`: `api.scanIntervals` → `api.symbolEvents`
-- `client/tests/components/RollingCoverage.test.tsx`: `ScanIntervalRow` → `SymbolEventRow`, `scanIntervalFixture` → `symbolEventFixture`, API mock paths
-- `client/tests/components/OverviewTab.test.tsx`: `scanIntervalsRange` → `symbolEventCountRange`
-- `client/tests/handlers.ts`: `scan_count` → `symbol_event_count`, `scan_count_no_gaps` → `symbol_event_count_no_gaps`, API mock paths `/api/scan-intervals` → `/api/symbol-events`
-- `client/tests/store/filterStore.test.ts`: `setScanIntervalsRange` → `setSymbolEventCountRange`, `scanIntervalsRange` → `symbolEventCountRange`
-- `client/tests/utils/coverageByMonth.test.ts`: `ScanIntervalRow` → `SymbolEventRow`
-- `server/tests/queries/symbolSummary.test.ts`: `scan_count` → `symbol_event_count`, `scan_count_no_gaps` → `symbol_event_count_no_gaps`, `PRE_SCANS`/`POST_SCANS` → `PRE_SYMBOL_EVENTS`/`POST_SYMBOL_EVENTS`
-- `server/tests/routes/gaps.test.ts`: Route paths `/api/scan-intervals` → `/api/symbol-events` in describe blocks
-- `server/tests/routes/coverage.test.ts`: `scan_count` → `symbol_event_count`
-- `server/tests/routes/autofallback.test.ts`: `GET /api/scan-intervals` → `/api/symbol-events`
-- `server/tests/fixtures/generate.ts`: Comments "pre-scan" → "pre-SymbolEvent"
-- `client/tests/utils/timeline.test.ts`: Comments "in-scan" → "in-SymbolEvent"
+- `client/src/store/filterStore.ts`:
+  - Add `selectedDataset: string | null` (null = use default)
+  - Add `setSelectedDataset: (d: string | null) => void`
+  - `resetAll` does NOT reset `selectedDataset` (preserved across filter resets)
 
-No E2E test changes needed (`tests/e2e/app.spec.ts` has no app-concept "scan" references).
+**Tests:** `client/tests/store/filterStore.test.ts`
 
-### Step 12 — Core documentation
+### Step 6 — Frontend API client
 
-Update all occurrences of "scan" in the app-concept sense in:
+- `client/src/api/client.ts`:
+  - Add `datasetParam(d?: string | null): string` helper
+  - Add `datasets()` method calling `GET /api/datasets`
+  - Add optional `dataset` arg to: `symbolSummary`, `gapStats`, `presence`, `symbolEvents`, `outsideWindow`, `yearMonthCoverage`
 
-- `docs/ARCHITECTURE.md` (types, API routes, prose descriptions)
-- `docs/BACKEND.md` (query names, route paths, prose)
-- `docs/FRONTEND.md` (hooks, store, components, API paths, prose labels)
-- `AGENTS.md` (scan-related references)
+**Tests:** `client/tests/api/client.test.ts`
 
-### Step 13 — Research docs
+### Step 7 — Frontend hooks
 
-Update app-concept "scan" references in:
+- `client/src/hooks/useDatasets.ts` (NEW): TanStack Query hook for `GET /api/datasets`
+- Update existing hooks to read `selectedDataset` from store and pass to API:
+  - `useSymbolSummary`, `useGapStats`, `usePresenceData`, `useSymbolEvents`, `useOutsideWindow`, `useYearMonthCoverage`, `useGlobalStats`
+  - `useAvailableWindows`: Accept dataset, pass to API via `?dataset=` param
+  - `useInitializeWindows`: Read dataset from store
+- Add dataset to all TanStack Query keys (so switching dataset invalidates cache)
+- No changes to: `useActiveSymbol`, `useOrderedSelectedSymbols`, `useSymbolTabDateRange`, `useCategories`
 
-- `docs/research/plot-f-rug.md`
-- `docs/research/plot-j-sector-drilldown-plan.md`
-- `docs/research/demo-data-plan.md`
-- `docs/research/days-coverage-percentage-plan.md`
-- `docs/research/coverage-100pct-exclusion-fix-plan.md`
-- `docs/research/hardcoded-default-window-offset-plan.md`
+**Tests:** Update all hook tests with dataset in mock handlers and query keys.
 
-### Step 14 — Scripts
+### Step 8 — Frontend UI
 
-- `scripts/generate-demo-data.mjs`: Update comments ("Scan interval generator" → "Symbol Event generator", "Each scan interval" → "Each Symbol Event", "Pre-scan:" → "Pre-SymbolEvent:", "Post-scan:" → "Post-SymbolEvent:") and variable names (`scans` → `symbolEvents` where it refers to the app concept)
+- `client/src/App.tsx`:
+  - Dataset selector `<select>` in `Header` component (when >1 dataset)
+  - On dataset change: update store, reset other filters (resetAll preserves dataset), update URL
+  - Hide dropdown when only one dataset (backward compatible, no UI change)
+  - `DatasetUrlSync` component to read/write `?dataset=` from URL
+  - `useInitializeWindows` dataset awareness
+  - `StartupPrefetch` uses current dataset
+
+**Tests:** `client/tests/components/DatasetUrlSync.test.tsx`, `client/tests/components/Header.test.tsx` (new)
+
+### Step 9 — E2E test
+
+- `tests/e2e/app.spec.ts`: Add test for dataset switching
+  - Requires two dataset directories with distinguishable data
+  - Verify data changes when switching datasets
+
+### Step 10 — Documentation
+
+- `docs/ARCHITECTURE.md`: Update §4 (data sources — arrays, dataset endpoint)
+- `docs/BACKEND.md`: Update §5–6 (query/route signatures, dataset param)
+- `docs/FRONTEND.md`: Update §5–7 (store, hooks, header UI)
+- `AGENTS.md`: Update if needed
+- `docs/research/demo-data-plan.md`: Update if demo dataset naming changes
