@@ -13,7 +13,7 @@ import { Sidebar } from "./components/layout/Sidebar";
 import { TabLayout, type Tab } from "./components/layout/TabLayout";
 import { OverviewTab } from "./components/tabs/OverviewTab";
 import { SymbolTab } from "./components/tabs/SymbolTab";
-import { ScanTab } from "./components/tabs/ScanTab";
+import { TrendsTab } from "./components/tabs/TrendsTab";
 import { WindowTab } from "./components/tabs/WindowTab";
 
 const queryClient = new QueryClient({
@@ -47,14 +47,14 @@ function Header() {
 			windows.preOffsets.length === 0 &&
 			windows.postOffsets.length === 0 ? (
 				<p style={{ color: "#c33", margin: 0, fontSize: "0.9rem" }}>
-					No scan window data found. Ensure the pipeline has been run and
-					ohlcvGapOutputDir points to a directory containing offset_*
+					No Symbol Event window data found. Ensure the pipeline has been run
+					and ohlcvGapOutputDir points to a directory containing offset_*
 					subdirectories.
 				</p>
 			) : (
 				<div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
 					<label>
-						Pre-Scan:{" "}
+						Pre-SymbolEvent:{" "}
 						<select
 							data-testid="pre-select"
 							value={pre ?? ""}
@@ -71,7 +71,7 @@ function Header() {
 						</select>
 					</label>
 					<label>
-						Post-Scan:{" "}
+						Post-SymbolEvent:{" "}
 						<select
 							data-testid="post-select"
 							value={post ?? ""}
@@ -134,10 +134,10 @@ function Tabs({ windows }: { windows: AvailableWindows | undefined }) {
 			render: () => <SymbolTab />,
 		},
 		{
-			id: "scan",
+			id: "trends",
 			label: "Broad Trends",
-			testId: "tab-scan",
-			render: () => <ScanTab />,
+			testId: "tab-trends",
+			render: () => <TrendsTab />,
 		},
 		{
 			id: "compare",

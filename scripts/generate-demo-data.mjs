@@ -398,7 +398,7 @@ function resolveTimeSpan(timeSpanType) {
 }
 
 // ===========================================================================
-// Scan interval generator
+// Symbol Event generator
 // ===========================================================================
 
 function generateScans(ticker, scansPerYear, timeSpan, allTradingDays, rng) {
@@ -653,7 +653,7 @@ function generateGapBlocks(personality, totalDays, removeTarget, rng) {
 
 /**
  * Compute which trading days fall inside all lookback windows for a given offset.
- * Each scan interval produces a window, and all windows' days are unioned.
+ * Each Symbol Event produces a window, and all windows' days are unioned.
  */
 function computeExpectedDays(scans, offsetStr, allTradingDays) {
 	const daySet = new Set();
@@ -666,11 +666,11 @@ function computeExpectedDays(scans, offsetStr, allTradingDays) {
 		let windowStart, windowEnd;
 
 		if (isPre) {
-			// Pre-scan: lookback before end_date
+			// Pre-SymbolEvent: lookback before end_date
 			windowEnd = new Date(endDate);
 			windowStart = subtractDuration(endDate, num, unit);
 		} else {
-			// Post-scan: look forward from end_date
+			// Post-SymbolEvent: look forward from end_date
 			windowStart = new Date(endDate);
 			windowEnd = addDuration(endDate, num, unit);
 		}
@@ -916,7 +916,7 @@ async function main() {
 					end_date: null,
 				});
 
-				// Also count per-scan interval
+				// Also count per-Symbol Event
 				for (const scan of scans) {
 					const scanKey = scan.endDate.toISOString().slice(0, 10);
 					const windowStart = subtractDuration(

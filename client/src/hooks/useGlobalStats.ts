@@ -16,7 +16,7 @@ export function useGlobalStats(): GlobalStats | null {
 	const post = useFilterStore((s) => s.post);
 	const selectedCategories = useFilterStore((s) => s.selectedCategories);
 	const coverageRange = useFilterStore((s) => s.coverageRange);
-	const scanIntervalsRange = useFilterStore((s) => s.scanIntervalsRange);
+	const symbolEventCountRange = useFilterStore((s) => s.symbolEventCountRange);
 	const gapThreshold1 = useFilterStore((s) => s.gapThreshold1);
 	const gapThreshold2 = useFilterStore((s) => s.gapThreshold2);
 
@@ -44,8 +44,8 @@ export function useGlobalStats(): GlobalStats | null {
 				if (!cats || !selectedCategories.some((c) => cats.has(c))) return false;
 			}
 			if (
-				row.scan_count < scanIntervalsRange[0] ||
-				row.scan_count > scanIntervalsRange[1]
+				row.symbol_event_count < symbolEventCountRange[0] ||
+				row.symbol_event_count > symbolEventCountRange[1]
 			)
 				return false;
 			return true;
@@ -108,7 +108,7 @@ export function useGlobalStats(): GlobalStats | null {
 		post,
 		selectedCategories,
 		coverageRange,
-		scanIntervalsRange,
+		symbolEventCountRange,
 		gapThreshold1,
 		gapThreshold2,
 	]);

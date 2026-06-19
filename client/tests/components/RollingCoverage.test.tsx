@@ -9,7 +9,7 @@ import {
 } from "../../src/components/plots/RollingCoverage";
 import { useFilterStore } from "../../src/store/filterStore";
 import { server } from "../mswServer";
-import type { ScanIntervalRow, SymbolCategory } from "@shared/types";
+import type { SymbolEventRow, SymbolCategory } from "@shared/types";
 import type { LegendClickEvent } from "plotly.js";
 
 // Override global react-plotly.js mock (from setup.ts) to capture props
@@ -51,7 +51,7 @@ const categoriesFixture: SymbolCategory[] = [
 	},
 ];
 
-const scanIntervalFixture: ScanIntervalRow[] = [
+const symbolEventFixture: SymbolEventRow[] = [
 	{
 		symbol: "spy",
 		end_date: "2025-01-01",
@@ -165,8 +165,8 @@ describe("RollingCoverage", () => {
 
 	it("default view shows one trace per sector plus universe", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -180,8 +180,8 @@ describe("RollingCoverage", () => {
 
 	it("last trace is the universe (black, width 3)", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -197,8 +197,8 @@ describe("RollingCoverage", () => {
 
 	it("first trace is a sector trace (not universe)", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -212,8 +212,8 @@ describe("RollingCoverage", () => {
 	it("categories loading guard: onLegendClick returns false when categories are null", async () => {
 		// Only return scan-interval data, let categories be loading (undefined)
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			// Override categories to return nothing so it stays loading
 			http.get("/api/categories", () => new Promise(() => {})), // never resolves
@@ -237,8 +237,8 @@ describe("RollingCoverage", () => {
 
 	it("legend click on universe trace does nothing", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -266,8 +266,8 @@ describe("RollingCoverage", () => {
 
 	it("layout has correct hovermode and height", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -280,8 +280,8 @@ describe("RollingCoverage", () => {
 
 	it("sector traces have hovertemplate with fullData.name", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -299,8 +299,8 @@ describe("RollingCoverage", () => {
 
 	it("universe trace has hovertemplate with fullData.name", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -313,8 +313,8 @@ describe("RollingCoverage", () => {
 
 	it("legend click expands a sector (trace count increases)", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -353,8 +353,8 @@ describe("RollingCoverage", () => {
 
 	it("legend click collapses a sub-sector (trace count returns to default)", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -418,8 +418,8 @@ describe("RollingCoverage", () => {
 
 	it("sub-sector traces have prefixed names", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -454,8 +454,8 @@ describe("RollingCoverage", () => {
 
 	it("sub-sector traces have no legendgroup or legendgrouptitle", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -492,8 +492,8 @@ describe("RollingCoverage", () => {
 
 	it("expanding a sector with no sub-sectors shows its aggregate (fallback), hides other sectors", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () =>
 				HttpResponse.json(noSubSectorCategoriesFixture),
@@ -534,8 +534,8 @@ describe("RollingCoverage", () => {
 
 	it("subtitle shows loading message when categories are loading", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			// Categories never resolves — stays in loading state
 			http.get("/api/categories", () => new Promise(() => {})),
@@ -553,8 +553,8 @@ describe("RollingCoverage", () => {
 
 	it("subtitle shows no-data message when categories are empty", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json([])),
 		);
@@ -571,8 +571,8 @@ describe("RollingCoverage", () => {
 
 	it("subtitle shows expand hint when sectors are present", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -589,8 +589,8 @@ describe("RollingCoverage", () => {
 
 	it("clicking one sector hides other sectors", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -634,8 +634,8 @@ describe("RollingCoverage", () => {
 
 	it("clicking two sectors shows sub-sectors for both", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -693,8 +693,8 @@ describe("RollingCoverage", () => {
 
 	it("clicking an active sector removes it", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -785,8 +785,8 @@ describe("RollingCoverage", () => {
 
 	it("deselecting last sector returns to default view", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -847,8 +847,8 @@ describe("RollingCoverage", () => {
 
 	it('"Show all sectors" button is visible when sectors are active', async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -890,8 +890,8 @@ describe("RollingCoverage", () => {
 
 	it('"Show all sectors" button is hidden in default view', async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -914,8 +914,8 @@ describe("RollingCoverage", () => {
 
 	it('"Show all sectors" button resets to default', async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -960,8 +960,8 @@ describe("RollingCoverage", () => {
 
 	it('"Show all sectors" button hides after reset', async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -1009,8 +1009,8 @@ describe("RollingCoverage", () => {
 
 	it("subtitle shows active sector names when sectors are expanded", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -1050,8 +1050,8 @@ describe("RollingCoverage", () => {
 
 	it("subtitle reverts to default hint after 'Show all sectors' click", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);
@@ -1106,8 +1106,8 @@ describe("RollingCoverage", () => {
 
 	it("universe click still no-op when other sectors active", async () => {
 		server.use(
-			http.get("/api/scan-intervals", () =>
-				HttpResponse.json(scanIntervalFixture),
+			http.get("/api/symbol-events", () =>
+				HttpResponse.json(symbolEventFixture),
 			),
 			http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 		);

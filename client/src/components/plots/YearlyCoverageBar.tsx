@@ -1,8 +1,8 @@
 import Plot from "../Plot";
-import { useScanIntervals } from "../../hooks/useScanIntervals";
+import { useSymbolEvents } from "../../hooks/useSymbolEvents";
 
 export function YearlyCoverageBar() {
-	const { data } = useScanIntervals();
+	const { data } = useSymbolEvents();
 	if (!data) return <div data-testid="plot-k">Loading...</div>;
 	const byYear = new Map<string, { full: number; total: number }>();
 	for (const r of data) {

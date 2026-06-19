@@ -26,13 +26,13 @@ describe("api client", () => {
 		expect(spy.sub_sector).toBe("Funds, Trusts, and Other Financial Vehicles");
 	});
 
-	it("scanIntervals (no symbols) goes over GET", async () => {
-		const rows = await api.scanIntervals({ pre: "24w", post: null });
+	it("symbolEvents (no symbols) goes over GET", async () => {
+		const rows = await api.symbolEvents({ pre: "24w", post: null });
 		expect(rows).toEqual([]);
 	});
 
-	it("scanIntervals (with symbols) goes over POST", async () => {
-		const rows = await api.scanIntervals({ pre: "24w", post: null }, [
+	it("symbolEvents (with symbols) goes over POST", async () => {
+		const rows = await api.symbolEvents({ pre: "24w", post: null }, [
 			"spy",
 			"qqq",
 		]);

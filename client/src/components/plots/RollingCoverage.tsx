@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo } from "react";
 import Plot from "../Plot";
-import { useScanIntervals } from "../../hooks/useScanIntervals";
+import { useSymbolEvents } from "../../hooks/useSymbolEvents";
 import { useCategories } from "../../hooks/useCategories";
 import {
 	rollingCoverageBySector,
@@ -55,7 +55,7 @@ function uniqueSectors(categories: SymbolCategory[]): string[] {
 }
 
 export function RollingCoverage() {
-	const { data: scanData } = useScanIntervals();
+	const { data: symbolEventData } = useSymbolEvents();
 	const { data: categories } = useCategories();
 	const [expandedSectors, setExpandedSectors] = useState<Set<string>>(
 		new Set(),
@@ -67,8 +67,9 @@ export function RollingCoverage() {
 
 	// Compute sector groups once. Must be before early return (hooks rule).
 	const allSectorGroups = useMemo(
-		() => (scanData ? rollingCoverageBySector(scanData, cats) : []),
-		[scanData, cats],
+		() =>
+			symbolEventData ? rollingCoverageBySector(symbolEventData, cats) : [],
+		[symbolEventData, cats],
 	);
 
 	// Build a lookup Map for O(1) sector access
@@ -81,13 +82,16 @@ export function RollingCoverage() {
 	// Pre-compute sub-sector groups per expanded sector (dedup, not cross-render cache)
 	const subGroupCache = useMemo(() => {
 		const cache = new Map<string, MonthlyCoverageGroup[]>();
-		if (!scanData) return cache;
+		if (!symbolEventData) return cache;
 		for (const sector of expandedSectors) {
-			cache.set(sector, rollingCoverageBySubSectors(scanData, cats, sector));
+			cache.set(
+				sector,
+				rollingCoverageBySubSectors(symbolEventData, cats, sector),
+			);
 		}
 		return cache;
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [scanData, cats, [...expandedSectors].sort().join(",")]);
+	}, [symbolEventData, cats, [...expandedSectors].sort().join(",")]);
 
 	const onLegendClick = useCallback(
 		(e: Readonly<LegendClickEvent>): boolean => {
@@ -117,7 +121,7 @@ export function RollingCoverage() {
 		[categories, nameToSector],
 	);
 
-	if (!scanData) {
+	if (!symbolEventData) {
 		return <div data-testid="plot-j">Loading...</div>;
 	}
 

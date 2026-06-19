@@ -38,7 +38,7 @@ describe("GET /api/symbol-summary", () => {
 			expect(typeof row.coverage_rate).toBe("number");
 			expect(row.coverage_rate).toBeGreaterThanOrEqual(0);
 			expect(row.coverage_rate).toBeLessThanOrEqual(1);
-			expect(typeof row.scan_count).toBe("number");
+			expect(typeof row.symbol_event_count).toBe("number");
 		}
 	});
 

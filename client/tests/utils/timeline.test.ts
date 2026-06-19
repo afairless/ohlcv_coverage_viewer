@@ -114,12 +114,12 @@ describe("buildTimelineMatrix", () => {
 		expect(m.z).toEqual([[0]]);
 	});
 
-	it("monthly: coverage ignores outside-window rows when in-scan rows exist", () => {
+	it("monthly: coverage ignores outside-window rows when in-SymbolEvent rows exist", () => {
 		const presence = [
 			p("spy", "2025-03-05", false),
 			p("spy", "2025-03-15", true),
 		];
-		const outside = [o("spy", "2025-03-20")]; // ignored — bucket has in-scan rows
+		const outside = [o("spy", "2025-03-20")]; // ignored — bucket has in-SymbolEvent rows
 		const m = buildTimelineMatrix(presence, outside, ["spy"], true, "month");
 		expect(m.x).toEqual(["2025-03"]);
 		expect(m.z[0][0]).toBeCloseTo(0.5, 10);

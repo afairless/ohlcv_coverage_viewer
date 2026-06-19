@@ -1,17 +1,17 @@
 import { existsSync } from "fs";
 import { query, prePath, postPath } from "../db";
-import type { ScanIntervalRow, WindowConfig } from "@shared/types";
+import type { SymbolEventRow, WindowConfig } from "@shared/types";
 
-export interface ScanIntervalsOverride {
+export interface SymbolEventsOverride {
 	preFile?: string;
 	postFile?: string;
 }
 
-export async function queryScanIntervals(
+export async function querySymbolEvents(
 	config: WindowConfig,
 	symbols: string[] | null,
-	override?: ScanIntervalsOverride,
-): Promise<ScanIntervalRow[]> {
+	override?: SymbolEventsOverride,
+): Promise<SymbolEventRow[]> {
 	const { pre, post } = config;
 	const where = symbols
 		? `WHERE symbol IN (${symbols.map((s) => `'${s}'`).join(", ")})`
@@ -43,7 +43,7 @@ export async function queryScanIntervals(
 }
 
 function singleFile(file: string, where: string) {
-	return query<ScanIntervalRow>(`
+	return query<SymbolEventRow>(`
     SELECT symbol,
            end_date::varchar               AS end_date,
            total_dates::int                AS total_dates,
@@ -56,7 +56,7 @@ function singleFile(file: string, where: string) {
 }
 
 function combinedFiles(preFile: string, postFile: string, where: string) {
-	return query<ScanIntervalRow>(`
+	return query<SymbolEventRow>(`
     SELECT symbol,
            end_date::varchar               AS end_date,
            total_dates::int                AS total_dates,

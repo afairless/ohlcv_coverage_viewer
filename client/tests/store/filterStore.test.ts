@@ -102,13 +102,13 @@ describe("useFilterStore", () => {
 		s.setTopN(5);
 		s.setSymbolSearch("sp");
 		s.setPlotNScope("selected");
-		s.setScanIntervalsRange([10, 100]);
+		s.setSymbolEventCountRange([10, 100]);
 		const after = useFilterStore.getState();
 		expect(after.topNMode).toBe("highest");
 		expect(after.topN).toBe(5);
 		expect(after.symbolSearch).toBe("sp");
 		expect(after.plotNScope).toBe("selected");
-		expect(after.scanIntervalsRange).toEqual([10, 100]);
+		expect(after.symbolEventCountRange).toEqual([10, 100]);
 	});
 
 	it("toggleSymbolSort cycles a column: asc → desc → null", () => {
@@ -148,9 +148,9 @@ describe("useFilterStore", () => {
 		expect(useFilterStore.getState().activeSymbol).toBeNull();
 	});
 
-	it("scanIntervalsRange defaults to [0, +Infinity]", () => {
-		expect(useFilterStore.getState().scanIntervalsRange[0]).toBe(0);
-		expect(useFilterStore.getState().scanIntervalsRange[1]).toBe(
+	it("symbolEventCountRange defaults to [0, +Infinity]", () => {
+		expect(useFilterStore.getState().symbolEventCountRange[0]).toBe(0);
+		expect(useFilterStore.getState().symbolEventCountRange[1]).toBe(
 			Number.POSITIVE_INFINITY,
 		);
 	});

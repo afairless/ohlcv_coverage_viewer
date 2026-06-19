@@ -39,7 +39,7 @@ export async function query<T>(sql: string): Promise<T[]> {
 }
 
 /**
- * Resolve a pre-scan parquet path.
+ * Resolve a pre-SymbolEvent parquet path.
  * When `baseDir` is provided (for tests), resolve against that directory.
  * Otherwise resolve against `activeDir` from startupSource.
  * Falls back to config-based resolution when activeDir is null.
@@ -52,7 +52,7 @@ export function prePath(pre: string, table: string, baseDir?: string): string {
 }
 
 /**
- * Resolve a post-scan parquet path.
+ * Resolve a post-SymbolEvent parquet path.
  * When `baseDir` is provided (for tests), resolve against that directory.
  * Otherwise resolve against `activeDir` from startupSource.
  * Falls back to config-based resolution when activeDir is null.

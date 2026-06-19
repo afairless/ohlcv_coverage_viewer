@@ -35,7 +35,7 @@ Several plots in the Coverage Explorer visually clip symbols whose `coverage_rat
 
 | # | File | Line | Axis | Fix |
 |---|------|------|------|-----|
-| 2 | `client/src/components/plots/ScanCoverageScatter.tsx` | 72 | yaxis `[0, 1]` | Change to `[0, 1.05]` |
+| 2 | `client/src/components/plots/SymbolEventCoverageScatter.tsx` | 72 | yaxis `[0, 1]` | Change to `[0, 1.05]` |
 | 3 | `client/src/components/plots/RollingCoverage.tsx` | 41 | yaxis `[0, 1]` | Change to `[0, 1.05]` |
 | 4 | `client/src/components/plots/YearlyCoverageBar.tsx` | 36 | yaxis `[0, 1]` | Change to `[0, 1.05]` |
 | 5 | `client/src/components/plots/CoverageVsWindowLine.tsx` | 55 | yaxis `[0, 1]` | Change to `[0, 1.05]` |
@@ -44,7 +44,7 @@ Several plots in the Coverage Explorer visually clip symbols whose `coverage_rat
 
 | # | File | Line | Axis | Fix |
 |---|------|------|------|-----|
-| 6 | `client/src/components/plots/ScanIntervalBar.tsx` | 80 | yaxis `[-0.05, 1]` | Change to `[-0.05, 1.05]` |
+| 6 | `client/src/components/plots/SymbolEventIntervalBar.tsx` | 80 | yaxis `[-0.05, 1]` | Change to `[-0.05, 1.05]` |
 
 ---
 
@@ -70,7 +70,7 @@ After applying the fixes, update any test assertions that reference the old axis
 
 | Test file | Current assertion | New assertion |
 |-----------|-------------------|---------------|
-| `client/tests/components/ScanIntervalBar.test.tsx:140` | `expect(yaxis.range).toEqual([-0.05, 1])` | `expect(yaxis.range).toEqual([-0.05, 1.05])` |
+| `client/tests/components/SymbolEventIntervalBar.test.tsx:140` | `expect(yaxis.range).toEqual([-0.05, 1])` | `expect(yaxis.range).toEqual([-0.05, 1.05])` |
 
 No other test assertions depend on these specific `range` values (the remaining plots under test don't assert their axis ranges explicitly).
 
@@ -79,10 +79,10 @@ No other test assertions depend on these specific `range` values (the remaining 
 ## Implementation order
 
 1. **CoverageHistogram.tsx** — Fix 1a (xaxis range) + Fix 1c (xbins.end → 1.05) + Fix 1b (onClick `<= hi`)
-2. **ScanCoverageScatter.tsx** — Fix 2
+2. **SymbolEventCoverageScatter.tsx** — Fix 2
 3. **RollingCoverage.tsx** — Fix 3
 4. **YearlyCoverageBar.tsx** — Fix 4
 5. **CoverageVsWindowLine.tsx** — Fix 5
-6. **ScanIntervalBar.tsx** — Fix 6 + update test assertion
+6. **SymbolEventIntervalBar.tsx** — Fix 6 + update test assertion
 
 Step 1 combines three tightly coupled edits in one file (they must be applied atomically — `end: 1.0` would drop 100% symbols entirely since Plotly bins are half-open). Steps 2–6 are independent and can be done in any order.

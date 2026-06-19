@@ -64,10 +64,10 @@ export interface SymbolSummaryRow {
 	dates_present: number;
 	coverage_rate: number;
 	all_ohlcv_dates_present: boolean;
-	scan_count: number;
-	// Number of scan intervals fully covered (all_ohlcv_dates_present = true).
-	// Always <= scan_count.
-	scan_count_no_gaps: number;
+	symbol_event_count: number;
+	// Number of Symbol Events fully covered (all_ohlcv_dates_present = true).
+	// Always <= symbol_event_count.
+	symbol_event_count_no_gaps: number;
 }
 
 // Returned by /api/gap-stats
@@ -90,8 +90,8 @@ export interface PresenceRow {
 	download_error?: boolean; // optional, present when parquet column exists
 }
 
-// Returned by /api/scan-intervals
-export interface ScanIntervalRow {
+// Returned by /api/symbol-events
+export interface SymbolEventRow {
 	symbol: string;
 	end_date: string; // 'YYYY-MM-DD'
 	total_dates: number;

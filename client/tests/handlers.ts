@@ -12,8 +12,8 @@ export const symbolSummaryFixture: SymbolSummaryRow[] = [
 		dates_present: 944,
 		coverage_rate: 0.98,
 		all_ohlcv_dates_present: false,
-		scan_count: 278,
-		scan_count_no_gaps: 261,
+		symbol_event_count: 278,
+		symbol_event_count_no_gaps: 261,
 	},
 	{
 		symbol: "qqq",
@@ -21,8 +21,8 @@ export const symbolSummaryFixture: SymbolSummaryRow[] = [
 		dates_present: 944,
 		coverage_rate: 0.98,
 		all_ohlcv_dates_present: false,
-		scan_count: 278,
-		scan_count_no_gaps: 270,
+		symbol_event_count: 278,
+		symbol_event_count_no_gaps: 270,
 	},
 	{
 		symbol: "nugt",
@@ -30,8 +30,8 @@ export const symbolSummaryFixture: SymbolSummaryRow[] = [
 		dates_present: 0,
 		coverage_rate: 0,
 		all_ohlcv_dates_present: false,
-		scan_count: 316,
-		scan_count_no_gaps: 0,
+		symbol_event_count: 316,
+		symbol_event_count_no_gaps: 0,
 	},
 ];
 
@@ -106,8 +106,8 @@ export const handlers = [
 	http.get("/api/categories", () => HttpResponse.json(categoriesFixture)),
 	http.get("/api/presence", () => HttpResponse.json([])),
 	http.post("/api/presence", () => HttpResponse.json([])),
-	http.get("/api/scan-intervals", () => HttpResponse.json([])),
-	http.post("/api/scan-intervals", () => HttpResponse.json([])),
+	http.get("/api/symbol-events", () => HttpResponse.json([])),
+	http.post("/api/symbol-events", () => HttpResponse.json([])),
 	http.get("/api/outside-window", () => HttpResponse.json([])),
 	http.post("/api/outside-window", () => HttpResponse.json([])),
 	http.get("/api/year-month-coverage", () => HttpResponse.json([])),

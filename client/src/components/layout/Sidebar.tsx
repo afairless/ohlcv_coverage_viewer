@@ -10,7 +10,7 @@ export function Sidebar() {
 		selectedSymbols,
 		selectedCategories,
 		coverageRange,
-		scanIntervalsRange,
+		symbolEventCountRange,
 		symbolSearch,
 		topN,
 		topNMode,
@@ -18,7 +18,7 @@ export function Sidebar() {
 		setSelectedSymbols,
 		setSelectedCategories,
 		setCoverageRange,
-		setScanIntervalsRange,
+		setSymbolEventCountRange,
 		setSymbolSearch,
 		setTopN,
 		setTopNMode,
@@ -101,20 +101,23 @@ export function Sidebar() {
 		return "indeterminate";
 	}
 
-	const scanCountMax = useMemo(() => {
+	const symbolEventCountMax = useMemo(() => {
 		if (!symbols?.length) return 0;
-		return symbols.reduce((m, r) => (r.scan_count > m ? r.scan_count : m), 0);
+		return symbols.reduce(
+			(m, r) => (r.symbol_event_count > m ? r.symbol_event_count : m),
+			0,
+		);
 	}, [symbols]);
 
-	// Effective scan-interval range, clamped against the data extent. The store's
+	// Effective Symbol Event count range, clamped against the data extent. The store's
 	// default upper bound is +Infinity so that a freshly loaded session shows
 	// every symbol; once we know the dataset max, fold Infinity down to it for
 	// display purposes.
-	const effectiveScanRange: [number, number] = [
-		scanIntervalsRange[0],
-		Number.isFinite(scanIntervalsRange[1])
-			? Math.min(scanIntervalsRange[1], scanCountMax)
-			: scanCountMax,
+	const effectiveCountRange: [number, number] = [
+		symbolEventCountRange[0],
+		Number.isFinite(symbolEventCountRange[1])
+			? Math.min(symbolEventCountRange[1], symbolEventCountMax)
+			: symbolEventCountMax,
 	];
 
 	const visibleSymbols = useMemo(() => {
@@ -131,8 +134,8 @@ export function Sidebar() {
 				if (!sc || !selectedCategories.some((c) => sc.has(c))) return false;
 			}
 			if (
-				r.scan_count < scanIntervalsRange[0] ||
-				r.scan_count > scanIntervalsRange[1]
+				r.symbol_event_count < symbolEventCountRange[0] ||
+				r.symbol_event_count > symbolEventCountRange[1]
 			)
 				return false;
 			if (lower && !r.symbol.startsWith(lower)) return false;
@@ -152,7 +155,7 @@ export function Sidebar() {
 		symbols,
 		coverageRange,
 		selectedCategories,
-		scanIntervalsRange,
+		symbolEventCountRange,
 		symbolSearch,
 		topNMode,
 		topN,
@@ -495,24 +498,24 @@ export function Sidebar() {
 
 			<div>
 				<div style={{ fontWeight: 600 }}>
-					Scan intervals:{" "}
+					Symbol Event count:{" "}
 					<span style={{ fontWeight: 400 }}>
-						{effectiveScanRange[0]} – {effectiveScanRange[1]}
+						{effectiveCountRange[0]} – {effectiveCountRange[1]}
 					</span>
 				</div>
 				<div style={{ padding: "0.25rem 0.5rem" }}>
 					<Slider
 						range
 						min={0}
-						max={Math.max(1, scanCountMax)}
+						max={Math.max(1, symbolEventCountMax)}
 						step={1}
-						value={effectiveScanRange}
+						value={effectiveCountRange}
 						onChange={(v) => {
 							if (Array.isArray(v))
-								setScanIntervalsRange([v[0], v[1]] as [number, number]);
+								setSymbolEventCountRange([v[0], v[1]] as [number, number]);
 						}}
 						allowCross={false}
-						disabled={scanCountMax === 0}
+						disabled={symbolEventCountMax === 0}
 					/>
 				</div>
 			</div>
