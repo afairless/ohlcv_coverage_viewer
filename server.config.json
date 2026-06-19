@@ -1,5 +1,10 @@
 {
-  "ohlcvGapOutputDir": "../../trades_plots_data/OHLCV_gaps/scans_1781716464",
+  "ohlcvGapOutputDir": [
+    "../../trades_plots_data/OHLCV_gaps/scans_1781716464",
+    "../../trades_plots_data/OHLCV_gaps/scans_1781896705",
+    "../../trades_plots_data/OHLCV_gaps/earnings_1781717073",
+    "../../trades_plots_data/OHLCV_gaps/earnings_1781897307"
+  ],
   "categoriesParquet": "../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet",
   "host": "127.0.0.1",
   "port": 3001,

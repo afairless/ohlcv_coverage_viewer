@@ -4,7 +4,7 @@ import {
 	QueryClientProvider,
 	useQueryClient,
 } from "@tanstack/react-query";
-import { buildAllWindowConfigs, type AvailableWindows } from "@shared/types";
+import { buildAllWindowConfigs } from "@shared/types";
 import { api } from "./api/client";
 import { useFilterStore } from "./store/filterStore";
 import { useAvailableWindows } from "./hooks/useAvailableWindows";
@@ -36,10 +36,16 @@ function DatasetUrlSync() {
 		if (urlDs && datasetsResponse.datasets.includes(urlDs)) {
 			setSelectedDataset(urlDs);
 			resetAll();
-		} else if (datasetsResponse.default && !selectedDataset) {
+		} else if (datasetsResponse.default) {
 			setSelectedDataset(datasetsResponse.default);
 		}
-	}, [datasetsResponse, setSelectedDataset, resetAll, selectedDataset]);
+		// Intentionally omit selectedDataset from deps to avoid a write↔read cycle:
+		// the sibling effect updates the URL when selectedDataset changes, and if
+		// this effect also reacts to selectedDataset it reads the still-stale URL
+		// and reverts the store, causing an infinite flip-flop.
+		// This effect should only fire on initial mount (when datasetsResponse loads).
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [datasetsResponse, setSelectedDataset, resetAll]);
 
 	useEffect(() => {
 		if (!selectedDataset) return;
@@ -156,7 +162,12 @@ function StartupPrefetch() {
 		const allConfigs = buildAllWindowConfigs(windows);
 		for (const cfg of allConfigs) {
 			qc.prefetchQuery({
-				queryKey: ["symbolSummary", dataset ?? "", cfg.pre ?? "null", cfg.post ?? "null"],
+				queryKey: [
+					"symbolSummary",
+					dataset ?? "",
+					cfg.pre ?? "null",
+					cfg.post ?? "null",
+				],
 				queryFn: () => api.symbolSummary(cfg, dataset),
 				staleTime: Infinity,
 			});
@@ -173,7 +184,7 @@ function StartupPrefetch() {
 	return null;
 }
 
-function Tabs({ windows }: { windows: AvailableWindows | undefined }) {
+function Tabs() {
 	const tabs: Tab[] = [
 		{
 			id: "overview",
@@ -197,7 +208,7 @@ function Tabs({ windows }: { windows: AvailableWindows | undefined }) {
 			id: "compare",
 			label: "Across windows",
 			testId: "tab-compare",
-			render: () => <WindowTab windows={windows} />,
+			render: () => <WindowTab />,
 		},
 	];
 	return <TabLayout tabs={tabs} />;
@@ -205,7 +216,6 @@ function Tabs({ windows }: { windows: AvailableWindows | undefined }) {
 
 function Shell() {
 	useInitializeWindows();
-	const { data: windows } = useAvailableWindows();
 	return (
 		<>
 			<DatasetUrlSync />
@@ -213,7 +223,7 @@ function Shell() {
 			<Header />
 			<div style={{ display: "flex", height: "calc(100vh - 130px)" }}>
 				<Sidebar />
-				<Tabs windows={windows} />
+				<Tabs />
 			</div>
 		</>
 	);
