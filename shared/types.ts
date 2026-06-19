@@ -118,6 +118,12 @@ export interface SymbolCategory {
 	sub_sector: string;
 }
 
+// Returned by GET /api/datasets
+export interface DatasetsResponse {
+	datasets: string[];
+	default: string | null;
+}
+
 // Derived client-side by useGlobalStats; never sent over the API
 export interface GlobalStats {
 	config: WindowConfig;
