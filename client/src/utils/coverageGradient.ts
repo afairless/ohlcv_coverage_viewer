@@ -1,5 +1,5 @@
 // Shared red → yellow → dark-green coverage colour ramp.
-// Used by Plot B (treemap), Plot F (scan-interval bars), and any future
+// Used by Plot B (treemap), Plot F (Symbol Event bars), and any future
 // coverage-keyed visual. Plot E uses Plotly's own colorscale interpolation
 // instead — this util is for places that need a per-cell CSS colour.
 //

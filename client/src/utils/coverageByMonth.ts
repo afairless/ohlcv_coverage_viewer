@@ -1,4 +1,4 @@
-import type { ScanIntervalRow, SymbolCategory } from "@shared/types";
+import type { SymbolEventRow, SymbolCategory } from "@shared/types";
 
 export interface MonthlyCoverageGroup {
 	/** Trace name shown in the Plotly legend. */
@@ -20,7 +20,7 @@ interface Bucket {
 function addToBucket(
 	bucketMap: Map<string, Bucket>,
 	month: string,
-	row: ScanIntervalRow,
+	row: SymbolEventRow,
 ): void {
 	const b = bucketMap.get(month) ?? { present: 0, total: 0 };
 	b.present += row.dates_present;
@@ -44,7 +44,7 @@ function bucketsToGroup(
 }
 
 /**
- * Aggregate scan-interval rows into monthly coverage traces, one for the
+ * Aggregate Symbol Event rows into monthly coverage traces, one for the
  * whole universe and one per **sector** found in `categories`.
  *
  * - Symbols can belong to multiple sectors; their rows contribute to each
@@ -55,7 +55,7 @@ function bucketsToGroup(
  *   line but not to any sector line.
  * - Groups are returned in alphabetical sector order after the universe. */
 export function rollingCoverageBySector(
-	rows: ScanIntervalRow[],
+	rows: SymbolEventRow[],
 	categories: SymbolCategory[],
 ): MonthlyCoverageGroup[] {
 	// symbol → list of sectors (deduped)
@@ -94,7 +94,7 @@ export function rollingCoverageBySector(
 }
 
 /**
- * Aggregate scan-interval rows into monthly coverage traces for sub-sectors
+ * Aggregate Symbol Event rows into monthly coverage traces for sub-sectors
  * within a **single** sector. Returns one group per sub-sector that has at
  * least one contributing row.
  *
@@ -109,7 +109,7 @@ export function rollingCoverageBySector(
  *
  * @returns Empty array when the sector has no symbols or no rows match. */
 export function rollingCoverageBySubSectors(
-	rows: ScanIntervalRow[],
+	rows: SymbolEventRow[],
 	categories: SymbolCategory[],
 	sector: string,
 ): MonthlyCoverageGroup[] {

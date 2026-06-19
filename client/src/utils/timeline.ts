@@ -104,7 +104,7 @@ function earliestDate(
 	return min;
 }
 
-/** Sentinel z-value for buckets that contain only outside-scan-window dates.
+/** Sentinel z-value for buckets that contain only outside-SymbolEvent window dates.
  *  The heatmap colorscale maps this to gray. Coverage ratios live in [0, 1]. */
 export const OUTSIDE_WINDOW_Z = -1;
 
@@ -126,10 +126,10 @@ export function buildTimelineMatrix(
 
 	const bucket = (date: string) => bucketDate(date, resolution, anchor);
 
-	// Per (symbol, bucket): how many in-scan days were present out of how many
-	// in-scan days total. Coverage = present / total ∈ [0, 1]. Outside-window
+	// Per (symbol, bucket): how many in-SymbolEvent days were present out of how many
+	// in-SymbolEvent days total. Coverage = present / total ∈ [0, 1]. Outside-window
 	// rows aren't part of the denominator — they only matter when the bucket
-	// has no in-scan rows at all (then we fall through to the gray sentinel).
+	// has no in-SymbolEvent rows at all (then we fall through to the gray sentinel).
 	const buckets = new Set<string>();
 	const inScanCounts = new Map<
 		string,
