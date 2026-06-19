@@ -5,6 +5,7 @@ import { queryYearMonthCoverage } from '../queries/yearMonthCoverage';
 import { parseSymbols } from './presence';
 import { windowConfigKey } from '@shared/types';
 import { parseWindowConfig } from './parseWindowConfig';
+import { parseDataset } from '../datasetUtils';
 
 export const coverageRouter = Router();
 
@@ -15,8 +16,9 @@ coverageRouter.get('/symbol-summary', async (req, res, next) => {
       res.status(400).json({ error: 'invalid window config' });
       return;
     }
-    const data = await cached(`symbol-summary:${windowConfigKey(config)}`, () =>
-      querySymbolSummary(config),
+    const dataset = parseDataset(req.query.dataset);
+    const data = await cached(`symbol-summary:${dataset ?? 'default'}:${windowConfigKey(config)}`, () =>
+      querySymbolSummary(config, undefined, dataset ?? undefined),
     );
     res.json(data);
   } catch (err) {
@@ -31,8 +33,9 @@ coverageRouter.get('/year-month-coverage', async (req, res, next) => {
       res.status(400).json({ error: 'invalid window config' });
       return;
     }
-    const data = await cached(`ym-coverage:${windowConfigKey(config)}`, () =>
-      queryYearMonthCoverage(config),
+    const dataset = parseDataset(req.query.dataset);
+    const data = await cached(`ym-coverage:${dataset ?? 'default'}:${windowConfigKey(config)}`, () =>
+      queryYearMonthCoverage(config, null, undefined, dataset ?? undefined),
     );
     res.json(data);
   } catch (err) {
@@ -50,6 +53,7 @@ coverageRouter.post('/year-month-coverage', async (req, res, next) => {
       res.status(400).json({ error: 'invalid window config' });
       return;
     }
+    const dataset = parseDataset(req.query.dataset);
     const raw = (req.body as { symbols?: unknown }).symbols;
     const symbols = Array.isArray(raw)
       ? parseSymbols(raw.join(','))
@@ -60,7 +64,7 @@ coverageRouter.post('/year-month-coverage', async (req, res, next) => {
     }
     // Per-symbol-set queries skip the response cache; TanStack Query on the
     // client memoizes by query key so repeat lookups are still cheap.
-    res.json(await queryYearMonthCoverage(config, symbols));
+    res.json(await queryYearMonthCoverage(config, symbols, undefined, dataset ?? undefined));
   } catch (err) {
     next(err);
   }

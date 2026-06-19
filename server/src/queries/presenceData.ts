@@ -21,27 +21,28 @@ export async function queryPresenceData(
 	config: WindowConfig,
 	symbols: string[],
 	override?: PresenceDataOverride,
+	dataset?: string,
 ): Promise<PresenceRow[]> {
 	const { pre, post } = config;
 	const inList = symbols.map((s) => `'${s}'`).join(", ");
 
 	if (pre && !post) {
-		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file, inList);
 	}
 
 	if (!pre && post) {
 		const file =
-			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df");
+			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file, inList);
 	}
 
 	const preFile =
-		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df");
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df", undefined, dataset);
 	const postFile =
-		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df");
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df", undefined, dataset);
 
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);

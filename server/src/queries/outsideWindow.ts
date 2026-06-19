@@ -11,6 +11,7 @@ export async function queryOutsideWindow(
 	config: WindowConfig,
 	symbols: string[] | null,
 	override?: OutsideWindowOverride,
+	dataset?: string,
 ): Promise<OutsideWindowRow[]> {
 	const { pre, post } = config;
 	const where = symbols
@@ -19,22 +20,22 @@ export async function queryOutsideWindow(
 
 	if (pre && !post) {
 		const file =
-			override?.preFile ?? prePath(pre, "ohlcv_with_no_scan_date_match_df");
+			override?.preFile ?? prePath(pre, "ohlcv_with_no_scan_date_match_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file, where);
 	}
 
 	if (!pre && post) {
 		const file =
-			override?.postFile ?? postPath(post, "ohlcv_with_no_scan_date_match_df");
+			override?.postFile ?? postPath(post, "ohlcv_with_no_scan_date_match_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file, where);
 	}
 
 	const preFile =
-		override?.preFile ?? prePath(pre!, "ohlcv_with_no_scan_date_match_df");
+		override?.preFile ?? prePath(pre!, "ohlcv_with_no_scan_date_match_df", undefined, dataset);
 	const postFile =
-		override?.postFile ?? postPath(post!, "ohlcv_with_no_scan_date_match_df");
+		override?.postFile ?? postPath(post!, "ohlcv_with_no_scan_date_match_df", undefined, dataset);
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);
 	if (preOK && postOK) return combinedFiles(preFile, postFile, where);

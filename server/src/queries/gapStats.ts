@@ -10,26 +10,27 @@ export interface GapStatsOverride {
 export async function queryGapStats(
 	config: WindowConfig,
 	override?: GapStatsOverride,
+	dataset?: string,
 ): Promise<GapStatsRow[]> {
 	const { pre, post } = config;
 
 	if (pre && !post) {
-		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df");
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file);
 	}
 
 	if (!pre && post) {
 		const file =
-			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df");
+			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file);
 	}
 
 	const preFile =
-		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df");
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_date_df", undefined, dataset);
 	const postFile =
-		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df");
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df", undefined, dataset);
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);
 	if (preOK && postOK) return combinedFiles(preFile, postFile);

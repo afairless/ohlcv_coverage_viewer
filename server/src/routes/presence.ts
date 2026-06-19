@@ -3,6 +3,7 @@ import { queryPresenceData } from "../queries/presenceData";
 import { querySymbolEvents } from "../queries/symbolEvents";
 import { queryOutsideWindow } from "../queries/outsideWindow";
 import { parseWindowConfig } from "./parseWindowConfig";
+import { parseDataset } from "../datasetUtils";
 
 const TICKER_RE = /^[a-z0-9.-]+$/;
 
@@ -31,12 +32,13 @@ presenceRouter.get("/presence", async (req, res, next) => {
 			res.status(400).json({ error: "invalid window config" });
 			return;
 		}
+		const dataset = parseDataset(req.query.dataset);
 		const syms = parseSymbols(req.query.symbols);
 		if (!syms?.length) {
 			res.status(400).json({ error: "symbols required" });
 			return;
 		}
-		res.json(await queryPresenceData(config, syms));
+		res.json(await queryPresenceData(config, syms, undefined, dataset ?? undefined));
 	} catch (err) {
 		next(err);
 	}
@@ -52,12 +54,13 @@ presenceRouter.post("/presence", async (req, res, next) => {
 			res.status(400).json({ error: "invalid window config" });
 			return;
 		}
+		const dataset = parseDataset(req.query.dataset);
 		const syms = bodySymbols(req.body);
 		if (!syms?.length) {
 			res.status(400).json({ error: "symbols required" });
 			return;
 		}
-		res.json(await queryPresenceData(config, syms));
+		res.json(await queryPresenceData(config, syms, undefined, dataset ?? undefined));
 	} catch (err) {
 		next(err);
 	}
@@ -70,13 +73,14 @@ presenceRouter.get("/symbol-events", async (req, res, next) => {
 			res.status(400).json({ error: "invalid window config" });
 			return;
 		}
+		const dataset = parseDataset(req.query.dataset);
 		const { symbols } = req.query;
 		const syms = symbols !== undefined ? parseSymbols(symbols) : null;
 		if (symbols !== undefined && !syms?.length) {
 			res.status(400).json({ error: "invalid symbols" });
 			return;
 		}
-		res.json(await querySymbolEvents(config, syms));
+		res.json(await querySymbolEvents(config, syms, undefined, dataset ?? undefined));
 	} catch (err) {
 		next(err);
 	}
@@ -89,12 +93,13 @@ presenceRouter.post("/symbol-events", async (req, res, next) => {
 			res.status(400).json({ error: "invalid window config" });
 			return;
 		}
+		const dataset = parseDataset(req.query.dataset);
 		const syms = bodySymbols(req.body);
 		if (!syms?.length) {
 			res.status(400).json({ error: "symbols required" });
 			return;
 		}
-		res.json(await querySymbolEvents(config, syms));
+		res.json(await querySymbolEvents(config, syms, undefined, dataset ?? undefined));
 	} catch (err) {
 		next(err);
 	}
@@ -107,13 +112,14 @@ presenceRouter.get("/outside-window", async (req, res, next) => {
 			res.status(400).json({ error: "invalid window config" });
 			return;
 		}
+		const dataset = parseDataset(req.query.dataset);
 		const { symbols } = req.query;
 		const syms = symbols !== undefined ? parseSymbols(symbols) : null;
 		if (symbols !== undefined && !syms?.length) {
 			res.status(400).json({ error: "invalid symbols" });
 			return;
 		}
-		res.json(await queryOutsideWindow(config, syms));
+		res.json(await queryOutsideWindow(config, syms, undefined, dataset ?? undefined));
 	} catch (err) {
 		next(err);
 	}
@@ -126,12 +132,13 @@ presenceRouter.post("/outside-window", async (req, res, next) => {
 			res.status(400).json({ error: "invalid window config" });
 			return;
 		}
+		const dataset = parseDataset(req.query.dataset);
 		const syms = bodySymbols(req.body);
 		if (!syms?.length) {
 			res.status(400).json({ error: "symbols required" });
 			return;
 		}
-		res.json(await queryOutsideWindow(config, syms));
+		res.json(await queryOutsideWindow(config, syms, undefined, dataset ?? undefined));
 	} catch (err) {
 		next(err);
 	}

@@ -11,6 +11,7 @@ export async function querySymbolEvents(
 	config: WindowConfig,
 	symbols: string[] | null,
 	override?: SymbolEventsOverride,
+	dataset?: string,
 ): Promise<SymbolEventRow[]> {
 	const { pre, post } = config;
 	const where = symbols
@@ -18,22 +19,22 @@ export async function querySymbolEvents(
 		: "";
 
 	if (pre && !post) {
-		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_scan_df");
+		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_scan_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file, where);
 	}
 
 	if (!pre && post) {
 		const file =
-			override?.postFile ?? postPath(post, "ohlcv_present_by_scan_df");
+			override?.postFile ?? postPath(post, "ohlcv_present_by_scan_df", undefined, dataset);
 		if (!existsSync(file)) return [];
 		return singleFile(file, where);
 	}
 
 	const preFile =
-		override?.preFile ?? prePath(pre!, "ohlcv_present_by_scan_df");
+		override?.preFile ?? prePath(pre!, "ohlcv_present_by_scan_df", undefined, dataset);
 	const postFile =
-		override?.postFile ?? postPath(post!, "ohlcv_present_by_scan_df");
+		override?.postFile ?? postPath(post!, "ohlcv_present_by_scan_df", undefined, dataset);
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);
 	if (preOK && postOK) return combinedFiles(preFile, postFile, where);

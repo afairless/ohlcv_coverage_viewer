@@ -12,36 +12,37 @@ export interface SymbolSummaryOverride {
 export async function querySymbolSummary(
 	config: WindowConfig,
 	override?: SymbolSummaryOverride,
+	dataset?: string,
 ): Promise<SymbolSummaryRow[]> {
 	const { pre, post } = config;
 
 	if (pre && !post) {
 		const summaryFile =
-			override?.preSummary ?? prePath(pre, "ohlcv_prop_days_present_df");
+			override?.preSummary ?? prePath(pre, "ohlcv_prop_days_present_df", undefined, dataset);
 		const symbolEventsFile =
-			override?.preSymbolEvents ?? prePath(pre, "ohlcv_present_by_scan_df");
+			override?.preSymbolEvents ?? prePath(pre, "ohlcv_present_by_scan_df", undefined, dataset);
 		if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) return [];
 		return singleFile(summaryFile, symbolEventsFile);
 	}
 
 	if (!pre && post) {
 		const summaryFile =
-			override?.postSummary ?? postPath(post, "ohlcv_prop_days_present_df");
+			override?.postSummary ?? postPath(post, "ohlcv_prop_days_present_df", undefined, dataset);
 		const symbolEventsFile =
-			override?.postSymbolEvents ?? postPath(post, "ohlcv_present_by_scan_df");
+			override?.postSymbolEvents ?? postPath(post, "ohlcv_present_by_scan_df", undefined, dataset);
 		if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) return [];
 		return singleFile(summaryFile, symbolEventsFile);
 	}
 
 	// Both set — combined
 	const preSummary =
-		override?.preSummary ?? prePath(pre!, "ohlcv_prop_days_present_df");
+		override?.preSummary ?? prePath(pre!, "ohlcv_prop_days_present_df", undefined, dataset);
 	const postSummary =
-		override?.postSummary ?? postPath(post!, "ohlcv_prop_days_present_df");
+		override?.postSummary ?? postPath(post!, "ohlcv_prop_days_present_df", undefined, dataset);
 	const preSymbolEvents =
-		override?.preSymbolEvents ?? prePath(pre!, "ohlcv_present_by_scan_df");
+		override?.preSymbolEvents ?? prePath(pre!, "ohlcv_present_by_scan_df", undefined, dataset);
 	const postSymbolEvents =
-		override?.postSymbolEvents ?? postPath(post!, "ohlcv_present_by_scan_df");
+		override?.postSymbolEvents ?? postPath(post!, "ohlcv_present_by_scan_df", undefined, dataset);
 
 	const preOK = existsSync(preSummary) && existsSync(preSymbolEvents);
 	const postOK = existsSync(postSummary) && existsSync(postSymbolEvents);
