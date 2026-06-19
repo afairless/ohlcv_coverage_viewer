@@ -32,6 +32,22 @@ describe("GlobalStats", () => {
 		);
 	});
 
+	it("renders days coverage rate from mocked API", async () => {
+		render(<GlobalStats />, { wrapper: Providers });
+		// spy 944/963 + qqq 944/963 + nugt 0/800 = 1888 / 2726 ≈ 0.6926
+		await waitFor(() =>
+			expect(screen.getByTestId("days-coverage-rate")).toHaveTextContent("69.3%"),
+		);
+	});
+
+	it("shows 0.0% coverage rate when all symbols are filtered out", async () => {
+		useFilterStore.getState().setCoverageRange([1.5, 2.0]);
+		render(<GlobalStats />, { wrapper: Providers });
+		await waitFor(() =>
+			expect(screen.getByTestId("days-coverage-rate")).toHaveTextContent("0.0%"),
+		);
+	});
+
 	it("updates pct-above-threshold-1 when the input changes", async () => {
 		const user = userEvent.setup();
 		render(<GlobalStats />, { wrapper: Providers });

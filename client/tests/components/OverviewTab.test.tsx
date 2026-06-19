@@ -67,5 +67,8 @@ describe("OverviewTab", () => {
 		await waitFor(() =>
 			expect(screen.getByTestId("global-stats")).toBeInTheDocument(),
 		);
+		await waitFor(() =>
+			expect(screen.getByTestId("days-coverage-rate")).toBeInTheDocument(),
+		);
 	});
 });
