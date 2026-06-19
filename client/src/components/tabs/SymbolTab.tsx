@@ -9,7 +9,7 @@ import { useActiveSymbol } from '../../hooks/useActiveSymbol';
 import { useSymbolTabDateRange } from '../../hooks/useSymbolTabDateRange';
 import { PresenceTimeline } from '../plots/PresenceTimeline';
 import { ScanIntervalBar } from '../plots/ScanIntervalBar';
-import { ScanCoverageScatter } from '../plots/ScanCoverageScatter';
+import { SymbolEventCoverageScatter } from '../plots/SymbolEventCoverageScatter';
 import { GapHistogram } from '../plots/GapHistogram';
 import { computeGapRuns } from '../../utils/gaps';
 
@@ -300,7 +300,7 @@ export function SymbolTab() {
           <ScanIntervalBar xRange={xRange} />
         </>
       )}
-      <ScanCoverageScatter xRange={xRange} />
+      <SymbolEventCoverageScatter xRange={xRange} />
       {selectedSymbols.length > 0 && (
         <GapHistogram
           testid="plot-h"

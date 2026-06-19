@@ -1,20 +1,20 @@
 import Plot from "../Plot";
-import { useScanIntervals } from "../../hooks/useScanIntervals";
+import { useSymbolEvents } from "../../hooks/useSymbolEvents";
 import { useFilterStore } from "../../store/filterStore";
 import { gradientColor } from "../../utils/coverageGradient";
 
-export function ScanCoverageScatter({
+export function SymbolEventCoverageScatter({
 	xRange,
 }: {
 	xRange: [string, string] | null;
 }) {
-	const { data } = useScanIntervals();
+	const { data } = useSymbolEvents();
 	const setSelectedSymbols = useFilterStore((s) => s.setSelectedSymbols);
 	const plotIScope = useFilterStore((s) => s.plotIScope);
 	const setPlotIScope = useFilterStore((s) => s.setPlotIScope);
 	const selected = useFilterStore((s) => s.selectedSymbols);
 
-	if (!data) return <div data-testid="plot-i">Loading scan scatter...</div>;
+	if (!data) return <div data-testid="plot-i">Loading Symbol Event scatter...</div>;
 
 	if (plotIScope === "selected" && selected.length === 0) {
 		return (
@@ -56,9 +56,9 @@ export function ScanCoverageScatter({
 				layout={{
 					title: {
 						text:
-							"Plot I — Scan coverage scatter" +
+							"Plot I — Symbol Event coverage scatter" +
 							"<br><sub>" +
-							"each point = one scan interval &nbsp;·&nbsp; " +
+							"each point = one Symbol Event &nbsp;·&nbsp; " +
 							'<span style="color:red">■</span> 0% &nbsp; ' +
 							'<span style="color:gold">■</span> 50% &nbsp; ' +
 							'<span style="color:green">■</span> 100%' +
@@ -67,7 +67,7 @@ export function ScanCoverageScatter({
 					height: 380,
 					margin: { l: 80, r: 20, t: 70, b: 60 },
 					xaxis: {
-						title: { text: "scan end_date" },
+						title: { text: "Symbol Event end_date" },
 						type: "date",
 						range: xRange ?? undefined,
 					},
