@@ -154,4 +154,56 @@ describe("useFilterStore", () => {
 			Number.POSITIVE_INFINITY,
 		);
 	});
+
+	describe("_datasetReady lifecycle", () => {
+		it("starts false", () => {
+			expect(useFilterStore.getState()._datasetReady).toBe(false);
+		});
+
+		it("initializeWindows sets _datasetReady to true", () => {
+			const s = useFilterStore.getState();
+			s.initializeWindows("4w", "1d");
+			expect(useFilterStore.getState()._datasetReady).toBe(true);
+		});
+
+		it("setSelectedDataset(newDs) sets _datasetReady to false when dataset changes", () => {
+			const s = useFilterStore.getState();
+			s.initializeWindows("4w", "1d");
+			s.setSelectedDataset("scans");
+			expect(useFilterStore.getState()._datasetReady).toBe(false);
+		});
+
+		it("setSelectedDataset(sameDs) does not change _datasetReady", () => {
+			const s = useFilterStore.getState();
+			s.initializeWindows("4w", "1d");
+			s.setSelectedDataset("scans");
+			// Already false from the previous set; confirm calling with same value preserves
+			expect(useFilterStore.getState()._datasetReady).toBe(false);
+			s.setSelectedDataset("scans");
+			expect(useFilterStore.getState()._datasetReady).toBe(false);
+		});
+
+		it("resetAll preserves _datasetReady", () => {
+			const s = useFilterStore.getState();
+			s.initializeWindows("4w", "1d");
+			expect(useFilterStore.getState()._datasetReady).toBe(true);
+			s.resetAll();
+			expect(useFilterStore.getState()._datasetReady).toBe(true);
+		});
+
+		it("resetAll after setSelectedDataset(newDs) keeps _datasetReady false (ordering guard)", () => {
+			const s = useFilterStore.getState();
+			s.initializeWindows("4w", "1d");
+			s.setSelectedDataset("earnings");
+			expect(useFilterStore.getState()._datasetReady).toBe(false);
+			s.resetAll();
+			expect(useFilterStore.getState()._datasetReady).toBe(false);
+		});
+
+		it("initializeWindows sets _datasetReady to true even with null defaults", () => {
+			const s = useFilterStore.getState();
+			s.initializeWindows(null, null);
+			expect(useFilterStore.getState()._datasetReady).toBe(true);
+		});
+	});
 });
