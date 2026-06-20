@@ -34,4 +34,16 @@ describe("useGapStats", () => {
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
 		expect(result.current.data?.length).toBe(3);
 	});
+
+	it("is disabled when _datasetReady is false (dataset transition)", async () => {
+		useFilterStore.setState({
+			...useFilterStore.getInitialState(),
+			_initialized: true,
+			_datasetReady: false,
+		});
+		const { result } = renderHook(() => useGapStats(), { wrapper });
+		expect(result.current.data).toBeUndefined();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(result.current.data).toBeUndefined();
+	});
 });

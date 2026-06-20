@@ -30,6 +30,18 @@ describe("useSymbolSummary", () => {
 		expect(result.current.data).toBeUndefined();
 	});
 
+	it("is disabled when _datasetReady is false (dataset transition)", async () => {
+		useFilterStore.setState({
+			...useFilterStore.getInitialState(),
+			_initialized: true,
+			_datasetReady: false,
+		});
+		const { result } = renderHook(() => useSymbolSummary(), { wrapper });
+		expect(result.current.data).toBeUndefined();
+		await new Promise((r) => setTimeout(r, 100));
+		expect(result.current.data).toBeUndefined();
+	});
+
 	it("resolves to the mocked fixture after initialisation", async () => {
 		const { result } = renderHook(() => useSymbolSummary(), { wrapper });
 		await waitFor(() => expect(result.current.isSuccess).toBe(true));
