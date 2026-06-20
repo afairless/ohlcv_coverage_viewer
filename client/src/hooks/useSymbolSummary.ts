@@ -11,7 +11,12 @@ export function useSymbolSummary(configOverride?: WindowConfig) {
 	const datasetReady = useFilterStore((s) => s._datasetReady);
 	const cfg = configOverride ?? { pre, post };
 	return useQuery({
-		queryKey: ["symbolSummary", dataset ?? "", cfg.pre ?? "null", cfg.post ?? "null"],
+		queryKey: [
+			"symbolSummary",
+			dataset ?? "",
+			cfg.pre ?? "null",
+			cfg.post ?? "null",
+		],
 		queryFn: () => api.symbolSummary(cfg, dataset),
 		enabled: initialized && datasetReady,
 		staleTime: Infinity,

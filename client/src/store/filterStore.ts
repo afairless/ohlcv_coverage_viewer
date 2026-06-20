@@ -20,12 +20,12 @@ export interface SymbolSortSpec {
 }
 
 export interface FilterState {
-_initialized: boolean;
-_datasetReady: boolean;
-pre: string | null;
-post: string | null;
-selectedDataset: string | null;
-selectedSymbols: string[];
+	_initialized: boolean;
+	_datasetReady: boolean;
+	pre: string | null;
+	post: string | null;
+	selectedDataset: string | null;
+	selectedSymbols: string[];
 	selectedCategories: string[];
 	coverageRange: [number, number];
 	dateRange: [string, string] | null;
@@ -70,7 +70,7 @@ selectedSymbols: string[];
 }
 
 export const DEFAULTS = {
-selectedDataset: null as string | null,
+	selectedDataset: null as string | null,
 	selectedSymbols: [] as string[],
 	selectedCategories: [] as string[],
 	coverageRange: [0, 1] as [number, number],
@@ -88,11 +88,11 @@ selectedDataset: null as string | null,
 };
 
 export const useFilterStore = create<FilterState>((set) => ({
-_initialized: false,
-_datasetReady: false,
-pre: null,
-post: null,
-...DEFAULTS,
+	_initialized: false,
+	_datasetReady: false,
+	pre: null,
+	post: null,
+	...DEFAULTS,
 	setPre: (p) =>
 		set((st) => ({
 			pre: p === null && st.post === null && st._initialized ? st.pre : p,
