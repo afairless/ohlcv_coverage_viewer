@@ -21,6 +21,7 @@ export interface SymbolSortSpec {
 
 export interface FilterState {
 _initialized: boolean;
+_datasetReady: boolean;
 pre: string | null;
 post: string | null;
 selectedDataset: string | null;
@@ -88,6 +89,7 @@ selectedDataset: null as string | null,
 
 export const useFilterStore = create<FilterState>((set) => ({
 _initialized: false,
+_datasetReady: false,
 pre: null,
 post: null,
 ...DEFAULTS,
@@ -130,13 +132,18 @@ post: null,
 			}
 			return { symbolSort: null };
 		}),
-	setSelectedDataset: (d) => set({ selectedDataset: d }),
+	setSelectedDataset: (d) =>
+		set((st) => ({
+			selectedDataset: d,
+			_datasetReady: st.selectedDataset !== d ? false : st._datasetReady,
+		})),
 	setActiveSymbol: (s) => set({ activeSymbol: s }),
 	initializeWindows: (defaultPre, defaultPost) =>
 		set({
 			pre: defaultPre,
 			post: defaultPost,
 			_initialized: true,
+			_datasetReady: true,
 		}),
 	resetAll: () =>
 		set((st) => ({
@@ -145,5 +152,6 @@ post: null,
 			post: st.post,
 			selectedDataset: st.selectedDataset,
 			_initialized: true,
+			_datasetReady: st._datasetReady,
 		})),
 }));
