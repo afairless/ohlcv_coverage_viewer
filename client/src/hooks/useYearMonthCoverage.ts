@@ -7,11 +7,12 @@ export function useYearMonthCoverage(symbols?: string[]) {
 	const post = useFilterStore((s) => s.post);
 	const dataset = useFilterStore((s) => s.selectedDataset);
 	const initialized = useFilterStore((s) => s._initialized);
+	const datasetReady = useFilterStore((s) => s._datasetReady);
 	const key = symbols ? [...symbols].sort() : "all";
 	return useQuery({
 		queryKey: ["yearMonthCoverage", dataset ?? "", pre ?? "null", post ?? "null", key],
 		queryFn: () => api.yearMonthCoverage({ pre, post }, symbols, dataset),
-		enabled: initialized,
+		enabled: initialized && datasetReady,
 		staleTime: Infinity,
 	});
 }

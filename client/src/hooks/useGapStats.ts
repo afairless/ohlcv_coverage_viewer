@@ -8,11 +8,12 @@ export function useGapStats(configOverride?: WindowConfig) {
 	const post = useFilterStore((s) => s.post);
 	const dataset = useFilterStore((s) => s.selectedDataset);
 	const initialized = useFilterStore((s) => s._initialized);
+	const datasetReady = useFilterStore((s) => s._datasetReady);
 	const cfg = configOverride ?? { pre, post };
 	return useQuery({
 		queryKey: ["gapStats", dataset ?? "", cfg.pre ?? "null", cfg.post ?? "null"],
 		queryFn: () => api.gapStats(cfg, dataset),
-		enabled: initialized,
+		enabled: initialized && datasetReady,
 		staleTime: Infinity,
 	});
 }
