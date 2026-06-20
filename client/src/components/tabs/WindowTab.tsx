@@ -11,6 +11,7 @@ const DASH = "—";
 function ComparisonTable() {
 	const qc = useQueryClient();
 	const selected = useFilterStore((s) => s.selectedSymbols);
+	const dataset = useFilterStore((s) => s.selectedDataset);
 	const { data: windows } = useAvailableWindows();
 
 	if (!windows) return <div>Loading windows…</div>;
@@ -22,6 +23,7 @@ function ComparisonTable() {
 		(cfg) =>
 			qc.getQueryData<SymbolSummaryRow[]>([
 				"symbolSummary",
+				dataset ?? "",
 				cfg.pre ?? "null",
 				"null",
 			]) ?? [],
