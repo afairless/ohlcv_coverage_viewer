@@ -4,22 +4,17 @@ import { querySymbolSummary } from "../queries/symbolSummary";
 import { queryYearMonthCoverage } from "../queries/yearMonthCoverage";
 import { parseSymbols } from "./presence";
 import { windowConfigKey } from "@shared/types";
-import { parseWindowConfig } from "./parseWindowConfig";
-import { parseDataset } from "../datasetUtils";
+import { parseConfigMiddleware } from "../middleware/parseConfigMiddleware";
 
 export const coverageRouter = Router();
 
-coverageRouter.get("/symbol-summary", async (req, res, next) => {
+coverageRouter.get("/symbol-summary", parseConfigMiddleware, async (req, res, next) => {
 	try {
-		const dataset = parseDataset(req.query.dataset);
-		const config = parseWindowConfig(req.query, dataset ?? undefined);
-		if (!config) {
-			res.status(400).json({ error: "invalid window config" });
-			return;
-		}
+		const { parsedDataset: dataset, windowConfig: config } = req;
+		// Safe: parseConfigMiddleware validates and sets windowConfig before routes run
 		const data = await cached(
-			`symbol-summary:${dataset ?? "default"}:${windowConfigKey(config)}`,
-			() => querySymbolSummary(config, undefined, dataset ?? undefined),
+			`symbol-summary:${dataset ?? "default"}:${windowConfigKey(config!)}`,
+			() => querySymbolSummary(config!, undefined, dataset),
 		);
 		res.json(data);
 	} catch (err) {
@@ -27,18 +22,12 @@ coverageRouter.get("/symbol-summary", async (req, res, next) => {
 	}
 });
 
-coverageRouter.get("/year-month-coverage", async (req, res, next) => {
+coverageRouter.get("/year-month-coverage", parseConfigMiddleware, async (req, res, next) => {
 	try {
-		const dataset = parseDataset(req.query.dataset);
-		const config = parseWindowConfig(req.query, dataset ?? undefined);
-		if (!config) {
-			res.status(400).json({ error: "invalid window config" });
-			return;
-		}
+		const { parsedDataset: dataset, windowConfig: config } = req;
 		const data = await cached(
-			`ym-coverage:${dataset ?? "default"}:${windowConfigKey(config)}`,
-			() =>
-				queryYearMonthCoverage(config, null, undefined, dataset ?? undefined),
+			`ym-coverage:${dataset ?? "default"}:${windowConfigKey(config!)}`,
+			() => queryYearMonthCoverage(config!, null, undefined, dataset),
 		);
 		res.json(data);
 	} catch (err) {
@@ -49,17 +38,11 @@ coverageRouter.get("/year-month-coverage", async (req, res, next) => {
 // Symbol-filtered variant. The symbol list can run to ~35 KB for the
 // 7k-ticker universe, well past Node's default per-request header cap, so
 // callers pass it in a JSON body instead of on the query string.
-coverageRouter.post("/year-month-coverage", async (req, res, next) => {
+// The middleware handles the body merge for config parsing; the handler
+// still reads symbols from req.body.
+coverageRouter.post("/year-month-coverage", parseConfigMiddleware, async (req, res, next) => {
 	try {
-		const dataset = parseDataset(req.query.dataset);
-		const config = parseWindowConfig(
-			{ ...req.query, ...(req.body as object) },
-			dataset ?? undefined,
-		);
-		if (!config) {
-			res.status(400).json({ error: "invalid window config" });
-			return;
-		}
+		const { parsedDataset: dataset, windowConfig: config } = req;
 		const raw = (req.body as { symbols?: unknown }).symbols;
 		const symbols = Array.isArray(raw)
 			? parseSymbols(raw.join(","))
@@ -71,12 +54,7 @@ coverageRouter.post("/year-month-coverage", async (req, res, next) => {
 		// Per-symbol-set queries skip the response cache; TanStack Query on the
 		// client memoizes by query key so repeat lookups are still cheap.
 		res.json(
-			await queryYearMonthCoverage(
-				config,
-				symbols,
-				undefined,
-				dataset ?? undefined,
-			),
+			await queryYearMonthCoverage(config!, symbols, undefined, dataset),
 		);
 	} catch (err) {
 		next(err);
