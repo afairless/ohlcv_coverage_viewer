@@ -1,7 +1,6 @@
 import type { ParsedQs } from "qs";
 import { discoverWindows } from "../windows";
-import { getActiveDir } from "../startupSource";
-import { getDatasetDir } from "../config";
+import { resolveDir } from "../startupSource";
 import type { WindowConfig } from "@shared/types";
 
 // Parses ?pre=X&post=Y from a route's req.query.
@@ -15,7 +14,7 @@ export function parseWindowConfig(
 	q: ParsedQs,
 	dataset?: string,
 ): WindowConfig | null {
-	const dir = dataset ? getDatasetDir(dataset) : getActiveDir();
+	const dir = resolveDir(dataset);
 	if (!dir) return null;
 	const { pre: preOffsets, post: postOffsets } = discoverWindows(dir);
 
