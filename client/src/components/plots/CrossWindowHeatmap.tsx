@@ -7,6 +7,7 @@ import {
 } from "@shared/types";
 import { useFilterStore } from "../../store/filterStore";
 import { useAvailableWindows } from "../../hooks/useAvailableWindows";
+import { symbolSummaryQueryKey } from "../../hooks/useSymbolSummary";
 
 const BANDS: { label: string; lo: number; hi: number }[] = [
 	{ label: "0%", lo: 0, hi: 0 },
@@ -59,12 +60,9 @@ export function CrossWindowHeatmap() {
 	const z = BANDS.map((b) =>
 		allConfigs.map((cfg) => {
 			const rows =
-				qc.getQueryData<SymbolSummaryRow[]>([
-					"symbolSummary",
-					dataset ?? "",
-					cfg.pre ?? "null",
-					cfg.post ?? "null",
-				]) ?? [];
+				qc.getQueryData<SymbolSummaryRow[]>(
+					symbolSummaryQueryKey(dataset, cfg.pre, cfg.post),
+				) ?? [];
 			const universe =
 				plotNScope === "selected"
 					? rows.filter((r) => selected.includes(r.symbol))
