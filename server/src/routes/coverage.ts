@@ -2,7 +2,7 @@ import { Router } from "express";
 import { cached } from "../cache";
 import { querySymbolSummary } from "../queries/symbolSummary";
 import { queryYearMonthCoverage } from "../queries/yearMonthCoverage";
-import { parseSymbols } from "./presence";
+import { parseSymbols } from "../parseSymbols";
 import { windowConfigKey } from "@shared/types";
 import { parseConfigMiddleware } from "../middleware/parseConfigMiddleware";
 

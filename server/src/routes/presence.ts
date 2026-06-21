@@ -3,26 +3,9 @@ import { queryPresenceData } from "../queries/presenceData";
 import { querySymbolEvents } from "../queries/symbolEvents";
 import { queryOutsideWindow } from "../queries/outsideWindow";
 import { parseConfigMiddleware } from "../middleware/parseConfigMiddleware";
-
-const TICKER_RE = /^[a-z0-9.-]+$/;
-
-export function parseSymbols(raw: unknown): string[] | null {
-	if (typeof raw !== "string" || !raw.trim()) return null;
-	const candidates = raw
-		.split(",")
-		.map((s) => s.trim().toLowerCase())
-		.filter(Boolean);
-	const valid = candidates.filter((s) => TICKER_RE.test(s));
-	return valid.length ? valid : null;
-}
+import { parseSymbols, bodySymbols } from "../parseSymbols";
 
 export const presenceRouter = Router();
-
-function bodySymbols(body: unknown): string[] | null {
-	const raw = (body as { symbols?: unknown } | null | undefined)?.symbols;
-	if (Array.isArray(raw)) return parseSymbols(raw.join(","));
-	return parseSymbols(raw);
-}
 
 presenceRouter.get("/presence", parseConfigMiddleware, async (req, res, next) => {
 	try {
