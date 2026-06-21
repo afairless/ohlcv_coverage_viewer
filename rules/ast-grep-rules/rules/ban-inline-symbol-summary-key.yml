@@ -1,0 +1,15 @@
+# pi-lens rule: ban-inline-symbol-summary-key
+# Flags array literals starting with "symbolSummary" outside the hook module.
+# Use symbolSummaryQueryKey() from useSymbolSummary instead.
+
+id: ban-inline-symbol-summary-key
+language: TypeScript
+severity: error
+message: "Use symbolSummaryQueryKey() from useSymbolSummary instead of inlining the query key array"
+note: |
+  The symbolSummary query key is defined in a single authoritative
+  factory function. Always import and call it instead of copying the
+  array literal, so that future changes to the key structure
+  propagate automatically.
+rule:
+  pattern: '["symbolSummary", $$$ARGS]'
