@@ -1,17 +1,12 @@
 import { Router } from "express";
-import { discoverWindows } from "../windows";
-import { getActiveDir } from "../startupSource";
+import { resolveWindows } from "../resolveWindows";
 import { parseDataset } from "../datasetUtils";
-import { getDatasetDir } from "../config";
 
 export const windowsRouter = Router();
 
 windowsRouter.get("/windows", (req, res) => {
-	const dataset = parseDataset(req.query.dataset);
-	const dir = dataset ? getDatasetDir(dataset) : getActiveDir();
-	const { pre, post } = dir
-		? discoverWindows(dir)
-		: { pre: [], post: [] };
+const dataset = parseDataset(req.query.dataset);
+const { pre, post } = resolveWindows(dataset ?? undefined);
 	res.json({
 		preOffsets: pre,
 		postOffsets: post,

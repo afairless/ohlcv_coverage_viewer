@@ -11,7 +11,7 @@
     "generate:demo": "node scripts/generate-demo-data.mjs",
     "test:check-generated": "node scripts/generate-window-types.mjs && git diff --exit-code shared/windows.generated.ts",
     "dev": "npm run generate:windows && concurrently \"npm run dev -w server\" \"npm run dev -w client\"",
-    "test": "npm run generate:windows && npm run test -w server && npm run test -w client",
+    "test": "npm run test:check-generated && npm run test -w server && npm run test -w client",
     "test:e2e": "npm run generate:windows && playwright test",
     "build": "npm run generate:windows && npm run build -w client"
   },

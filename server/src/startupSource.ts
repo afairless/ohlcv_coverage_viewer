@@ -1,5 +1,10 @@
 import { discoverWindows } from "./windows";
-import { getConfigBaseDir, getServerConfig, getDatasetPaths } from "./config";
+import {
+	getConfigBaseDir,
+	getServerConfig,
+	getDatasetPaths,
+	getDatasetDir,
+} from "./config";
 import { resolve } from "path";
 
 // ---------------------------------------------------------------------------
@@ -63,12 +68,22 @@ export function getActiveSource(): "real" | "demo" | "none" {
 	return _activeSource;
 }
 
-/**
- * The resolved base directory for the active data source, or `null` when
- * no data source is available.
- */
-export function getActiveDir(): string | null {
+function getActiveDir(): string | null {
 	return _activeDir;
+}
+
+/**
+ * Resolve a directory for the given dataset, or fall back to the
+ * first available dataset's directory when no dataset is specified.
+ *
+ * This is the only public way to get a data directory. Call sites
+ * that need dataset-aware resolution must pass the dataset name;
+ * call sites that want the legacy "first dataset" fallback simply
+ * omit the argument.
+ */
+export function resolveDir(dataset?: string): string | null {
+	if (dataset) return getDatasetDir(dataset);
+	return getActiveDir();
 }
 
 /**

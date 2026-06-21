@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { buildAllWindowConfigs, type SymbolSummaryRow } from "@shared/types";
 import { useFilterStore } from "../../store/filterStore";
 import { useAvailableWindows } from "../../hooks/useAvailableWindows";
+import { symbolSummaryQueryKey } from "../../hooks/useSymbolSummary";
 import { CoverageVsWindowLine } from "../plots/CoverageVsWindowLine";
 import { CrossWindowHeatmap } from "../plots/CrossWindowHeatmap";
 
@@ -21,12 +22,9 @@ function ComparisonTable() {
 	const preConfigs = windows.preOffsets.map((pre) => ({ pre, post: null }));
 	const summaries = preConfigs.map(
 		(cfg) =>
-			qc.getQueryData<SymbolSummaryRow[]>([
-				"symbolSummary",
-				dataset ?? "",
-				cfg.pre ?? "null",
-				"null",
-			]) ?? [],
+			qc.getQueryData<SymbolSummaryRow[]>(
+				symbolSummaryQueryKey(dataset, cfg.pre, null),
+			) ?? [],
 	);
 
 	function cell(sym: string, idx: number): ReactNode {

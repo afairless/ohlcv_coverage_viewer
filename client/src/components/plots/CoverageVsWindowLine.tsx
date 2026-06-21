@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { SymbolSummaryRow } from "@shared/types";
 import { useFilterStore } from "../../store/filterStore";
 import { useAvailableWindows } from "../../hooks/useAvailableWindows";
+import { symbolSummaryQueryKey } from "../../hooks/useSymbolSummary";
 
 /**
  * Convert an offset like "1w" to a numeric value in days for x-axis ordering.
@@ -31,12 +32,9 @@ export function CoverageVsWindowLine() {
 
 	const rowsByWindow = preConfigs.map(
 		(cfg) =>
-			qc.getQueryData<SymbolSummaryRow[]>([
-				"symbolSummary",
-				dataset ?? "",
-				cfg.pre ?? "null",
-				"null",
-			]) ?? [],
+			qc.getQueryData<SymbolSummaryRow[]>(
+				symbolSummaryQueryKey(dataset, cfg.pre, null),
+			) ?? [],
 	);
 
 	const xValues = windows.preOffsets.map(offsetToNumericDays);

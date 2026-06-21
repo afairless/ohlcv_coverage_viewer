@@ -5,7 +5,7 @@ import {
 	getCategoriesParquetPath,
 	getDatasetDir,
 } from "./config";
-import { getActiveDir, getActiveSource } from "./startupSource";
+import { resolveDir, getActiveSource } from "./startupSource";
 import { resolve } from "path";
 
 let _db: DuckDBInstance | null = null;
@@ -58,7 +58,7 @@ export function prePath(
 		const dir = getDatasetDir(dataset);
 		if (dir) return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
 	}
-	const dir = getActiveDir();
+	const dir = resolveDir(dataset);
 	if (dir) return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
 	return cfgPrePath(pre, table);
 }
@@ -82,7 +82,7 @@ export function postPath(
 		const dir = getDatasetDir(dataset);
 		if (dir) return resolve(dir, `offset_${post}`, `${table}.parquet`);
 	}
-	const dir = getActiveDir();
+	const dir = resolveDir(dataset);
 	if (dir) return resolve(dir, `offset_${post}`, `${table}.parquet`);
 	return cfgPostPath(post, table);
 }
@@ -98,7 +98,7 @@ export function postPath(
  */
 export function categoriesParquetPath(): string {
 	const source = getActiveSource();
-	const dir = getActiveDir();
+	const dir = resolveDir();
 
 	if (source === "demo" && dir) {
 		return resolve(dir, "symbol_industry_df.parquet");
