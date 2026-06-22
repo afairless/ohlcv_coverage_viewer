@@ -7,7 +7,9 @@ import { presenceRouter } from "./routes/presence";
 import { categoriesRouter } from "./routes/categories";
 import { windowsRouter } from "./routes/windows";
 import { datasetsRouter } from "./routes/datasets";
-import { getServerConfig, getConfigBaseDir } from "./config";
+import { getServerConfig, getConfigBaseDir, getDatasetPaths } from "./config";
+import { requestLogger } from "./middleware/requestLogger";
+import { log } from "./logger";
 
 export const app = express();
 
@@ -33,6 +35,8 @@ app.use(
 // avoid the per-URL header limit Node enforces by default.
 app.use(express.json({ limit: "1mb" }));
 
+app.use(requestLogger);
+
 app.get("/api/health", (_req, res) => {
 	res.json({ status: "ok" });
 });
@@ -47,12 +51,30 @@ app.use("/api", datasetsRouter);
 app.use(
 	(
 		err: Error,
-		_req: express.Request,
+		req: express.Request,
 		res: express.Response,
 		_next: express.NextFunction,
 	) => {
-		// eslint-disable-next-line no-console
-		console.error(err.stack ?? err);
+		const kv: Record<string, unknown> = {
+			method: req.method,
+			path: req.path,
+			err: err.message ?? String(err),
+		};
+		const windowConfig = (req as unknown as Record<string, unknown>).windowConfig as
+			| { pre?: string; post?: string }
+			| undefined;
+		if (windowConfig) {
+			kv.pre = windowConfig.pre ?? "null";
+			kv.post = windowConfig.post ?? "null";
+		}
+		const dataset = (req as unknown as Record<string, unknown>).parsedDataset as
+			| string
+			| undefined;
+		if (dataset) kv.dataset = dataset;
+
+		log("error", "unhandled", kv);
+		if (err.stack) console.error(err.stack);
+
 		const msg =
 			process.env.NODE_ENV === "production"
 				? "internal server error"
@@ -74,7 +96,13 @@ if (process.env.NODE_ENV === "production") {
 if (require.main === module) {
 	const cfg = getServerConfig();
 	app.listen(cfg.port, cfg.host, () => {
-		// eslint-disable-next-line no-console
-		console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
+		log("info", "startup", { host: cfg.host, port: cfg.port });
+		const datasets = getDatasetPaths();
+		if (datasets.length > 0) {
+			log("info", "startup", {
+				n_datasets: datasets.length,
+				names: datasets.map((d) => d.name).join(","),
+			});
+		}
 	});
 }

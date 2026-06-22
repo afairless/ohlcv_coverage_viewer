@@ -1,7 +1,7 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync } from "fs";
 import { resolve } from "path";
-import { query, prePath, postPath, categoriesParquetPath } from "../src/db";
+import { query, timedQuery, prePath, postPath, categoriesParquetPath } from "../src/db";
 import { reloadConfig } from "../src/config";
 import { reloadStartupSource } from "../src/startupSource";
 
@@ -147,5 +147,60 @@ describe("db helpers", () => {
 				resolve("/custom/base", "offset_1d/table.parquet"),
 			);
 		});
+	});
+});
+
+describe("timedQuery()", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		delete process.env["LOG_LEVEL"];
+		vi.restoreAllMocks();
+		reloadConfig();
+		reloadStartupSource();
+	});
+
+	it("returns the same data as query()", async () => {
+		const rows = await timedQuery<{ a: number }>(
+			`SELECT 42::int AS a`,
+			"testSimple",
+		);
+		expect(rows).toEqual([{ a: 42 }]);
+	});
+
+	it("logs duration and row count at info level", async () => {
+		const lines: string[] = [];
+		vi.spyOn(console, "log").mockImplementation((msg) => {
+			lines.push(msg);
+		});
+
+		await timedQuery<{ a: number }>(`SELECT 1::int AS a UNION ALL SELECT 2`, "testRows");
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toMatch(/^\[info\] query label=testRows rows=2 duration=\d+ms$/);
+	});
+
+	it("logs error and re-throws on SQL failure", async () => {
+		const lines: string[] = [];
+		vi.spyOn(console, "log").mockImplementation((msg) => {
+			lines.push(msg);
+		});
+
+		await expect(
+			timedQuery(`SELECT bogus_column FROM nonexistent_table`, "badSql"),
+		).rejects.toThrow();
+		expect(lines).toHaveLength(1);
+		expect(lines[0]).toContain("label=badSql");
+		expect(lines[0]).toContain("rows=0");
+		expect(lines[0]).toContain("err=");
+	});
+
+	it("suppresses log when LOG_LEVEL=error", async () => {
+		process.env["LOG_LEVEL"] = "error";
+		const lines: string[] = [];
+		vi.spyOn(console, "log").mockImplementation((msg) => {
+			lines.push(msg);
+		});
+
+		await timedQuery<{ a: number }>(`SELECT 1::int AS a`, "silent");
+		expect(lines).toHaveLength(0);
 	});
 });

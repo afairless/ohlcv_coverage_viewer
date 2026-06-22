@@ -1237,3 +1237,59 @@ describe('POST /api/symbol-events', () => {
 ```
 
 **CI note:** Route tests use `useFixtureConfig()` (`server/tests/helpers/useFixtureConfig.ts`) which sets `ohlcvGapOutputDir` to `server/tests/fixtures/` by writing a temporary config file and calling `reloadConfig()` + `reloadStartupSource()`. The `test-config.json` fixture config is also available for manual runs. When neither real data nor demo data is available, `server/tests/routes/autofallback.test.ts` verifies the server returns `[]` gracefully for all endpoints without crashing. Additional tests exist in `server/tests/routes/windows.test.ts`, `server/tests/windows.test.ts` (window discovery unit tests), and `server/tests/config.test.ts` (config loader tests). Run `node scripts/generate-demo-data.mjs` before CI if demo fixtures are needed.
+
+---
+
+## 9. Logging — `server/src/logger.ts`
+
+The server uses a minimal console-based logging system with no external dependencies. Log lines are single-line key=value format for easy `grep`-ability.
+
+### Log format
+
+```
+[level] component key1=val1 key2=val2
+```
+
+Levels: `debug`, `info`, `warn`, `error`. The default (`LOG_LEVEL=debug`) shows everything. Set `LOG_LEVEL=warn` to suppress info/debug output.
+
+### Components
+
+| Component | Description | Level | Example |
+|-----------|-------------|-------|---------|
+| `startup` | Data source and server info | info | `[info] startup source=real dataset=scans_2025 dir=/path/to/data` |
+| `request` | Per-API-request logging (method, path, status, duration) | info/warn/error | `[info] request method=GET path=/windows status=200 duration=2ms` |
+| `query` | DuckDB query timing (label, rows, duration) | info | `[info] query label=symbolSummary.singleFile rows=7167 duration=340ms` |
+| `cache` | Cache hit/miss/stored/coalesce events | debug | `[debug] cache key=symbol-summary:... event=miss` |
+| `parquet` | Missing parquet file notifications | debug | `[debug] parquet file=/path/to/file status=missing fn=queryGapStats` |
+| `unhandled` | Global error handler with request context | error | `[error] unhandled method=GET path=/api/symbol-summary err="Binder Error:..."` |
+
+### Connecting the pieces
+
+- `server/src/logger.ts` — `log()` and `logTimer()` functions
+- `server/src/middleware/requestLogger.ts` — captures every API request
+- `server/src/db.ts` — `timedQuery()` wraps `query()` with duration logging
+- `server/src/cache.ts` — `cached()` logs cache events at debug level
+- Every `server/src/queries/*.ts` — `existsSync` guards log missing parquet files at debug level
+- `server/src/index.ts` — global error handler attaches request context
+- `server/src/startupSource.ts` — logs which data source was selected
+- `client/src/api/client.ts` — logs API errors to browser devtools console
+
+### Test considerations
+
+The request logger middleware fires for every route test. To prevent log noise in tests that don't assert log output, either set `LOG_LEVEL=error` in the test's `beforeEach` or use `vi.spyOn(console, 'log').mockImplementation(() => {})` in the server test setup. Tests that do assert log output (e.g., `server/tests/middleware/requestLogger.test.ts`, `server/tests/logger.test.ts`) set up spies locally and restore them in `afterEach`.
+
+### Example output (real usage)
+
+```
+[info] startup source=real dataset=scans_2025 dir=/home/.../scans_1781716464
+[info] startup host=127.0.0.1 port=3001
+[info] startup n_datasets=2 names=earnings_1781717073,scans_1781716464
+[info] request method=GET path=/windows status=200 duration=1ms
+[info] request method=POST path=/api/symbol-summary status=200 duration=342ms pre=24w post=null dataset=scans_2025
+[info] query label=symbolSummary.singleFile rows=7167 duration=340ms
+[debug] cache key=symbol-summary:scans_2025:pre=24w&post=null event=miss
+[debug] cache key=symbol-summary:scans_2025:pre=24w&post=null event=stored
+[warn] request method=GET path=/api/gap-stats status=400 duration=2ms pre=bogus post=null
+[debug] parquet file=/.../offset_-1w/ohlcv_present_by_date_df.parquet status=missing fn=queryGapStats
+[error] unhandled method=GET path=/api/symbol-events pre=24w post=null err="Binder Error: ..."
+```

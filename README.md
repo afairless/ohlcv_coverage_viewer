@@ -41,6 +41,26 @@ The server runs with several hardening measures:
 - **Production error suppression**: error details are replaced with `'internal server error'`
 - **Source maps disabled** in production builds
 
+## Logging
+
+Logs are written to **stdout/stderr** (the terminal running the dev server), not to files. Control verbosity with the `LOG_LEVEL` env var:
+
+```bash
+LOG_LEVEL=warn npm run dev   # suppress info/debug output, show warnings and errors only
+```
+
+To persist logs to a file for later inspection:
+
+```bash
+# Save all logs to a file
+npm run dev 2>&1 | tee server.log
+
+# Save only warnings and errors
+npm run dev 2>&1 | grep -E '\[(warn|error)\]' > server-errors.log
+```
+
+See `docs/BACKEND.md` §9 for the full log format reference.
+
 ## Architecture overview
 
 ```

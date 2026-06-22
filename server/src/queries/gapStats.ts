@@ -1,5 +1,6 @@
 import { existsSync } from "fs";
-import { query, prePath, postPath } from "../db";
+import { timedQuery, prePath, postPath } from "../db";
+import { log } from "../logger";
 import type { GapStatsRow, WindowConfig } from "@shared/types";
 
 export interface GapStatsOverride {
@@ -16,14 +17,20 @@ export async function queryGapStats(
 
 	if (pre && !post) {
 		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df", undefined, dataset);
-		if (!existsSync(file)) return [];
+		if (!existsSync(file)) {
+			log("debug", "parquet", { file, status: "missing", fn: "queryGapStats" });
+			return [];
+		}
 		return singleFile(file);
 	}
 
 	if (!pre && post) {
 		const file =
 			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df", undefined, dataset);
-		if (!existsSync(file)) return [];
+		if (!existsSync(file)) {
+			log("debug", "parquet", { file, status: "missing", fn: "queryGapStats" });
+			return [];
+		}
 		return singleFile(file);
 	}
 
@@ -33,6 +40,10 @@ export async function queryGapStats(
 		override?.postFile ?? postPath(post!, "ohlcv_present_by_date_df", undefined, dataset);
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);
+	if (!preOK && !postOK) {
+		log("debug", "parquet", { file: preFile, status: "missing", fn: "queryGapStats" });
+		return [];
+	}
 	if (preOK && postOK) return combinedFiles(preFile, postFile);
 	if (preOK) return singleFile(preFile);
 	if (postOK) return singleFile(postFile);
@@ -40,7 +51,7 @@ export async function queryGapStats(
 }
 
 function singleFile(file: string) {
-	return query<GapStatsRow>(`
+	return timedQuery<GapStatsRow>(`
     WITH labeled AS (
       -- Gaps-and-islands: the difference of the two row numbers is constant
       -- within a run of consecutive same-value (ohlcv_present) rows. Critical
@@ -67,11 +78,11 @@ function singleFile(file: string) {
     FROM absent_runs
     GROUP BY symbol
     ORDER BY symbol
-  `);
+  `, "gapStats.singleFile");
 }
 
 function combinedFiles(preFile: string, postFile: string) {
-	return query<GapStatsRow>(`
+	return timedQuery<GapStatsRow>(`
     WITH merged AS (
       SELECT symbol, date, MAX(ohlcv_present::int)::boolean AS ohlcv_present
       FROM (
@@ -100,5 +111,5 @@ function combinedFiles(preFile: string, postFile: string) {
     FROM absent_runs
     GROUP BY symbol
     ORDER BY symbol
-  `);
+  `, "gapStats.combinedFiles");
 }

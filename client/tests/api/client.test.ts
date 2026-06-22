@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { api } from "../../src/api/client";
 
 describe("api client", () => {
@@ -9,9 +9,15 @@ describe("api client", () => {
 	});
 
 	it("symbolSummary throws on 400 for invalid config", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 		await expect(api.symbolSummary({ pre: null, post: null })).rejects.toThrow(
 			/API 400/,
 		);
+		expect(warn).toHaveBeenCalledOnce();
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringContaining("API error: GET /api/symbol-summary"),
+		);
+		warn.mockRestore();
 	});
 
 	it("gapStats works", async () => {
@@ -42,5 +48,32 @@ describe("api client", () => {
 	it("presence always goes over POST", async () => {
 		const rows = await api.presence({ pre: "24w", post: null }, ["spy"]);
 		expect(rows).toEqual([]);
+	});
+
+	it("console.warn is called on API error via GET", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		await expect(api.symbolSummary({ pre: null, post: null })).rejects.toThrow();
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringMatching(/API error: GET/),
+		);
+		warn.mockRestore();
+	});
+
+	it("console.warn is called on API error via POST", async () => {
+		// Override the handler to return 500 for POST /api/presence
+		const { server } = await import("../../tests/mswServer");
+		const { http, HttpResponse } = await import("msw");
+		server.use(
+			http.post("/api/presence", () =>
+				HttpResponse.json({ error: "server error" }, { status: 500 }),
+			),
+		);
+
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		await expect(api.presence({ pre: "24w", post: null }, ["spy"])).rejects.toThrow();
+		expect(warn).toHaveBeenCalledWith(
+			expect.stringMatching(/API error: POST \/api\/presence/),
+		);
+		warn.mockRestore();
 	});
 });

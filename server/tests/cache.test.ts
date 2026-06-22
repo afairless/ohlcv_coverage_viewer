@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { cached, clearCache } from '../src/cache';
 
 describe('cached()', () => {
@@ -61,5 +61,56 @@ describe('cached()', () => {
     const c = await cached('fresh', load);
     expect(c).toBe(2);
     expect(calls).toBe(2);
+  });
+});
+
+describe('cached() log output', () => {
+  let lines: string[];
+
+  beforeEach(() => {
+    clearCache();
+    lines = [];
+    vi.spyOn(console, 'log').mockImplementation((msg) => {
+      lines.push(msg);
+    });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('logs a miss on first call and a hit on the second', async () => {
+    const load = async () => 42;
+    await cached('log-key', load);
+    await cached('log-key', load);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('key=log-key');
+    expect(lines[0]).toContain('event=miss');
+    expect(lines[1]).toContain('event=stored');
+    expect(lines[2]).toContain('event=hit');
+  });
+
+  it('logs a stored event after the loader resolves', async () => {
+    const load = async () => 42;
+    await cached('store-key', load);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('event=miss');
+    expect(lines[1]).toContain('event=stored');
+  });
+
+  it('logs coalesce for concurrent calls with the same key', async () => {
+    const load = async () => {
+      await new Promise((r) => setTimeout(r, 10));
+      return 99;
+    };
+    await Promise.all([
+      cached('concurrent-log', load),
+      cached('concurrent-log', load),
+    ]);
+    const events = lines.filter((l) => l.includes('cache'));
+    expect(events.length).toBeGreaterThanOrEqual(3);
+    expect(events.some((l) => l.includes('event=miss'))).toBe(true);
+    expect(events.some((l) => l.includes('event=coalesce'))).toBe(true);
+    expect(events.some((l) => l.includes('event=stored'))).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import { existsSync } from "fs";
-import { query, prePath, postPath } from "../db";
+import { timedQuery, prePath, postPath } from "../db";
+import { log } from "../logger";
 import type { WindowConfig, SymbolSummaryRow } from "@shared/types";
 
 export interface SymbolSummaryOverride {
@@ -21,7 +22,10 @@ export async function querySymbolSummary(
 			override?.preSummary ?? prePath(pre, "ohlcv_prop_days_present_df", undefined, dataset);
 		const symbolEventsFile =
 			override?.preSymbolEvents ?? prePath(pre, "ohlcv_present_by_scan_df", undefined, dataset);
-		if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) return [];
+		if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) {
+			log("debug", "parquet", { file: summaryFile, status: "missing", fn: "querySymbolSummary" });
+			return [];
+		}
 		return singleFile(summaryFile, symbolEventsFile);
 	}
 
@@ -30,7 +34,10 @@ export async function querySymbolSummary(
 			override?.postSummary ?? postPath(post, "ohlcv_prop_days_present_df", undefined, dataset);
 		const symbolEventsFile =
 			override?.postSymbolEvents ?? postPath(post, "ohlcv_present_by_scan_df", undefined, dataset);
-		if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) return [];
+		if (!existsSync(summaryFile) || !existsSync(symbolEventsFile)) {
+			log("debug", "parquet", { file: summaryFile, status: "missing", fn: "querySymbolSummary" });
+			return [];
+		}
 		return singleFile(summaryFile, symbolEventsFile);
 	}
 
@@ -47,6 +54,10 @@ export async function querySymbolSummary(
 	const preOK = existsSync(preSummary) && existsSync(preSymbolEvents);
 	const postOK = existsSync(postSummary) && existsSync(postSymbolEvents);
 
+	if (!preOK && !postOK) {
+		log("debug", "parquet", { file: preSummary, status: "missing", fn: "querySymbolSummary" });
+		return [];
+	}
 	if (preOK && postOK)
 		return combinedFiles(
 			preSummary,
@@ -60,7 +71,7 @@ export async function querySymbolSummary(
 }
 
 function singleFile(summaryFile: string, symbolEventsFile: string) {
-	return query<SymbolSummaryRow>(`
+	return timedQuery<SymbolSummaryRow>(`
     SELECT p.symbol,
            p.count::int                                        AS total_dates,
            p.sum::int                                          AS dates_present,
@@ -77,7 +88,7 @@ function singleFile(summaryFile: string, symbolEventsFile: string) {
       GROUP BY symbol
     ) s ON p.symbol = s.symbol
     ORDER BY p.symbol
-  `);
+  `, "symbolSummary.singleFile");
 }
 
 function combinedFiles(
@@ -86,7 +97,7 @@ function combinedFiles(
 	preSymbolEvents: string,
 	postSymbolEvents: string,
 ) {
-	return query<SymbolSummaryRow>(`
+	return timedQuery<SymbolSummaryRow>(`
     WITH prop AS (
       SELECT COALESCE(a.symbol, b.symbol) AS symbol,
              (COALESCE(a.count, 0) + COALESCE(b.count, 0))::int AS total_dates,
@@ -115,5 +126,5 @@ function combinedFiles(
            COALESCE(s.symbol_event_count_no_gaps, 0)::int AS symbol_event_count_no_gaps
     FROM prop p LEFT JOIN symbol_events s ON p.symbol = s.symbol
     ORDER BY p.symbol
-  `);
+  `, "symbolSummary.combinedFiles");
 }

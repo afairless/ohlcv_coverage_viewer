@@ -1,5 +1,6 @@
 import { existsSync } from "fs";
-import { query, prePath, postPath } from "../db";
+import { query as rawQuery, timedQuery, prePath, postPath } from "../db";
+import { log } from "../logger";
 import type { PresenceRow, WindowConfig } from "@shared/types";
 
 export interface PresenceDataOverride {
@@ -9,7 +10,7 @@ export interface PresenceDataOverride {
 
 /** Check whether a parquet file has a given column via DESCRIBE. */
 async function hasColumn(file: string, column: string): Promise<boolean> {
-	const rows = await query<{ column_name: string }>(`
+	const rows = await rawQuery<{ column_name: string }>(`
     SELECT column_name
     FROM (DESCRIBE SELECT * FROM read_parquet('${file}'))
     WHERE column_name = '${column}'
@@ -28,14 +29,20 @@ export async function queryPresenceData(
 
 	if (pre && !post) {
 		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_date_df", undefined, dataset);
-		if (!existsSync(file)) return [];
+		if (!existsSync(file)) {
+			log("debug", "parquet", { file, status: "missing", fn: "queryPresenceData" });
+			return [];
+		}
 		return singleFile(file, inList);
 	}
 
 	if (!pre && post) {
 		const file =
 			override?.postFile ?? postPath(post, "ohlcv_present_by_date_df", undefined, dataset);
-		if (!existsSync(file)) return [];
+		if (!existsSync(file)) {
+			log("debug", "parquet", { file, status: "missing", fn: "queryPresenceData" });
+			return [];
+		}
 		return singleFile(file, inList);
 	}
 
@@ -46,6 +53,10 @@ export async function queryPresenceData(
 
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);
+	if (!preOK && !postOK) {
+		log("debug", "parquet", { file: preFile, status: "missing", fn: "queryPresenceData" });
+		return [];
+	}
 	if (preOK && postOK) return combinedFiles(preFile, postFile, inList);
 	if (preOK) return singleFile(preFile, inList);
 	if (postOK) return singleFile(postFile, inList);
@@ -58,7 +69,7 @@ async function singleFile(
 ): Promise<PresenceRow[]> {
 	const hasDownloadError = await hasColumn(file, "download_error");
 	if (hasDownloadError) {
-		return query<PresenceRow>(`
+		return timedQuery<PresenceRow>(`
       SELECT symbol,
              date::varchar AS date,
              ohlcv_present,
@@ -66,16 +77,16 @@ async function singleFile(
       FROM read_parquet('${file}')
       WHERE symbol IN (${inList})
       ORDER BY symbol, date
-    `);
+    `, "presenceData.singleFile");
 	}
-	return query<PresenceRow>(`
+	return timedQuery<PresenceRow>(`
     SELECT symbol,
            date::varchar AS date,
            ohlcv_present
     FROM read_parquet('${file}')
     WHERE symbol IN (${inList})
     ORDER BY symbol, date
-  `);
+  `, "presenceData.singleFile");
 }
 
 async function combinedFiles(
@@ -87,7 +98,7 @@ async function combinedFiles(
 	const postHasCol = await hasColumn(postFile, "download_error");
 
 	if (preHasCol && postHasCol) {
-		return query<PresenceRow>(`
+		return timedQuery<PresenceRow>(`
       SELECT symbol,
              date::varchar AS date,
              MAX(ohlcv_present::int)::boolean AS ohlcv_present,
@@ -102,11 +113,11 @@ async function combinedFiles(
       ) x
       GROUP BY symbol, date
       ORDER BY symbol, date
-    `);
+    `, "presenceData.combinedFiles");
 	}
 
 	// Fallback: if either file lacks the column, omit download_error
-	return query<PresenceRow>(`
+	return timedQuery<PresenceRow>(`
     SELECT symbol,
            date::varchar AS date,
            MAX(ohlcv_present::int)::boolean AS ohlcv_present
@@ -119,5 +130,5 @@ async function combinedFiles(
     ) x
     GROUP BY symbol, date
     ORDER BY symbol, date
-  `);
+  `, "presenceData.combinedFiles");
 }
