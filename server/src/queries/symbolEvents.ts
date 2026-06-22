@@ -1,5 +1,6 @@
 import { existsSync } from "fs";
-import { query, prePath, postPath } from "../db";
+import { timedQuery, prePath, postPath } from "../db";
+import { log } from "../logger";
 import type { SymbolEventRow, WindowConfig } from "@shared/types";
 
 export interface SymbolEventsOverride {
@@ -20,14 +21,20 @@ export async function querySymbolEvents(
 
 	if (pre && !post) {
 		const file = override?.preFile ?? prePath(pre, "ohlcv_present_by_scan_df", undefined, dataset);
-		if (!existsSync(file)) return [];
+		if (!existsSync(file)) {
+			log("debug", "parquet", { file, status: "missing", fn: "querySymbolEvents" });
+			return [];
+		}
 		return singleFile(file, where);
 	}
 
 	if (!pre && post) {
 		const file =
 			override?.postFile ?? postPath(post, "ohlcv_present_by_scan_df", undefined, dataset);
-		if (!existsSync(file)) return [];
+		if (!existsSync(file)) {
+			log("debug", "parquet", { file, status: "missing", fn: "querySymbolEvents" });
+			return [];
+		}
 		return singleFile(file, where);
 	}
 
@@ -37,6 +44,10 @@ export async function querySymbolEvents(
 		override?.postFile ?? postPath(post!, "ohlcv_present_by_scan_df", undefined, dataset);
 	const preOK = existsSync(preFile);
 	const postOK = existsSync(postFile);
+	if (!preOK && !postOK) {
+		log("debug", "parquet", { file: preFile, status: "missing", fn: "querySymbolEvents" });
+		return [];
+	}
 	if (preOK && postOK) return combinedFiles(preFile, postFile, where);
 	if (preOK) return singleFile(preFile, where);
 	if (postOK) return singleFile(postFile, where);
@@ -44,7 +55,7 @@ export async function querySymbolEvents(
 }
 
 function singleFile(file: string, where: string) {
-	return query<SymbolEventRow>(`
+	return timedQuery<SymbolEventRow>(`
     SELECT symbol,
            end_date::varchar               AS end_date,
            total_dates::int                AS total_dates,
@@ -53,11 +64,11 @@ function singleFile(file: string, where: string) {
     FROM read_parquet('${file}')
     ${where}
     ORDER BY symbol, end_date
-  `);
+  `, "symbolEvents.singleFile");
 }
 
 function combinedFiles(preFile: string, postFile: string, where: string) {
-	return query<SymbolEventRow>(`
+	return timedQuery<SymbolEventRow>(`
     SELECT symbol,
            end_date::varchar               AS end_date,
            total_dates::int                AS total_dates,
@@ -72,5 +83,5 @@ function combinedFiles(preFile: string, postFile: string, where: string) {
     ) x
     ${where}
     ORDER BY symbol, end_date
-  `);
+  `, "symbolEvents.combinedFiles");
 }
