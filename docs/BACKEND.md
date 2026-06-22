@@ -486,18 +486,26 @@ All windowed routes share a common validation helper `parseWindowConfig` defined
 
 ### `parseWindowConfig.ts`
 
-Validates against **runtime-discovered windows** (from disk via `discoverWindows()`), not compile-time constants. This ensures the validation stays in sync with whatever data source (real or demo) is active.
+Validates against **runtime-discovered windows** (from disk via `resolveWindows()`), not compile-time constants. This ensures the validation stays in sync with whatever data source (real or demo) is active. When a `dataset` is provided, validates against that dataset's specific windows; otherwise falls back to the default (first) dataset.
 
 ```typescript
 import type { ParsedQs } from "qs";
-import { discoverWindows } from "../windows";
-import { getActiveDir } from "../startupSource";
+import { resolveWindows } from "../resolveWindows";
 import type { WindowConfig } from "@shared/types";
 
-export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
- const dir = getActiveDir();
- if (!dir) return null;
- const { pre: preOffsets, post: postOffsets } = discoverWindows(dir);
+// Parses ?pre=X&post=Y from a route's req.query.
+// Returns null (→ 400) when:
+//   - both are absent or "null"
+//   - either has an unrecognised value (not in runtime-discovered windows)
+//
+// When `dataset` is provided, validates against that dataset's windows;
+// otherwise falls back to getActiveDir() (the first dataset).
+export function parseWindowConfig(
+ q: ParsedQs,
+ dataset?: string,
+): WindowConfig | null {
+ const { pre: preOffsets, post: postOffsets } = resolveWindows(dataset);
+ if (preOffsets.length === 0 && postOffsets.length === 0) return null;
 
  const preRaw = typeof q.pre === "string" ? q.pre : null;
  const postRaw = typeof q.post === "string" ? q.post : null;
@@ -513,78 +521,30 @@ export function parseWindowConfig(q: ParsedQs): WindowConfig | null {
 }
 ```
 
-### `coverage.ts`
-
-```typescript
-import { Router } from 'express';
-import { cached } from '../cache';
-import { querySymbolSummary } from '../queries/symbolSummary';
-import { queryYearMonthCoverage } from '../queries/yearMonthCoverage';
-import { windowConfigKey } from '@shared/types';
-import { parseWindowConfig } from './parseWindowConfig';
-
-export const coverageRouter = Router();
-
-coverageRouter.get('/symbol-summary', async (req, res, next) => {
-  try {
-    const config = parseWindowConfig(req.query);
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const dataset = parseDataset(req.query.dataset);
-    const data = await cached(`symbol-summary:${dataset ?? 'default'}:${windowConfigKey(config)}`,
-      () => querySymbolSummary(config, undefined, dataset ?? undefined));
-    res.json(data);
-  } catch (err) { next(err); }
-});
-
-coverageRouter.get('/year-month-coverage', async (req, res, next) => {
-  try {
-    const config = parseWindowConfig(req.query);
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const data = await cached(`ym-coverage:${windowConfigKey(config)}`,
-      () => queryYearMonthCoverage(config));
-    res.json(data);
-  } catch (err) { next(err); }
-});
-
-// Symbol-filtered variant. The symbol list can run past Node's default header
-// cap, so callers pass it in a JSON body instead of the query string.
-// Per-symbol-set queries skip the response cache; TanStack Query on the
-// client memoizes by key so repeat lookups are still cheap.
-coverageRouter.post('/year-month-coverage', async (req, res, next) => {
-  try {
-    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const raw = (req.body as { symbols?: unknown }).symbols;
-    const symbols = Array.isArray(raw)
-      ? parseSymbols(raw.join(','))
-      : parseSymbols(raw);
-    if (!symbols?.length) { res.status(400).json({ error: 'symbols required' }); return; }
-    res.json(await queryYearMonthCoverage(config, symbols));
-  } catch (err) { next(err); }
-});
-```
+Now update the Express entry point and the remaining sections. Let me update the middleware stack list first.
 
 ### `gaps.ts`
 
 ```typescript
-import { Router } from 'express';
-import { cached } from '../cache';
-import { queryGapStats } from '../queries/gapStats';
-import { windowConfigKey } from '@shared/types';
-import { parseWindowConfig } from './parseWindowConfig';
-import { parseDataset } from '../datasetUtils';
+import { Router } from "express";
+import { cached } from "../cache";
+import { queryGapStats } from "../queries/gapStats";
+import { windowConfigKey } from "@shared/types";
+import { parseConfigMiddleware } from "../middleware/parseConfigMiddleware";
 
 export const gapsRouter = Router();
 
-gapsRouter.get('/gap-stats', async (req, res, next) => {
-  try {
-    const config = parseWindowConfig(req.query);
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const dataset = parseDataset(req.query.dataset);
-    const data = await cached(`gap-stats:${dataset ?? 'default'}:${windowConfigKey(config)}`,
-      () => queryGapStats(config, undefined, dataset ?? undefined));
-    res.json(data);
-  } catch (err) { next(err); }
+gapsRouter.get("/gap-stats", parseConfigMiddleware, async (req, res, next) => {
+ try {
+  const { parsedDataset: dataset, windowConfig: config } = req;
+  const data = await cached(
+   `gap-stats:${dataset ?? "default"}:${windowConfigKey(config!)}`,
+   () => queryGapStats(config!, undefined, dataset),
+  );
+  res.json(data);
+ } catch (err) {
+  next(err);
+ }
 });
 ```
 
@@ -595,89 +555,64 @@ import { Router } from 'express';
 import { queryPresenceData } from '../queries/presenceData';
 import { querySymbolEvents } from '../queries/symbolEvents';
 import { queryOutsideWindow } from '../queries/outsideWindow';
-import { parseWindowConfig } from './parseWindowConfig';
+import { parseConfigMiddleware } from '../middleware/parseConfigMiddleware';
+import { parseSymbols, bodySymbols } from '../parseSymbols';
 
 export const presenceRouter = Router();
 
-// Allowlist guards against SQL injection: only letters, digits, hyphen, dot (covers BRK.B etc.)
-const TICKER_RE = /^[a-z0-9.\-]+$/;
-export function parseSymbols(raw: unknown): string[] | null {
-  if (typeof raw !== 'string' || !raw.trim()) return null;
-  const candidates = raw
-    .split(',').map((s: string) => s.trim().toLowerCase()).filter(Boolean);
-  const valid = candidates.filter((s: string) => TICKER_RE.test(s));
-  return valid.length ? valid : null;
-}
-
-// Helper to extract symbols from a JSON request body (handles both string and array forms)
-function bodySymbols(body: unknown): string[] | null {
-  const raw = (body as { symbols?: unknown } | null | undefined)?.symbols;
-  if (Array.isArray(raw)) return parseSymbols(raw.join(','));
-  return parseSymbols(raw);
-}
-
-// GET variants — symbols passed as comma-separated query param. Suitable for small lists.
-presenceRouter.get('/presence', async (req, res, next) => {
+presenceRouter.get('/presence', parseConfigMiddleware, async (req, res, next) => {
   try {
-    const config = parseWindowConfig(req.query);
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const { parsedDataset: dataset, windowConfig: config } = req;
     const syms = parseSymbols(req.query.symbols);
     if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
-    res.json(await queryPresenceData(config, syms));
+    res.json(await queryPresenceData(config!, syms, undefined, dataset));
   } catch (err) { next(err); }
 });
 
-presenceRouter.get('/symbol-events', async (req, res, next) => {
+presenceRouter.post('/presence', parseConfigMiddleware, async (req, res, next) => {
   try {
-    const config = parseWindowConfig(req.query);
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const { parsedDataset: dataset, windowConfig: config } = req;
+    const syms = bodySymbols(req.body);
+    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
+    res.json(await queryPresenceData(config!, syms, undefined, dataset));
+  } catch (err) { next(err); }
+});
+
+presenceRouter.get('/symbol-events', parseConfigMiddleware, async (req, res, next) => {
+  try {
+    const { parsedDataset: dataset, windowConfig: config } = req;
     const { symbols } = req.query;
     const syms = symbols !== undefined ? parseSymbols(symbols) : null;
     if (symbols !== undefined && !syms?.length) { res.status(400).json({ error: 'invalid symbols' }); return; }
-    res.json(await querySymbolEvents(config, syms));
+    res.json(await querySymbolEvents(config!, syms, undefined, dataset));
   } catch (err) { next(err); }
 });
 
-presenceRouter.get('/outside-window', async (req, res, next) => {
+presenceRouter.post('/symbol-events', parseConfigMiddleware, async (req, res, next) => {
   try {
-    const config = parseWindowConfig(req.query);
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const { parsedDataset: dataset, windowConfig: config } = req;
+    const syms = bodySymbols(req.body);
+    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
+    res.json(await querySymbolEvents(config!, syms, undefined, dataset));
+  } catch (err) { next(err); }
+});
+
+presenceRouter.get('/outside-window', parseConfigMiddleware, async (req, res, next) => {
+  try {
+    const { parsedDataset: dataset, windowConfig: config } = req;
     const { symbols } = req.query;
     const syms = symbols !== undefined ? parseSymbols(symbols) : null;
     if (symbols !== undefined && !syms?.length) { res.status(400).json({ error: 'invalid symbols' }); return; }
-    res.json(await queryOutsideWindow(config, syms));
+    res.json(await queryOutsideWindow(config!, syms, undefined, dataset));
   } catch (err) { next(err); }
 });
 
-// POST variants — symbols in JSON body. Required when the symbol list may exceed
-// URL header limits (e.g. bin-click or lasso selections with hundreds of tickers).
-presenceRouter.post('/presence', async (req, res, next) => {
+presenceRouter.post('/outside-window', parseConfigMiddleware, async (req, res, next) => {
   try {
-    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
+    const { parsedDataset: dataset, windowConfig: config } = req;
     const syms = bodySymbols(req.body);
     if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
-    res.json(await queryPresenceData(config, syms));
-  } catch (err) { next(err); }
-});
-
-presenceRouter.post('/symbol-events', async (req, res, next) => {
-  try {
-    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const syms = bodySymbols(req.body);
-    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
-    res.json(await querySymbolEvents(config, syms));
-  } catch (err) { next(err); }
-});
-
-presenceRouter.post('/outside-window', async (req, res, next) => {
-  try {
-    const config = parseWindowConfig({ ...req.query, ...(req.body as object) });
-    if (!config) { res.status(400).json({ error: 'invalid window config' }); return; }
-    const syms = bodySymbols(req.body);
-    if (!syms?.length) { res.status(400).json({ error: 'symbols required' }); return; }
-    res.json(await queryOutsideWindow(config, syms));
+    res.json(await queryOutsideWindow(config!, syms, undefined, dataset));
   } catch (err) { next(err); }
 });
 ```
@@ -834,12 +769,13 @@ app.get('/api/health', (_req, res) => {
 ### Middleware stack (in order)
 
 1. **Security headers** — global middleware sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `X-XSS-Protection: 1; mode=block` on all responses.
-2. **Rate limiting** — `/api/*` routes are limited to 100 requests per 15-minute window (`express-rate-limit`). Standard headers are enabled; legacy headers are disabled.
+2. **Rate limiting** — `/api/*` routes are limited to **1000 requests per 15-minute window** (`express-rate-limit`). Standard headers are enabled; legacy headers are disabled.
 3. **JSON body parser** — `express.json({ limit: '1mb' })` for POST endpoints that accept large symbol lists.
-4. **Health check** — `GET /api/health` returns `{ status: 'ok' }`, registered before route imports.
-5. **Route imports** — `coverageRouter`, `gapsRouter`, `presenceRouter`, `categoriesRouter`, `windowsRouter` mounted under `/api`.
-6. **Global error handler** — logs the error stack to stderr, returns 500 JSON. In production (`NODE_ENV = production`), the error message is suppressed to `'internal server error'` to avoid leaking internals.
-7. **Production static serving** — serves the client build directory configured in `server.config.json` (via `getServerConfig().clientDistDir`) on all non-API routes.
+4. **Request logger** — `requestLogger` middleware logs every API request (method, path, status, duration, window config, dataset, symbol count) to stdout at info/warn/error level based on status code.
+5. **Health check** — `GET /api/health` returns `{ status: 'ok' }`, registered before route imports.
+6. **Route imports** — `coverageRouter`, `gapsRouter`, `presenceRouter`, `categoriesRouter`, `windowsRouter`, `datasetsRouter` mounted under `/api`.
+7. **Global error handler** — logs the error as structured key=value pairs (method, path, window config, dataset, error message) plus the raw stack trace to stderr, returns 500 JSON. In production (`NODE_ENV = production`), the error message is suppressed to `'internal server error'` to avoid leaking internals.
+8. **Production static serving** — serves the client build directory configured in `server.config.json` (via `getServerConfig().clientDistDir`) on all non-API routes.
 
 ### Binding
 
@@ -854,7 +790,10 @@ import { gapsRouter } from "./routes/gaps";
 import { presenceRouter } from "./routes/presence";
 import { categoriesRouter } from "./routes/categories";
 import { windowsRouter } from "./routes/windows";
-import { getServerConfig, getConfigBaseDir } from "./config";
+import { datasetsRouter } from "./routes/datasets";
+import { getServerConfig, getConfigBaseDir, getDatasetPaths } from "./config";
+import { requestLogger } from "./middleware/requestLogger";
+import { log } from "./logger";
 
 export const app = express();
 
@@ -869,13 +808,15 @@ app.use(
  "/api",
  rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
  }),
 );
 
 app.use(express.json({ limit: "1mb" }));
+
+app.use(requestLogger);
 
 app.get("/api/health", (_req, res) => {
  res.json({ status: "ok" });
@@ -886,14 +827,34 @@ app.use("/api", gapsRouter);
 app.use("/api", presenceRouter);
 app.use("/api", categoriesRouter);
 app.use("/api", windowsRouter);
+app.use("/api", datasetsRouter);
 
 app.use((
  err: Error,
- _req: express.Request,
+ req: express.Request,
  res: express.Response,
  _next: express.NextFunction,
 ) => {
- console.error(err.stack ?? err);
+ const kv: Record<string, unknown> = {
+  method: req.method,
+  path: req.path,
+  err: err.message ?? String(err),
+ };
+ const windowConfig = (req as unknown as Record<string, unknown>).windowConfig as
+  | { pre?: string; post?: string }
+  | undefined;
+ if (windowConfig) {
+  kv.pre = windowConfig.pre ?? "null";
+  kv.post = windowConfig.post ?? "null";
+ }
+ const dataset = (req as unknown as Record<string, unknown>).parsedDataset as
+  | string
+  | undefined;
+ if (dataset) kv.dataset = dataset;
+
+ log("error", "unhandled", kv);
+ if (err.stack) console.error(err.stack);
+
  const msg =
   process.env.NODE_ENV === "production"
    ? "internal server error"
@@ -903,7 +864,10 @@ app.use((
 
 if (process.env.NODE_ENV === "production") {
  const cfg = getServerConfig();
- const distPath = resolve(getConfigBaseDir(), cfg.clientDistDir ?? "client/dist");
+ const distPath = resolve(
+  getConfigBaseDir(),
+  cfg.clientDistDir ?? "client/dist",
+ );
  app.use(express.static(distPath));
  app.get("*", (_req, res) => res.sendFile(resolve(distPath, "index.html")));
 }
@@ -911,7 +875,14 @@ if (process.env.NODE_ENV === "production") {
 if (require.main === module) {
  const cfg = getServerConfig();
  app.listen(cfg.port, cfg.host, () => {
-  console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
+  log("info", "startup", { host: cfg.host, port: cfg.port });
+  const datasets = getDatasetPaths();
+  if (datasets.length > 0) {
+   log("info", "startup", {
+    n_datasets: datasets.length,
+    names: datasets.map((d) => d.name).join(","),
+   });
+  }
  });
 }
 ```
@@ -1236,7 +1207,23 @@ describe('POST /api/symbol-events', () => {
 });
 ```
 
-**CI note:** Route tests use `useFixtureConfig()` (`server/tests/helpers/useFixtureConfig.ts`) which sets `ohlcvGapOutputDir` to `server/tests/fixtures/` by writing a temporary config file and calling `reloadConfig()` + `reloadStartupSource()`. The `test-config.json` fixture config is also available for manual runs. When neither real data nor demo data is available, `server/tests/routes/autofallback.test.ts` verifies the server returns `[]` gracefully for all endpoints without crashing. Additional tests exist in `server/tests/routes/windows.test.ts`, `server/tests/windows.test.ts` (window discovery unit tests), and `server/tests/config.test.ts` (config loader tests). Run `node scripts/generate-demo-data.mjs` before CI if demo fixtures are needed.
+**CI note:** Route tests use `useFixtureConfig()` (`server/tests/helpers/useFixtureConfig.ts`) which sets `ohlcvGapOutputDir` to `server/tests/fixtures/` by writing a temporary config file and calling `reloadConfig()` + `reloadStartupSource()`. The `test-config.json` fixture config is also available for manual runs. When neither real data nor demo data is available, `server/tests/routes/autofallback.test.ts` verifies the server returns `[]` gracefully for all endpoints without crashing.
+
+**Cross-dataset tests** (`server/tests/routes/cross-dataset.test.ts`) use `useMultiDatasetConfig()` (`server/tests/helpers/useMultiDatasetConfig.ts`) which creates two temporary fixture directories with different window offsets, verifying that queries validate offsets against the correct dataset.
+
+Additional test files:
+
+| Test file | Purpose |
+|-----------|---------|
+| `server/tests/routes/windows.test.ts` | Window discovery route integration tests |
+| `server/tests/routes/datasets.test.ts` | Datasets API endpoint tests |
+| `server/tests/windows.test.ts` | Window discovery unit tests (`server/src/windows.ts`) |
+| `server/tests/config.test.ts` | Config loader tests (`server/src/config.ts`) |
+| `server/tests/datasetUtils.test.ts` | `parseDataset` helper unit tests |
+| `server/tests/logger.test.ts` | Logger format and level unit tests |
+| `server/tests/middleware/requestLogger.test.ts` | Request logger middleware tests |
+
+Run `node scripts/generate-demo-data.mjs` before CI if demo fixtures are needed.
 
 ---
 

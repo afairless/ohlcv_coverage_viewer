@@ -110,6 +110,14 @@ See `docs/research/demo-data-plan.md` for the full specification. Key points:
 |------|---------|
 | `server.config.json` | External config — data source paths, host, port, client dist dir |
 | `server/src/config.ts` | Config loader — marker-file root discovery, comment stripping, path validation |
+| `server/src/datasetUtils.ts` | `parseDataset()` — validates dataset query params against known datasets |
+| `server/src/startupSource.ts` | Data source selection (real/demo/none) at startup |
+| `server/src/windows.ts` | `discoverWindows()` — scans `offset_*` directories |
+| `server/src/resolveWindows.ts` | `resolveWindows()` — dataset-aware window resolution |
+| `server/src/middleware/parseConfigMiddleware.ts` | Parses dataset + window config, attaches to `req` |
+| `server/src/middleware/requestLogger.ts` | Per-request duration/status logging middleware |
+| `server/src/parseSymbols.ts` | `parseSymbols()` / `bodySymbols()` — ticker validation helpers |
+| `shared/types.ts` | Shared TypeScript interfaces |
 
 ## Key architectural rules
 

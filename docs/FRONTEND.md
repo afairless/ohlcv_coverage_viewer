@@ -187,7 +187,7 @@ export type SymbolSortColumn =
  | "missing_days"
  | "symbol_event_count"
  | "symbol_event_count_no_gaps"
- | "symbol_event_count_no_gaps_pct"
+ | "symbol_event_no_gaps_pct"
  | "days_gap"
  | "first_date"
  | "last_date";
@@ -199,6 +199,7 @@ export interface SymbolSortSpec {
 
 export interface FilterState {
  _initialized: boolean;
+ _datasetReady: boolean;
  pre: string | null;
  post: string | null;
  selectedDataset: string | null;
@@ -263,6 +264,7 @@ export const DEFAULTS = {
 
 export const useFilterStore = create<FilterState>((set) => ({
  _initialized: false,
+ _datasetReady: false,
  pre: null,
  post: null,
  ...DEFAULTS,
@@ -310,13 +312,18 @@ export const useFilterStore = create<FilterState>((set) => ({
    }
    return { symbolSort: null };
   }),
- setSelectedDataset: (d) => set({ selectedDataset: d }),
+ setSelectedDataset: (d) =>
+  set((st) => ({
+   selectedDataset: d,
+   _datasetReady: st.selectedDataset !== d ? false : st._datasetReady,
+  })),
  setActiveSymbol: (s) => set({ activeSymbol: s }),
  initializeWindows: (defaultPre, defaultPost) =>
   set({
    pre: defaultPre,
    post: defaultPost,
    _initialized: true,
+   _datasetReady: true,
   }),
  resetAll: () =>
   set((st) => ({
@@ -325,6 +332,7 @@ export const useFilterStore = create<FilterState>((set) => ({
    post: st.post,
    selectedDataset: st.selectedDataset,
    _initialized: true,
+   _datasetReady: st._datasetReady,
   })),
 }));
 ```
@@ -636,7 +644,7 @@ Two window selectors (`Pre-SymbolEvent [24w ▼]` and `Post-SymbolEvent [off ▼
 
 The sidebar uses [`rc-slider`](https://github.com/schrodinger/rc-slider) for the Coverage range and Symbol Event count range sliders (not native HTML `<input type="range">`). Categories are displayed as an expandable sector tree: each sector header can be clicked to expand/collapse its list of sub-sectors; the checkbox on each sector header controls all its sub-sectors (tri-state: checked, indeterminate, unchecked). A "Select all" checkbox at the top toggles every sub-sector on/off at once, and a "Clear" button deselects all. The "Select Random" button picks `N` unselected symbols from the currently visible list using Fisher-Yates shuffle.
 
-`data-testid` attributes required on: `global-stats`, `expected-days`, `pre-select`, `post-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-trends`, `tab-compare`, `symbol-list`, `category-list`, `clear-categories`, `select-random-button`, `select-random-n`, `gap-threshold-1`, `gap-threshold-2`, `pct-above-threshold-1`, `pct-above-threshold-2`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Broad Trends", "Across windows") differ from the testId slugs — this is intentional.
+`data-testid` attributes required on: `global-stats`, `expected-days`, `days-coverage-rate`, `pre-select`, `post-select`, `dataset-select`, `symbol-search`, `tab-overview`, `tab-symbol`, `tab-trends`, `tab-compare`, `symbol-list`, `category-list`, `clear-categories`, `select-random-button`, `select-random-n`, `gap-threshold-1`, `gap-threshold-2`, `pct-above-threshold-1`, `pct-above-threshold-2`. Keep these stable across refactors. Note that the visible tab labels ("Symbol Timelines", "Broad Trends", "Across windows") differ from the testId slugs — this is intentional.
 
 ---
 
@@ -1137,6 +1145,7 @@ it('updates gap percentage when threshold input changes', async () => {
 | `client/tests/api/` | `client.test.ts` |
 | `client/tests/components/` | `GlobalStats.test.tsx`, `PresenceTimeline.test.tsx`, `SymbolEventIntervalBar.test.tsx`, `Sidebar.test.tsx`, `OverviewTab.test.tsx`, `RollingCoverage.test.tsx` |
 | `client/tests/hooks/` | `useActiveSymbol.test.ts`, `useGapStats.test.tsx`, `useSymbolSummary.test.tsx`, `useAvailableWindows.test.tsx`, `useInitializeWindows.test.tsx` |
+| `client/src/hooks/__tests__/` | `symbolSummaryQueryKey.test.ts` |
 | `client/tests/` | `smoke.test.tsx`, `setup.ts`, `mswServer.ts`, `handlers.ts` |
 
 **What to test per component/hook:**
