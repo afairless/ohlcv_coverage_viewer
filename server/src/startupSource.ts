@@ -6,6 +6,7 @@ import {
 	getDatasetDir,
 } from "./config";
 import { resolve } from "path";
+import { log } from "./logger";
 
 // ---------------------------------------------------------------------------
 // Internal state — mutable for test reload support
@@ -24,6 +25,7 @@ function compute(): void {
 		if (windows.pre.length > 0 || windows.post.length > 0) {
 			_activeSource = "real";
 			_activeDir = ds.path;
+			log("info", "startup", { source: "real", dataset: ds.name, dir: ds.path });
 			return;
 		}
 	}
@@ -42,12 +44,14 @@ function compute(): void {
 		if (demoWindows.pre.length > 0 || demoWindows.post.length > 0) {
 			_activeSource = "demo";
 			_activeDir = demoDir;
+			log("info", "startup", { source: "demo", dir: demoDir });
 			return;
 		}
 	}
 
 	_activeSource = "none";
 	_activeDir = null;
+	log("warn", "startup", { source: "none", note: "No data source available" });
 }
 
 // Evaluate once at import time

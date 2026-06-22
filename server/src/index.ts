@@ -7,7 +7,7 @@ import { presenceRouter } from "./routes/presence";
 import { categoriesRouter } from "./routes/categories";
 import { windowsRouter } from "./routes/windows";
 import { datasetsRouter } from "./routes/datasets";
-import { getServerConfig, getConfigBaseDir } from "./config";
+import { getServerConfig, getConfigBaseDir, getDatasetPaths } from "./config";
 import { requestLogger } from "./middleware/requestLogger";
 import { log } from "./logger";
 
@@ -96,7 +96,13 @@ if (process.env.NODE_ENV === "production") {
 if (require.main === module) {
 	const cfg = getServerConfig();
 	app.listen(cfg.port, cfg.host, () => {
-		// eslint-disable-next-line no-console
-		console.log(`Coverage Explorer backend on ${cfg.host}:${cfg.port}`);
+		log("info", "startup", { host: cfg.host, port: cfg.port });
+		const datasets = getDatasetPaths();
+		if (datasets.length > 0) {
+			log("info", "startup", {
+				n_datasets: datasets.length,
+				names: datasets.map((d) => d.name).join(","),
+			});
+		}
 	});
 }
