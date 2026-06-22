@@ -1,4 +1,5 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import { log, logTimer } from "./logger";
 import {
 	prePath as cfgPrePath,
 	postPath as cfgPostPath,
@@ -37,6 +38,30 @@ export async function query<T>(sql: string): Promise<T[]> {
 	} finally {
 		conn.closeSync();
 	}
+}
+
+/**
+/**
+ * Like query(), but logs the query duration and row count.
+ * Use for large queries that scan parquet files.
+ *
+ * When the query throws, the error and duration are logged before
+ * re-throwing, so the global error handler has the full context.
+ */
+export async function timedQuery<T>(
+  sql: string,
+  label: string,
+): Promise<T[]> {
+  const done = logTimer("info", "query", { label });
+  try {
+    const rows = await query<T>(sql);
+    done({ rows: (rows as unknown[]).length });
+    return rows;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    done({ rows: 0, err: msg });
+    throw err;
+  }
 }
 
 /**
