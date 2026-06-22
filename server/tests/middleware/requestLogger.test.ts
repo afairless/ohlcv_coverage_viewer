@@ -107,9 +107,11 @@ describe("requestLogger middleware", () => {
     const res = await request(app).get("/api/symbol-summary?pre=24w&post=null");
     expect(res.status).toBe(200);
     const allLines = [...logLines, ...warnLines, ...errorLines];
-    expect(allLines[0]).toContain("/symbol-summary");
-    expect(allLines[0]).toContain("pre=24w");
-    expect(allLines[0]).toContain("post=null");
+    const reqLine = allLines.find((l) => l.startsWith("[info] request"));
+    expect(reqLine).toBeDefined();
+    expect(reqLine!).toContain("/symbol-summary");
+    expect(reqLine!).toContain("pre=24w");
+    expect(reqLine!).toContain("post=null");
   });
 
   it("suppresses request logging when LOG_LEVEL=error", async () => {
