@@ -13,7 +13,10 @@ import { windowConfigKey } from "@shared/types";
 
 async function get<T>(path: string): Promise<T> {
 	const res = await fetch(path);
-	if (!res.ok) throw new Error(`API ${res.status}: ${path}`);
+	if (!res.ok) {
+		console.warn(`API error: GET ${path} → ${res.status} ${res.statusText}`);
+		throw new Error(`API ${res.status}: ${path}`);
+	}
 	return res.json() as Promise<T>;
 }
 
@@ -23,7 +26,13 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify(body),
 	});
-	if (!res.ok) throw new Error(`API ${res.status}: POST ${path}`);
+	if (!res.ok) {
+		const bodySize = JSON.stringify(body).length;
+		console.warn(
+			`API error: POST ${path} → ${res.status} ${res.statusText} (body=${bodySize}b)`,
+		);
+		throw new Error(`API ${res.status}: POST ${path}`);
+	}
 	return res.json() as Promise<T>;
 }
 
