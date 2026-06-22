@@ -44,6 +44,17 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 - POST variants for symbol-events and outside-window **require** a `symbols` array in the body (returns 400 if absent). GET variants accept optional symbols (omit to fetch all).
 - Do not change cache TTL — parquet data is read-only for the server lifetime.
 
+### Logging
+
+- The server uses a minimal console-based logger (`server/src/logger.ts`) with no external dependencies. Log lines follow `[level] component key=value` format.
+- **`LOG_LEVEL`** env var controls verbosity: `debug` (default, shows everything), `info`, `warn`, `error`. Set to `warn` or `error` to suppress info/debug output.
+- **Request logger** (`server/src/middleware/requestLogger.ts`) logs every API request with method, path, status code, and duration. Log level is driven by status code (2xx→info, 4xx→warn, 5xx→error).
+- **Query timing** — all query functions use `timedQuery()` which logs query duration and row count at info level.
+- **Cache events** — hits, misses, stores, and coalesces are logged at debug level.
+- **Missing files** — parquet file `existsSync` misses are logged at debug level.
+- **Client-side** — failed API requests log a `console.warn` to the browser devtools console (does not change error flow).
+- The global error handler (`server/src/index.ts`) includes request context (method, path, window config, dataset) when logging unhandled errors.
+
 ### Testing layers
 
 | Layer | What | Runner | Needs real parquet? |
