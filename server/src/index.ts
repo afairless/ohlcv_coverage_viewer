@@ -9,6 +9,7 @@ import { windowsRouter } from "./routes/windows";
 import { datasetsRouter } from "./routes/datasets";
 import { getServerConfig, getConfigBaseDir } from "./config";
 import { requestLogger } from "./middleware/requestLogger";
+import { log } from "./logger";
 
 export const app = express();
 
@@ -50,12 +51,30 @@ app.use("/api", datasetsRouter);
 app.use(
 	(
 		err: Error,
-		_req: express.Request,
+		req: express.Request,
 		res: express.Response,
 		_next: express.NextFunction,
 	) => {
-		// eslint-disable-next-line no-console
-		console.error(err.stack ?? err);
+		const kv: Record<string, unknown> = {
+			method: req.method,
+			path: req.path,
+			err: err.message ?? String(err),
+		};
+		const windowConfig = (req as unknown as Record<string, unknown>).windowConfig as
+			| { pre?: string; post?: string }
+			| undefined;
+		if (windowConfig) {
+			kv.pre = windowConfig.pre ?? "null";
+			kv.post = windowConfig.post ?? "null";
+		}
+		const dataset = (req as unknown as Record<string, unknown>).parsedDataset as
+			| string
+			| undefined;
+		if (dataset) kv.dataset = dataset;
+
+		log("error", "unhandled", kv);
+		if (err.stack) console.error(err.stack);
+
 		const msg =
 			process.env.NODE_ENV === "production"
 				? "internal server error"
