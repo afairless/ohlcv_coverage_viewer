@@ -8,6 +8,7 @@ import { categoriesRouter } from "./routes/categories";
 import { windowsRouter } from "./routes/windows";
 import { datasetsRouter } from "./routes/datasets";
 import { getServerConfig, getConfigBaseDir } from "./config";
+import { requestLogger } from "./middleware/requestLogger";
 
 export const app = express();
 
@@ -32,6 +33,8 @@ app.use(
 // when the sidebar filter shrinks the universe) put it in the JSON body to
 // avoid the per-URL header limit Node enforces by default.
 app.use(express.json({ limit: "1mb" }));
+
+app.use(requestLogger);
 
 app.get("/api/health", (_req, res) => {
 	res.json({ status: "ok" });
