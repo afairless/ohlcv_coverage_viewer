@@ -117,8 +117,8 @@ The config schema is:
 
 | Key | Example | Purpose |
 |-----|---------|--------|
-| `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory (or array of directories) for offset parquet tables |
-| `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry classification table |
+| `ohlcvGapOutputDir` | `"../../trades_plots_data/OHLCV_gaps/scans_..."` | Directory path (or array of paths) for offset parquet tables |
+| `categoriesParquet` | `"../../path/to/symbol_industry_df.parquet"` | Industry classification table |
 | `demoDataDir` | `"demo-data"` | (Optional) Demo data directory; defaults to `"demo-data"` |
 | `host` | `"127.0.0.1"` | Express listen host |
 | `port` | `3001` | Express listen port |
@@ -982,14 +982,14 @@ describe('db helpers', () => {
     expect(rows[0].n).toBe(12345);
   });
 
-  it('prePath resolves under ohlcv_gaps_by_scan/output with offset_- prefix', () => {
+  it('prePath resolves with offset_- prefix and table name', () => {
     const p = prePath('24w', 'ohlcv_present_by_date_df');
-    expect(p).toBe(resolve(__dirname, '../../../ohlcv_gaps_by_scan/output/offset_-24w/ohlcv_present_by_date_df.parquet'));
+    expect(p.endsWith('offset_-24w/ohlcv_present_by_date_df.parquet')).toBe(true);
   });
 
-  it('postPath resolves under ohlcv_gaps_by_scan/output without negative sign', () => {
+  it('postPath resolves without negative sign prefix', () => {
     const p = postPath('1d', 'ohlcv_present_by_date_df');
-    expect(p).toBe(resolve(__dirname, '../../../ohlcv_gaps_by_scan/output/offset_1d/ohlcv_present_by_date_df.parquet'));
+    expect(p.endsWith('offset_1d/ohlcv_present_by_date_df.parquet')).toBe(true);
   });
 
   it('categoriesParquetPath points to the industry parquet file', () => {
@@ -1061,7 +1061,7 @@ import { resolve } from 'path';
 import { mkdirSync } from 'fs';
 
 const FIXTURE_DIR = resolve(__dirname, '.');
-const REAL_BASE = resolve(__dirname, '../../../../ohlcv_gaps_by_scan/output');
+const REAL_BASE = resolve(__dirname, '../../path/to/real/parquet/data');
 
 const SYMBOLS = `('spy','qqq','nugt','ashr','gern')`;
 
@@ -1121,7 +1121,7 @@ Commit the `.parquet` files. The `generate.ts` script is for maintenance, not fo
 
 ### Layer 2 — HTTP route tests (`server/tests/routes/`)
 
-Import `app` from `index.ts` and use `supertest`. These tests use the **real parquet files** in `ohlcv_gaps_by_scan/output/` — they are integration tests, not unit tests.
+Import `app` from `index.ts` and use `supertest`. These tests use the **real parquet files** (from the paths configured in `server.config.json`) — they are integration tests, not unit tests.
 
 ```typescript
 // server/tests/routes/coverage.test.ts

@@ -9,7 +9,7 @@ Read this document first. It defines the system contract — shared types, API r
 
 ## 1. Purpose
 
-The Coverage Explorer is an interactive browser-based tool for auditing the completeness of the OHLCV equity price dataset against equity scan history. The upstream pipeline (`ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`) produces pre-computed parquet files for pre-SymbolEvent and post-SymbolEvent offset windows. This tool reads those files and makes them navigable without re-running any pipeline code.
+The Coverage Explorer is an interactive browser-based tool for auditing the completeness of the OHLCV equity price dataset against equity scan history. An upstream data pipeline produces pre-computed parquet files for pre-SymbolEvent and post-SymbolEvent offset windows. This tool reads those files (from directories configured in `server.config.json`) and makes them navigable without re-running any pipeline code.
 
 **Core questions the tool answers:**
 
@@ -62,12 +62,12 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 │                          │   GET /api/...          │                             │
 │  React + TypeScript      │                         │  @duckdb/node-api           │
 │  Plotly.js               │                         │  reads parquet files        │
-│  Zustand (filter state)  │                         │  from ohlcv_gaps_by_scan/output/   │
+│  Zustand (filter state)  │                         │  from server.config.json paths   │
 │  TanStack Query (cache)  │                         │  node-cache (response cache)│
 └──────────────────────────┘                         └─────────────────────────────┘
          ▲                                                        ▲
     Vite dev server                                      parquet files on disk
-    (port 5173)                                          (ohlcv_gaps_by_scan/output/)
+    (port 5173)                                          (server.config.json ohlcvGapOutputDir)
     proxies /api/* →
     Express (port 3001)
 ```
@@ -80,16 +80,16 @@ The Coverage Explorer is an interactive browser-based tool for auditing the comp
 
 ## 4. Data Sources
 
-All parquet files are written by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py`. The Express server reads them from paths configured in `server.config.json` (at the project root). The relevant config keys are:
+All parquet files are produced by an upstream data pipeline. The Express server reads them from paths configured in `server.config.json` (at the project root). The relevant config keys are:
 
-| Key | Default | Purpose |
-|-----|---------|---------|
-| `ohlcvGapOutputDir` | `"../ohlcv_gaps_by_scan/output"` | Base directory (or array of directories) for per-offset parquet tables |
-| `categoriesParquet` | `"../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet"` | Industry/sector classification table |
-| `demoDataDir` | `"demo-data"` | (Optional) Demo data directory; defaults to `"demo-data"` |
-| `host` | `"127.0.0.1"` | Express listen host |
-| `port` | `3001` | Express listen port |
-| `clientDistDir` | `"client/dist"` | Production static build directory |
+| Key | Purpose |
+|-----|---------|
+| `ohlcvGapOutputDir` | Directory path (or array of paths) for per-offset parquet tables |
+| `categoriesParquet` | Path to the industry/sector classification parquet table |
+| `demoDataDir` | (Optional) Demo data directory; defaults to `"demo-data"` |
+| `host` | Express listen host (default `"127.0.0.1"`) |
+| `port` | Express listen port (default `3001`) |
+| `clientDistDir` | Production static build directory (default `"client/dist"`) |
 
 **Multi-dataset support:** `ohlcvGapOutputDir` now accepts either a single string (existing format, backward compatible) or an **array of strings** (new format). Each array entry points to a directory containing `offset_*` subdirectories. The directory base name becomes the dataset identifier, shown in a header dropdown on the frontend. Example:
 
@@ -119,10 +119,11 @@ See `server/src/config.ts` and `server/src/datasetUtils.ts`.
 | Column | Type | Notes |
 |--------|------|-------|
 | `symbol` | Varchar | Lowercase ticker |
-| `total_dates` | Int64 | Expected trading days across all Symbol Event windows |
-| `dates_present` | Int64 | Days with OHLCV data |
-| `coverage_rate` | Float64 | `dates_present / total_dates` |
-| `all_ohlcv_dates_present` | Boolean | True only when coverage = 1.0 |
+| `count` | UInteger | Expected trading days across all Symbol Event windows |
+| `sum` | UInteger | Days with OHLCV data |
+| `prop` | Double | `sum / count` (coverage rate) |
+
+> The API renames these columns: `count` → `total_dates`, `sum` → `dates_present`, `prop` → `coverage_rate`. The `all_ohlcv_dates_present` flag is computed in SQL (`prop = 1.0`), not stored in the parquet.
 
 Row count: 7,167 per window. **Used by `/api/symbol-summary` — do not use the larger date table for this.**
 
@@ -133,8 +134,8 @@ Row count: 7,167 per window. **Used by `/api/symbol-summary` — do not use the 
 | `symbol` | Varchar | |
 | `date` | Date | Trading day |
 | `ohlcv_present` | Boolean | True if OHLCV data exists for this day |
+| `month` | Date | Truncated month for monthly aggregation |
 | `download_error` | Boolean | Optional; true when OHLCV fetch failed, present only in pipeline runs that track this |
-| `end_date` | Date | Symbol Event boundary date |
 
 Row counts: 775K (1w) → 3.8M (24w). Used by `/api/presence`, `/api/gap-stats`, `/api/year-month-coverage`.
 
@@ -144,8 +145,8 @@ Row counts: 775K (1w) → 3.8M (24w). Used by `/api/presence`, `/api/gap-stats`,
 |--------|------|-------|
 | `symbol` | Varchar | |
 | `end_date` | Date | Symbol Event date |
-| `total_dates` | Int64 | Trading days in this interval |
-| `dates_present` | Int64 | Days with OHLCV in this interval |
+| `total_dates` | UInteger | Trading days in this interval |
+| `total_dates_ohlcv_present` | UInteger | Days with OHLCV in this interval |
 | `all_ohlcv_dates_present` | Boolean | |
 
 Row count: ~278K per window. Used by `/api/symbol-events` and to compute `symbol_event_count` in `/api/symbol-summary`.
@@ -156,6 +157,7 @@ Row count: ~278K per window. Used by `/api/symbol-events` and to compute `symbol
 |--------|------|-------|
 | `symbol` | Varchar | |
 | `date` | Date | |
+| `ohlcv_present` | Boolean | True if OHLCV data exists for this day |
 
 Used for the gray outside-window overlay in the timeline (Plot E). Used by `/api/outside-window`.
 

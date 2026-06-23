@@ -1,11 +1,11 @@
 # Coverage Explorer
 
 An interactive browser-based tool for auditing OHLCV equity-price dataset
-completeness against equity scan history. Reads pre-computed parquet files
-produced by `ohlcv_gaps_by_scan/src/check_bad_dates_TI_data.py` for five
-pre-scan lookback windows (1w–24w), five post-scan forward windows (1d–2w),
-and all 25 combined pre+post configurations, then renders them as filterable
-plots.
+completeness against equity event history. Reads pre-computed parquet files
+from directories configured in `server.config.json` (`ohlcvGapOutputDir`)
+for pre-SymbolEvent lookback windows (1w–24w), post-SymbolEvent forward
+windows (1d–2w), and all 25 combined pre+post configurations, then renders
+them as filterable plots.
 
 See `ARCHITECTURE.md` for the system contract (shared types, API,
 data sources), `BACKEND.md` for the Express + DuckDB layer, and
@@ -71,14 +71,14 @@ See `docs/BACKEND.md` §9 for the full log format reference.
 └───────────────────────┘                  └──────────────────────────┘
         ▲                                            ▲
    Vite dev server                            parquet files on disk
-   :5173 → /api/* → :3001                     ohlcv_gaps_by_scan/output/
+   :5173 → /api/* → :3001                     (from server.config.json ohlcvGapOutputDir)
 ```
 
 Development: two processes run side-by-side; Vite proxies `/api/*` to
 Express. Production: `vite build` produces `client/dist/`, which Express
 serves on a single port.
 
-**Tab note:** The third tab is labeled **"Broad Trends"** in the UI (previously "Scan"). The component, testId, and code references still use `ScanTab` / `tab-scan`.
+**Tab note:** The third tab is labeled **"Broad Trends"** in the UI. The component is `TrendsTab` with test id `tab-trends`.
 
 ## Project layout
 
@@ -95,11 +95,11 @@ ohlcv_missing_viz/
 │   ├── src/utils/               Pure helpers (gaps, timeline, heatmap)
 │   ├── src/components/
 │   │   ├── layout/              Header, Sidebar, GlobalStats, TabLayout
-│   │   ├── tabs/                Overview / Symbol Timelines / Scan / Across windows
-│   │   └── plots/               14 Plotly visualizations (A–O, excl. L)
+│   │   ├── tabs/                Overview / Symbol Timelines / Broad Trends / Across windows
+│   │   └── plots/               12 Plotly visualizations (A, B, C, D, E, F, I, J, K, M, N, O)
 │   └── tests/                   Layer 3 (Vitest + MSW + jsdom)
 ├── tests/e2e/                   Layer 4 (Playwright)
-└── (reads industry parquet from sibling pipeline)
+└── server.config.json          Data source paths (parquet directories, categories)
 ```
 
 ## Testing layers
@@ -112,5 +112,5 @@ ohlcv_missing_viz/
 | 4 | End-to-end (`tests/e2e/`) | Playwright | Yes + both servers |
 
 Run all of Layers 1–3 with `npm run test`. Layer 4 needs both dev
-servers and the real `ohlcv_gaps_by_scan/output/` data and is run separately
+servers and the real parquet data (from server.config.json ohlcvGapOutputDir) and is run separately
 via `npm run test:e2e`.
