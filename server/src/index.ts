@@ -7,9 +7,10 @@ import { presenceRouter } from "./routes/presence";
 import { categoriesRouter } from "./routes/categories";
 import { windowsRouter } from "./routes/windows";
 import { datasetsRouter } from "./routes/datasets";
-import { getServerConfig, getConfigBaseDir, getDatasetPaths } from "./config";
+import { getServerConfig, getConfigBaseDir, getDatasetPaths, getLogDir } from "./config";
 import { requestLogger } from "./middleware/requestLogger";
 import { log } from "./logger";
+import { initFileLogger, closeFileLogger } from "./fileLogger";
 
 export const app = express();
 
@@ -95,8 +96,20 @@ if (process.env.NODE_ENV === "production") {
 
 if (require.main === module) {
 	const cfg = getServerConfig();
+	const logDir = initFileLogger(getLogDir());
+
+	process.on("SIGTERM", () => {
+		closeFileLogger();
+		process.exit(0);
+	});
+
+	process.on("SIGINT", () => {
+		closeFileLogger();
+		process.exit(0);
+	});
+
 	app.listen(cfg.port, cfg.host, () => {
-		log("info", "startup", { host: cfg.host, port: cfg.port });
+		log("info", "startup", { host: cfg.host, port: cfg.port, logDir });
 		const datasets = getDatasetPaths();
 		if (datasets.length > 0) {
 			log("info", "startup", {
