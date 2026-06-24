@@ -650,3 +650,75 @@ npm run test:check-generated     # verify window types are up to date (CI use)
 | E2E tests | `tests/e2e/` | Playwright | `@playwright/test` |
 
 See `BACKEND.md` for Layers 1–2. See `FRONTEND.md` for Layers 3–4.
+
+---
+
+## 10. File Logging
+
+The server writes all log output to both the console and a daily-rotated file. This provides a persistent audit trail for debugging and monitoring, especially in CI or production-like environments where the console may not be captured.
+
+### 10.1 Module: `server/src/fileLogger.ts`
+
+A minimal, synchronous file writer with daily rotation. API:
+
+```typescript
+initFileLogger(logDir: string): string
+writeLogLine(line: string): void
+closeFileLogger(): void
+```
+
+- **`initFileLogger`** creates the log directory (with `{ recursive: true }`) and writes a rotation header line to the file. It can be safely called multiple times — the second call closes the previous handle and reopens.
+- **`writeLogLine`** appends a single line to today's file using `appendFileSync`. Before writing, it checks whether the date has changed and rotates if needed. Callable before `initFileLogger` — emits a `console.warn` but does not crash (fail-open).
+- **`closeFileLogger`** nulls the internal state. Idempotent — safe to call multiple times.
+
+File path: `<logDir>/server-YYYY-MM-DD.log`
+
+### 10.2 Integration: `server/src/logger.ts`
+
+The existing `log()` function (used by all server code) automatically writes to the log file via `writeLogLine`. Every line is prefixed with an ISO 8601 UTC timestamp without milliseconds (e.g. `2026-06-24T14:30:01Z`).
+
+Console vs file output are controlled independently:
+
+| Env var | Purpose | Default |
+|---------|---------|--------|
+| `LOG_LEVEL` | Console log threshold | `"debug"` (show all) |
+| `LOG_FILE_LEVEL` | File log threshold | `"debug"` (show all) |
+
+Setting `LOG_FILE_LEVEL=error` suppresses file output for `info`, `debug`, and `warn` messages while still displaying them on the console (subject to `LOG_LEVEL`).
+
+### 10.3 Startup wiring
+
+In `server/src/index.ts`, inside the `require.main === module` guard:
+
+```typescript
+const logDir = initFileLogger(getLogDir());
+
+process.on("SIGTERM", () => { closeFileLogger(); process.exit(0); });
+process.on("SIGINT",  () => { closeFileLogger(); process.exit(0); });
+
+app.listen(cfg.port, cfg.host, () => {
+  log("info", "startup", { host: cfg.host, port: cfg.port, logDir });
+});
+```
+
+This initialization happens before `app.listen()`, so all subsequent request logging, query timing, and error handling is captured in the file. Signal handlers ensure logs are flushed before exit.
+
+### 10.4 Log directory resolution
+
+The log directory is determined by `getLogDir()` in `server/src/config.ts`:
+
+1. If `server.config.json` has a `logDir` field, use it (resolved relative to the config file's directory).
+2. Otherwise, use `$XDG_STATE_HOME/coverage-explorer/logs` (Linux) or `~/.local/share/coverage-explorer/logs` (fallback).
+
+At startup, the resolved absolute path is logged in the startup message.
+
+### 10.5 Example log file
+
+```
+2026-06-24T19:51:00Z [info] file-logger rotation new-file=server-2026-06-24.log
+2026-06-24T19:51:01Z [info] startup host=127.0.0.1 port=3001 logDir=/home/user/.local/share/coverage-explorer/logs
+2026-06-24T19:51:02Z [info] request method=GET path=/api/windows status=200 duration=34ms
+2026-06-24T19:51:03Z [warn] file-logger write-before-init: call initFileLogger first
+```
+
+The first line is the rotation header written by `initFileLogger`. The `write-before-init` warning appears only during tests or when the server is used as a library (imported `app` without calling `initFileLogger`).
