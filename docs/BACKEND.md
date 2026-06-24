@@ -1279,4 +1279,34 @@ The request logger middleware fires for every route test. To prevent log noise i
 [warn] request method=GET path=/api/gap-stats status=400 duration=2ms pre=bogus post=null
 [debug] parquet file=/.../offset_-1w/ohlcv_present_by_date_df.parquet status=missing fn=queryGapStats
 [error] unhandled method=GET path=/api/symbol-events pre=24w post=null err="Binder Error: ..."
+
+### File logging
+
+In addition to console output, every logged line is written to a **daily-rotated file** via `server/src/fileLogger.ts`. The file path is `<logDir>/server-YYYY-MM-DD.log`.
+
+**Log directory resolution** (in order):
+
+1. `logDir` field in `server.config.json` (resolved relative to the config file)
+2. `$XDG_STATE_HOME/coverage-explorer/logs`
+3. `~/.local/share/coverage-explorer/logs` (fallback)
+
+**Log line format (file):**
+
+```
+
+2026-06-24T19:51:01Z [info] startup host=127.0.0.1 port=3001 logDir=/home/user/.local/share/coverage-explorer/logs
+
+```
+
+Lines are identical to console output but with an ISO 8601 UTC timestamp prepended (without milliseconds). The first line of each day's file is a rotation header:
+
+```
+
+2026-06-24T19:51:00Z [info] file-logger rotation new-file=server-2026-06-24.log
+
+```
+
+**Threshold control:** `LOG_FILE_LEVEL` env var (default `"debug"`, independent of console `LOG_LEVEL`). Setting `LOG_FILE_LEVEL=error` suppresses file output for info/debug/warn messages while still showing them on the console.
+
+**Startup wiring:** `initFileLogger(getLogDir())` is called in the `require.main === module` guard of `server/src/index.ts`, before `app.listen()`. Signal handlers (`SIGTERM`/`SIGINT`) call `closeFileLogger()` to flush logs before exit. When the server is imported as a library (e.g. in tests), `writeLogLine` emits a `console.warn` instead of crashing.
 ```

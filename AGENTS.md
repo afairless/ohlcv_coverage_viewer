@@ -54,6 +54,10 @@ This file helps AI coding agents navigate the project quickly. Read this first, 
 - **Missing files** — parquet file `existsSync` misses are logged at debug level.
 - **Client-side** — failed API requests log a `console.warn` to the browser devtools console (does not change error flow).
 - The global error handler (`server/src/index.ts`) includes request context (method, path, window config, dataset) when logging unhandled errors.
+- **File logging** — all log output is also written to a daily-rotated file at `<logDir>/server-YYYY-MM-DD.log`.
+  - **`LOG_FILE_LEVEL`** env var controls file threshold (default `"debug"`), independent of console `LOG_LEVEL`.
+  - **Log directory** defaults to `$XDG_STATE_HOME/coverage-explorer/logs` (or `~/.local/share/coverage-explorer/logs`), overridable via `logDir` in `server.config.json`.
+  - Every logged line is prefixed with an ISO 8601 UTC timestamp (e.g. `2026-06-24T19:51:01Z`).
 
 ### Testing layers
 
@@ -116,6 +120,8 @@ See `docs/research/demo-data-plan.md` for the full specification. Key points:
 | `server/src/resolveWindows.ts` | `resolveWindows()` — dataset-aware window resolution |
 | `server/src/middleware/parseConfigMiddleware.ts` | Parses dataset + window config, attaches to `req` |
 | `server/src/middleware/requestLogger.ts` | Per-request duration/status logging middleware |
+| `server/src/fileLogger.ts` | `initFileLogger()` / `writeLogLine()` / `closeFileLogger()` — daily-rotated file logging |
+| `server/src/logger.ts` | Console/file logging with timestamp prefix, `LOG_LEVEL` and `LOG_FILE_LEVEL` env vars
 | `server/src/parseSymbols.ts` | `parseSymbols()` / `bodySymbols()` — ticker validation helpers |
 | `shared/types.ts` | Shared TypeScript interfaces |
 
