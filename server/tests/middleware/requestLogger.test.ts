@@ -63,7 +63,11 @@ describe("requestLogger middleware", () => {
 
 		const res = await request(app).get("/api/windows");
 		expect(res.status).toBe(200);
-		const allLines = stripFileLoggerWarnings([...logLines, ...warnLines, ...errorLines]);
+		const allLines = stripFileLoggerWarnings([
+			...logLines,
+			...warnLines,
+			...errorLines,
+		]);
 		expect(allLines).toHaveLength(1);
 		expect(allLines[0]).toMatch(
 			/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z \[info\] request method=GET path=\/windows status=200 duration=\d+ms$/,
@@ -87,7 +91,11 @@ describe("requestLogger middleware", () => {
 
 		const res = await request(app).get("/api/health");
 		expect(res.status).toBe(200);
-		const allLines = stripFileLoggerWarnings([...logLines, ...warnLines, ...errorLines]);
+		const allLines = stripFileLoggerWarnings([
+			...logLines,
+			...warnLines,
+			...errorLines,
+		]);
 		expect(allLines).toHaveLength(0);
 	});
 
@@ -135,7 +143,11 @@ describe("requestLogger middleware", () => {
 
 		const res = await request(app).get("/api/symbol-summary?pre=24w&post=null");
 		expect(res.status).toBe(200);
-		const allLines = stripFileLoggerWarnings([...logLines, ...warnLines, ...errorLines]);
+		const allLines = stripFileLoggerWarnings([
+			...logLines,
+			...warnLines,
+			...errorLines,
+		]);
 		const reqLine = allLines.find((l) => l.includes("[info] request"));
 		expect(reqLine).toBeDefined();
 		expect(reqLine!).toContain("/symbol-summary");
@@ -161,7 +173,11 @@ describe("requestLogger middleware", () => {
 
 		const res = await request(app).get("/api/windows");
 		expect(res.status).toBe(200);
-		const allLines = stripFileLoggerWarnings([...logLines, ...warnLines, ...errorLines]);
+		const allLines = stripFileLoggerWarnings([
+			...logLines,
+			...warnLines,
+			...errorLines,
+		]);
 		expect(allLines).toHaveLength(0);
 	});
 });

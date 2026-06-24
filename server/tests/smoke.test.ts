@@ -3,7 +3,11 @@ import request from "supertest";
 import { mkdtempSync, readFileSync, existsSync, rmSync } from "fs";
 import { resolve } from "path";
 import { app } from "../src/index";
-import { initFileLogger, closeFileLogger, writeLogLine } from "../src/fileLogger";
+import {
+	initFileLogger,
+	closeFileLogger,
+	writeLogLine,
+} from "../src/fileLogger";
 
 describe("smoke: server boots", () => {
 	it("responds 200 on /api/health", async () => {
@@ -27,7 +31,9 @@ describe("file logger startup integration", () => {
 		tmpDir = mkdtempSync("/tmp/smoke-flog-");
 		initFileLogger(tmpDir);
 
-		writeLogLine("2026-06-24T12:00:00Z [info] startup host=localhost port=3001");
+		writeLogLine(
+			"2026-06-24T12:00:00Z [info] startup host=localhost port=3001",
+		);
 		closeFileLogger();
 
 		const today = new Date().toISOString().slice(0, 10);

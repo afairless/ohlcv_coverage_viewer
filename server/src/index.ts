@@ -7,7 +7,12 @@ import { presenceRouter } from "./routes/presence";
 import { categoriesRouter } from "./routes/categories";
 import { windowsRouter } from "./routes/windows";
 import { datasetsRouter } from "./routes/datasets";
-import { getServerConfig, getConfigBaseDir, getDatasetPaths, getLogDir } from "./config";
+import {
+	getServerConfig,
+	getConfigBaseDir,
+	getDatasetPaths,
+	getLogDir,
+} from "./config";
 import { requestLogger } from "./middleware/requestLogger";
 import { log } from "./logger";
 import { initFileLogger, closeFileLogger } from "./fileLogger";
@@ -61,9 +66,8 @@ app.use(
 			path: req.path,
 			err: err.message ?? String(err),
 		};
-		const windowConfig = (req as unknown as Record<string, unknown>).windowConfig as
-			| { pre?: string; post?: string }
-			| undefined;
+		const windowConfig = (req as unknown as Record<string, unknown>)
+			.windowConfig as { pre?: string; post?: string } | undefined;
 		if (windowConfig) {
 			kv.pre = windowConfig.pre ?? "null";
 			kv.post = windowConfig.post ?? "null";
