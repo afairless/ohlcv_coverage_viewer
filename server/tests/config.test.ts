@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import path from "path";
 import fs from "fs";
+import os from "os";
 import {
 	reloadConfig,
 	prePath,
@@ -10,6 +11,7 @@ import {
 	getDemoDataDir,
 	getDatasetPaths,
 	getDatasetDir,
+	getLogDir,
 } from "../src/config";
 
 const FIXTURE_CONFIG = path.resolve(__dirname, "fixtures/test-config.json");
@@ -174,6 +176,77 @@ describe("config loader", () => {
 	it("getConfigBaseDir returns an absolute path", () => {
 		const baseDir = getConfigBaseDir();
 		expect(path.isAbsolute(baseDir)).toBe(true);
+	});
+});
+
+describe("getLogDir", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		delete process.env["XDG_DATA_HOME"];
+		reloadConfig();
+	});
+
+	it("returns XDG default when XDG_DATA_HOME is set", () => {
+		process.env["XDG_DATA_HOME"] = "/custom/xdg";
+		process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+		reloadConfig();
+
+		const dir = getLogDir();
+		expect(dir).toBe("/custom/xdg/coverage-explorer/logs");
+	});
+
+	it("returns ~/.local/share/coverage-explorer/logs when no XDG_DATA_HOME", () => {
+		delete process.env["XDG_DATA_HOME"];
+		process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+		reloadConfig();
+
+		const dir = getLogDir();
+		expect(dir).toBe(
+path.resolve(os.homedir(), ".local", "share", "coverage-explorer", "logs"),
+		);
+	});
+
+	it("returns config value when logDir is set in config", () => {
+		const tempConfig = path.resolve(
+__dirname,
+"fixtures/_temp_logdir.json",
+		);
+		try {
+fs.writeFileSync(
+tempConfig,
+JSON.stringify({
+ohlcvGapOutputDir: "server/tests/fixtures",
+categoriesParquet:
+"server/tests/fixtures/tiny_24w_summary.parquet",
+logDir: "/custom/log/path",
+host: "127.0.0.1",
+port: 3001,
+}),
+);
+
+process.env["CONFIG_PATH"] = tempConfig;
+reloadConfig();
+
+const dir = getLogDir();
+expect(dir).toBe("/custom/log/path");
+		} finally {
+try {
+fs.unlinkSync(tempConfig);
+} catch {
+// ignore cleanup errors
+}
+		}
+	});
+
+	it("returns a path without error like other accessors", () => {
+		process.env["CONFIG_PATH"] = FIXTURE_CONFIG;
+		delete process.env["XDG_DATA_HOME"];
+		reloadConfig();
+
+		const dir = getLogDir();
+		expect(dir).toBe(
+		path.resolve(os.homedir(), ".local", "share", "coverage-explorer", "logs"),
+		);
 	});
 });
 

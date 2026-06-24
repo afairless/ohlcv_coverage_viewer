@@ -10,4 +10,5 @@
   "port": 3001,
   "clientDistDir": "client/dist",
   "demoDataDir": "demo-data"
+  // "logDir": "/custom/path/to/logs"  // optional — defaults to $XDG_DATA_HOME/coverage-explorer/logs
 }

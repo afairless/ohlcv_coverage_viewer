@@ -1,5 +1,6 @@
 import { readFileSync, existsSync } from "fs";
 import { resolve, dirname, basename } from "path";
+import { homedir } from "os";
 
 // ---------------------------------------------------------------------------
 // Schema
@@ -10,6 +11,7 @@ export interface ServerConfig {
 	categoriesParquet: string;
 	clientDistDir?: string;
 	demoDataDir?: string;
+	logDir?: string;
 	host: string;
 	port: number;
 }
@@ -199,6 +201,10 @@ function loadConfig(): void {
 			parsed["demoDataDir"] !== undefined
 				? String(parsed["demoDataDir"])
 				: undefined,
+		logDir:
+			parsed["logDir"] !== undefined
+				? String(parsed["logDir"])
+				: undefined,
 		host: String(parsed["host"]),
 		port: Number(parsed["port"]),
 	};
@@ -288,6 +294,23 @@ export function getDemoDataDir(): string {
 	ensureLoaded();
 	const demoDir = _config!.demoDataDir ?? "demo-data";
 	return resolve(_configBaseDir, demoDir);
+}
+
+/**
+ * Returns the configured log directory path, or the XDG default.
+ * XDG default: $XDG_DATA_HOME/coverage-explorer/logs
+ * Fallback: ~/.local/share/coverage-explorer/logs
+ */
+export function getLogDir(): string {
+	ensureLoaded();
+	if (_config!.logDir !== undefined) {
+		return resolve(_configBaseDir, _config!.logDir);
+	}
+	const xdgDataHome = process.env["XDG_DATA_HOME"];
+	const base = xdgDataHome
+		? xdgDataHome
+		: resolve(homedir(), ".local", "share");
+	return resolve(base, "coverage-explorer", "logs");
 }
 
 /**
