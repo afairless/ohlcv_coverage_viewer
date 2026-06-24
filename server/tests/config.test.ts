@@ -202,39 +202,41 @@ describe("getLogDir", () => {
 
 		const dir = getLogDir();
 		expect(dir).toBe(
-path.resolve(os.homedir(), ".local", "share", "coverage-explorer", "logs"),
+			path.resolve(
+				os.homedir(),
+				".local",
+				"share",
+				"coverage-explorer",
+				"logs",
+			),
 		);
 	});
 
 	it("returns config value when logDir is set in config", () => {
-		const tempConfig = path.resolve(
-__dirname,
-"fixtures/_temp_logdir.json",
-		);
+		const tempConfig = path.resolve(__dirname, "fixtures/_temp_logdir.json");
 		try {
-fs.writeFileSync(
-tempConfig,
-JSON.stringify({
-ohlcvGapOutputDir: "server/tests/fixtures",
-categoriesParquet:
-"server/tests/fixtures/tiny_24w_summary.parquet",
-logDir: "/custom/log/path",
-host: "127.0.0.1",
-port: 3001,
-}),
-);
+			fs.writeFileSync(
+				tempConfig,
+				JSON.stringify({
+					ohlcvGapOutputDir: "server/tests/fixtures",
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
+					logDir: "/custom/log/path",
+					host: "127.0.0.1",
+					port: 3001,
+				}),
+			);
 
-process.env["CONFIG_PATH"] = tempConfig;
-reloadConfig();
+			process.env["CONFIG_PATH"] = tempConfig;
+			reloadConfig();
 
-const dir = getLogDir();
-expect(dir).toBe("/custom/log/path");
+			const dir = getLogDir();
+			expect(dir).toBe("/custom/log/path");
 		} finally {
-try {
-fs.unlinkSync(tempConfig);
-} catch {
-// ignore cleanup errors
-}
+			try {
+				fs.unlinkSync(tempConfig);
+			} catch {
+				// ignore cleanup errors
+			}
 		}
 	});
 
@@ -245,7 +247,13 @@ fs.unlinkSync(tempConfig);
 
 		const dir = getLogDir();
 		expect(dir).toBe(
-		path.resolve(os.homedir(), ".local", "share", "coverage-explorer", "logs"),
+			path.resolve(
+				os.homedir(),
+				".local",
+				"share",
+				"coverage-explorer",
+				"logs",
+			),
 		);
 	});
 });
@@ -265,12 +273,8 @@ describe("multi-dataset config", () => {
 			fs.writeFileSync(
 				tempConfig,
 				JSON.stringify({
-					ohlcvGapOutputDir: [
-						"server/tests/fixtures",
-						"demo-data",
-					],
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					ohlcvGapOutputDir: ["server/tests/fixtures", "demo-data"],
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					host: "127.0.0.1",
 					port: 3001,
 				}),
@@ -281,7 +285,7 @@ describe("multi-dataset config", () => {
 
 			const cfg = getServerConfig();
 			expect(Array.isArray(cfg.ohlcvGapOutputDir)).toBe(true);
-			expect((cfg.ohlcvGapOutputDir as string[])).toHaveLength(2);
+			expect(cfg.ohlcvGapOutputDir as string[]).toHaveLength(2);
 
 			const paths = getDatasetPaths();
 			expect(paths).toHaveLength(2);
@@ -305,12 +309,8 @@ describe("multi-dataset config", () => {
 			fs.writeFileSync(
 				tempConfig,
 				JSON.stringify({
-					ohlcvGapOutputDir: [
-						"server/tests/fixtures",
-						"nonexistent_dir",
-					],
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					ohlcvGapOutputDir: ["server/tests/fixtures", "nonexistent_dir"],
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					host: "127.0.0.1",
 					port: 3001,
 				}),
@@ -340,12 +340,8 @@ describe("multi-dataset config", () => {
 			fs.writeFileSync(
 				tempConfig,
 				JSON.stringify({
-					ohlcvGapOutputDir: [
-						"server/tests/fixtures",
-						"server/tests/fixtures",
-					],
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					ohlcvGapOutputDir: ["server/tests/fixtures", "server/tests/fixtures"],
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					host: "127.0.0.1",
 					port: 3001,
 				}),
@@ -393,12 +389,8 @@ describe("multi-dataset config", () => {
 			fs.writeFileSync(
 				tempConfig,
 				JSON.stringify({
-					ohlcvGapOutputDir: [
-						"nonexistent/a",
-						"nonexistent/b",
-					],
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					ohlcvGapOutputDir: ["nonexistent/a", "nonexistent/b"],
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					host: "127.0.0.1",
 					port: 3001,
 				}),
@@ -427,12 +419,8 @@ describe("multi-dataset config", () => {
 			fs.writeFileSync(
 				tempConfig,
 				JSON.stringify({
-					ohlcvGapOutputDir: [
-						"demo-data",
-						"server/tests/fixtures",
-					],
-					categoriesParquet:
-						"server/tests/fixtures/tiny_24w_summary.parquet",
+					ohlcvGapOutputDir: ["demo-data", "server/tests/fixtures"],
+					categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 					host: "127.0.0.1",
 					port: 3001,
 				}),

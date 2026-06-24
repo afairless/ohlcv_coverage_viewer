@@ -1,20 +1,48 @@
+import { writeLogLine } from "./fileLogger";
+
 export type LogLevel = "info" | "warn" | "error" | "debug";
 
 const LOG_LEVELS: Record<LogLevel, number> = {
-  debug: 0,
-  info: 1,
-  warn: 2,
-  error: 3,
+	debug: 0,
+	info: 1,
+	warn: 2,
+	error: 3,
+};
+
+const FILE_LOG_LEVELS: Record<LogLevel, number> = {
+	debug: 0,
+	info: 1,
+	warn: 2,
+	error: 3,
 };
 
 function currentLevel(): number {
-  const raw = (process.env["LOG_LEVEL"] ?? "debug").toLowerCase();
-  const env = raw as LogLevel;
-  return LOG_LEVELS[env] ?? 0;
+	const raw = (process.env["LOG_LEVEL"] ?? "debug").toLowerCase();
+	const env = raw as LogLevel;
+	return LOG_LEVELS[env] ?? 0;
 }
 
 function shouldLog(level: LogLevel): boolean {
-  return LOG_LEVELS[level] >= currentLevel();
+	return LOG_LEVELS[level] >= currentLevel();
+}
+
+/**
+ * Format an ISO 8601 timestamp (UTC) for log lines.
+ * Example: "2026-06-24T14:30:01Z"
+ */
+function timestampISO(): string {
+	return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+}
+
+/**
+ * Returns true if the given level should be written to the log file,
+ * based on the LOG_FILE_LEVEL env var (default: "debug").
+ */
+function fileShouldLog(level: LogLevel): boolean {
+	const raw = (process.env["LOG_FILE_LEVEL"] ?? "debug").toLowerCase();
+	const env = raw as LogLevel;
+	const threshold = FILE_LOG_LEVELS[env] ?? 0;
+	return FILE_LOG_LEVELS[level] >= threshold;
 }
 
 /**
@@ -22,12 +50,12 @@ function shouldLog(level: LogLevel): boolean {
  * Values are quoted only when they contain spaces or special characters.
  */
 function fmt(kv: Record<string, unknown>): string {
-  return Object.entries(kv)
-    .map(([k, v]) => {
-      const s = v === null ? "null" : v === undefined ? "" : String(v);
-      return /[\s"\\=]/.test(s) ? `${k}="${s}"` : `${k}=${s}`;
-    })
-    .join(" ");
+	return Object.entries(kv)
+		.map(([k, v]) => {
+			const s = v === null ? "null" : v === undefined ? "" : String(v);
+			return /[\s"\\=]/.test(s) ? `${k}="${s}"` : `${k}=${s}`;
+		})
+		.join(" ");
 }
 
 /**
@@ -41,26 +69,30 @@ function fmt(kv: Record<string, unknown>): string {
  *   -> "[error] query fn=queryGapStats file=/path/to/x.parquet err="file not found""
  */
 export function log(
-  level: LogLevel,
-  component: string,
-  kv: Record<string, unknown>,
+	level: LogLevel,
+	component: string,
+	kv: Record<string, unknown>,
 ): void {
-  if (!shouldLog(level)) return;
+	if (!shouldLog(level)) return;
 
-  const line = `[${level}] ${component} ${fmt(kv)}`;
-  switch (level) {
-    case "error":
-      console.error(line);
-      break;
-    case "warn":
-      console.warn(line);
-      break;
-    case "debug":
-    case "info":
-    default:
-      console.log(line);
-      break;
-  }
+	const line = `${timestampISO()} [${level}] ${component} ${fmt(kv)}`;
+	switch (level) {
+		case "error":
+			console.error(line);
+			break;
+		case "warn":
+			console.warn(line);
+			break;
+		case "debug":
+		case "info":
+		default:
+			console.log(line);
+			break;
+	}
+
+	if (fileShouldLog(level)) {
+		writeLogLine(line);
+	}
 }
 
 /**
@@ -75,14 +107,14 @@ export function log(
  * Output: "[info] query fn=querySymbolSummary duration=342ms rows=7167"
  */
 export function logTimer(
-  level: LogLevel,
-  component: string,
-  kv: Record<string, unknown>,
+	level: LogLevel,
+	component: string,
+	kv: Record<string, unknown>,
 ): (extra?: Record<string, unknown>) => void {
-  if (!shouldLog(level)) return () => {};
-  const start = Date.now();
-  return (extra?: Record<string, unknown>) => {
-    const elapsed = Date.now() - start;
-    log(level, component, { ...kv, ...extra, duration: `${elapsed}ms` });
-  };
+	if (!shouldLog(level)) return () => {};
+	const start = Date.now();
+	return (extra?: Record<string, unknown>) => {
+		const elapsed = Date.now() - start;
+		log(level, component, { ...kv, ...extra, duration: `${elapsed}ms` });
+	};
 }

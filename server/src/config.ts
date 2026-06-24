@@ -202,9 +202,7 @@ function loadConfig(): void {
 				? String(parsed["demoDataDir"])
 				: undefined,
 		logDir:
-			parsed["logDir"] !== undefined
-				? String(parsed["logDir"])
-				: undefined,
+			parsed["logDir"] !== undefined ? String(parsed["logDir"]) : undefined,
 		host: String(parsed["host"]),
 		port: Number(parsed["port"]),
 	};
@@ -264,7 +262,10 @@ export function getDatasetDir(name: string): string | null {
  */
 export function prePath(pre: string, table: string): string {
 	ensureLoaded();
-	const dir = _datasetPaths.length > 0 ? _datasetPaths[0].path : resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
+	const dir =
+		_datasetPaths.length > 0
+			? _datasetPaths[0].path
+			: resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
 	return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
 }
 
@@ -274,7 +275,10 @@ export function prePath(pre: string, table: string): string {
  */
 export function postPath(post: string, table: string): string {
 	ensureLoaded();
-	const dir = _datasetPaths.length > 0 ? _datasetPaths[0].path : resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
+	const dir =
+		_datasetPaths.length > 0
+			? _datasetPaths[0].path
+			: resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
 	return resolve(dir, `offset_${post}`, `${table}.parquet`);
 }
 

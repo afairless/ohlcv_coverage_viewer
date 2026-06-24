@@ -80,9 +80,7 @@ export function writeLogLine(line: string): void {
 			appendFileSync(filePath, `${header}\n`, "utf-8");
 		} catch (err: unknown) {
 			const msg = err instanceof Error ? err.message : String(err);
-			console.warn(
-				`${ts} [warn] file-logger write-error error=${msg}`,
-			);
+			console.warn(`${ts} [warn] file-logger write-error error=${msg}`);
 		}
 		_lastDay = currentDay;
 	}

@@ -1,7 +1,13 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { mkdtempSync, writeFileSync, rmSync } from "fs";
 import { resolve } from "path";
-import { query, timedQuery, prePath, postPath, categoriesParquetPath } from "../src/db";
+import {
+	query,
+	timedQuery,
+	prePath,
+	postPath,
+	categoriesParquetPath,
+} from "../src/db";
 import { reloadConfig } from "../src/config";
 import { reloadStartupSource } from "../src/startupSource";
 
@@ -99,7 +105,12 @@ describe("db helpers", () => {
 			reloadConfig();
 			reloadStartupSource();
 
-			const p = prePath("24w", "ohlcv_prop_days_present_df", undefined, "fixtures");
+			const p = prePath(
+				"24w",
+				"ohlcv_prop_days_present_df",
+				undefined,
+				"fixtures",
+			);
 			expect(p).toContain("offset_-24w/ohlcv_prop_days_present_df.parquet");
 			expect(p).toContain("fixtures");
 		});
@@ -109,7 +120,12 @@ describe("db helpers", () => {
 			reloadConfig();
 			reloadStartupSource();
 
-			const p = postPath("1d", "ohlcv_present_by_date_df", undefined, "fixtures");
+			const p = postPath(
+				"1d",
+				"ohlcv_present_by_date_df",
+				undefined,
+				"fixtures",
+			);
 			expect(p).toContain("offset_1d/ohlcv_present_by_date_df.parquet");
 			expect(p).toContain("fixtures");
 		});
@@ -119,7 +135,12 @@ describe("db helpers", () => {
 			reloadConfig();
 			reloadStartupSource();
 
-			const p = prePath("24w", "ohlcv_prop_days_present_df", undefined, "fixtures");
+			const p = prePath(
+				"24w",
+				"ohlcv_prop_days_present_df",
+				undefined,
+				"fixtures",
+			);
 			expect(p).toContain("fixtures");
 		});
 
@@ -128,7 +149,12 @@ describe("db helpers", () => {
 			reloadConfig();
 			reloadStartupSource();
 
-			const p = prePath("24w", "ohlcv_prop_days_present_df", undefined, "nonexistent");
+			const p = prePath(
+				"24w",
+				"ohlcv_prop_days_present_df",
+				undefined,
+				"nonexistent",
+			);
 			// Should fall back to activeDir since invalid dataset
 			expect(p).toContain("offset_-24w");
 			expect(typeof p).toBe("string");
@@ -136,16 +162,12 @@ describe("db helpers", () => {
 
 		it("prePath with baseDir still takes priority over dataset", () => {
 			const p = prePath("24w", "table", "/custom/base", "fixtures");
-			expect(p).toBe(
-				resolve("/custom/base", "offset_-24w/table.parquet"),
-			);
+			expect(p).toBe(resolve("/custom/base", "offset_-24w/table.parquet"));
 		});
 
 		it("postPath with baseDir still takes priority over dataset", () => {
 			const p = postPath("1d", "table", "/custom/base", "fixtures");
-			expect(p).toBe(
-				resolve("/custom/base", "offset_1d/table.parquet"),
-			);
+			expect(p).toBe(resolve("/custom/base", "offset_1d/table.parquet"));
 		});
 	});
 });
@@ -173,9 +195,14 @@ describe("timedQuery()", () => {
 			lines.push(msg);
 		});
 
-		await timedQuery<{ a: number }>(`SELECT 1::int AS a UNION ALL SELECT 2`, "testRows");
+		await timedQuery<{ a: number }>(
+			`SELECT 1::int AS a UNION ALL SELECT 2`,
+			"testRows",
+		);
 		expect(lines).toHaveLength(1);
-		expect(lines[0]).toMatch(/^\[info\] query label=testRows rows=2 duration=\d+ms$/);
+		expect(lines[0]).toMatch(
+			/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z \[info\] query label=testRows rows=2 duration=\d+ms$/,
+		);
 	});
 
 	it("logs error and re-throws on SQL failure", async () => {

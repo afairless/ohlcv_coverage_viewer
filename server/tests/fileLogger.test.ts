@@ -54,9 +54,7 @@ describe("fileLogger", () => {
 		const lines = content.trim().split("\n");
 
 		// First line should be the rotation header, next lines are the messages
-		const msgLines = lines.filter(
-			(l) => !l.includes("file-logger rotation"),
-		);
+		const msgLines = lines.filter((l) => !l.includes("file-logger rotation"));
 		expect(msgLines).toHaveLength(2);
 		expect(msgLines[0]).toContain("line one");
 		expect(msgLines[1]).toContain("line two");
@@ -133,9 +131,7 @@ describe("fileLogger", () => {
 		const lines = content.trim().split("\n");
 
 		// First line should be the rotation header
-		const headerLines = lines.filter((l) =>
-			l.includes("file-logger rotation"),
-		);
+		const headerLines = lines.filter((l) => l.includes("file-logger rotation"));
 		expect(headerLines.length).toBeGreaterThanOrEqual(1);
 		expect(headerLines[0]).toContain(`new-file=server-${today}.log`);
 	});
