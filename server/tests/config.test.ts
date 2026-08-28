@@ -2,6 +2,53 @@ import { describe, it, expect, afterEach } from "vitest";
 import path from "path";
 import fs from "fs";
 import os from "os";
+
+// ---------------------------------------------------------------------------
+// Parent-directory dataset discovery helpers
+// ---------------------------------------------------------------------------
+
+function makeDatasetDir(parentDir: string, name: string, offsets: string[]): string {
+	const dir = path.join(parentDir, name);
+	for (const offset of offsets) {
+		fs.mkdirSync(path.join(dir, offset), { recursive: true });
+	}
+	return dir;
+}
+
+/**
+ * Creates a temp dir containing an (initially empty) parent dir plus a config
+ * file whose `ohlcvGapOutputDir` points at that parent. Returns the paths.
+ */
+function createParentFixture(): {
+	tmpDir: string;
+	parentDir: string;
+	configPath: string;
+} {
+	const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-parent-"));
+	const parentDir = path.join(tmpDir, "parent");
+	fs.mkdirSync(parentDir, { recursive: true });
+	const config = {
+		ohlcvGapOutputDir: parentDir,
+		categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
+		host: "127.0.0.1",
+		port: 3001,
+	};
+	const configPath = path.join(tmpDir, "server.config.json");
+	fs.writeFileSync(configPath, JSON.stringify(config));
+	return { tmpDir, parentDir, configPath };
+}
+
+function writeConfig(entries: string | string[], tmpDir: string): string {
+	const config = {
+		ohlcvGapOutputDir: entries,
+		categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
+		host: "127.0.0.1",
+		port: 3001,
+	};
+	const configPath = path.join(tmpDir, "server.config.json");
+	fs.writeFileSync(configPath, JSON.stringify(config));
+	return configPath;
+}
 import {
 	reloadConfig,
 	prePath,
@@ -449,5 +496,197 @@ describe("multi-dataset config", () => {
 		const paths = getDatasetPaths();
 		expect(paths).toHaveLength(1);
 		expect(paths[0].name).toBe("fixtures");
+	});
+});
+
+describe("parent-directory dataset discovery", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+	});
+
+	it("discovers immediate children sorted by name", () => {
+		const { tmpDir, parentDir, configPath } = createParentFixture();
+		try {
+			makeDatasetDir(parentDir, "dataset_b", ["offset_-1w", "offset_2d"]);
+			makeDatasetDir(parentDir, "dataset_a", ["offset_1d"]);
+
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+
+			const paths = getDatasetPaths();
+			expect(paths).toHaveLength(2);
+			expect(paths.map((p) => p.name)).toEqual(["dataset_a", "dataset_b"]);
+			expect(paths[0].path).toBe(path.join(parentDir, "dataset_a"));
+			expect(paths[1].path).toBe(path.join(parentDir, "dataset_b"));
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("filters out children without offset_* subdirs and stray files", () => {
+		const { tmpDir, parentDir, configPath } = createParentFixture();
+		try {
+			makeDatasetDir(parentDir, "valid", ["offset_1d"]);
+			makeDatasetDir(parentDir, "notes_archive", []); // dir without offsets
+			// Deeper nesting (parent/group/scans_x/offset_*) must NOT be discovered.
+			makeDatasetDir(parentDir, "group", []);
+			makeDatasetDir(path.join(parentDir, "group"), "scans_x", ["offset_1d"]);
+			// Stray files at parent level (including one named like an offset dir).
+			fs.writeFileSync(path.join(parentDir, "stray.txt"), "not a dataset");
+			fs.writeFileSync(path.join(parentDir, "offset_1d"), "a file, not a dir");
+
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+
+			const paths = getDatasetPaths();
+			expect(paths).toHaveLength(1);
+			expect(paths[0].name).toBe("valid");
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("skips an entry that resolves to a regular file", () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-file-"));
+		try {
+			const fileEntry = path.join(tmpDir, "not-a-dir");
+			fs.writeFileSync(fileEntry, "file content");
+
+			process.env["CONFIG_PATH"] = writeConfig(fileEntry, tmpDir);
+			expect(() => reloadConfig()).not.toThrow();
+			const paths = getDatasetPaths();
+			expect(paths).toHaveLength(0);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("unions parent children with explicit scan dirs and dedupes names", () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-mixed-"));
+		try {
+			const parentDir = path.join(tmpDir, "parent");
+			const outDir = path.join(tmpDir, "other");
+			fs.mkdirSync(parentDir, { recursive: true });
+			fs.mkdirSync(outDir, { recursive: true });
+
+			makeDatasetDir(parentDir, "from_parent", ["offset_1d"]);
+			makeDatasetDir(parentDir, "dup_name", ["offset_1d"]);
+			const dupOut = makeDatasetDir(outDir, "dup_name", ["offset_2d"]);
+			makeDatasetDir(outDir, "explicit", ["offset_4w"]);
+
+			process.env["CONFIG_PATH"] = writeConfig([parentDir, outDir], tmpDir);
+			reloadConfig();
+
+			const paths = getDatasetPaths();
+			// expanded = [dup_name (parent, sorted first), from_parent (parent),
+			//             dup_name (out), explicit (out)];
+			// dedupe keeps the first occurrence of dup_name (from the parent).
+			expect(paths.map((p) => p.name)).toEqual([
+				"dup_name",
+				"from_parent",
+				"explicit",
+			]);
+			const dup = paths.find((p) => p.name === "dup_name");
+			expect(dup).toBeDefined();
+			if (dup) {
+				expect(dup.path).toBe(path.join(parentDir, "dup_name"));
+				expect(dup.path).not.toBe(dupOut);
+			}
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("returns an empty dataset list for a missing parent", () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-missing-"));
+		try {
+			const missing = path.join(tmpDir, "no-such-parent");
+			process.env["CONFIG_PATH"] = writeConfig(missing, tmpDir);
+			reloadConfig();
+
+			expect(getDatasetPaths()).toHaveLength(0);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("returns an empty dataset list for an empty parent", () => {
+		const { tmpDir, configPath } = createParentFixture();
+		try {
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+
+			expect(getDatasetPaths()).toHaveLength(0);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("treats an entry directly containing offset_* dirs as a single dataset", () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-scan-"));
+		try {
+			const scanRoot = makeDatasetDir(tmpDir, "scan_root", ["offset_-1w", "offset_1d"]);
+			process.env["CONFIG_PATH"] = writeConfig(scanRoot, tmpDir);
+			reloadConfig();
+
+			const paths = getDatasetPaths();
+			expect(paths).toHaveLength(1);
+			expect(paths[0].name).toBe("scan_root");
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("prePath/postPath resolve against the first discovered child", () => {
+		const { tmpDir, parentDir, configPath } = createParentFixture();
+		try {
+			makeDatasetDir(parentDir, "child_b", ["offset_-1w", "offset_1d"]);
+			makeDatasetDir(parentDir, "child_a", ["offset_-24w", "offset_1d"]);
+
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+
+			// First discovered (sorted) dataset is child_a.
+			expect(prePath("24w", "ohlcv_prop_days_present_df")).toBe(
+				path.join(
+					parentDir,
+					"child_a",
+					"offset_-24w",
+					"ohlcv_prop_days_present_df.parquet",
+				),
+			);
+			expect(postPath("1d", "ohlcv_present_by_date_df")).toBe(
+				path.join(
+					parentDir,
+					"child_a",
+					"offset_1d",
+					"ohlcv_present_by_date_df.parquet",
+				),
+			);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+
+	it("returns the same ordering across reloadConfig", () => {
+		const { tmpDir, parentDir, configPath } = createParentFixture();
+		try {
+			makeDatasetDir(parentDir, "zeta", ["offset_1d"]);
+			makeDatasetDir(parentDir, "alpha", ["offset_1d"]);
+			makeDatasetDir(parentDir, "mid", ["offset_1d"]);
+
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			const first = getDatasetPaths().map((p) => p.name);
+
+			reloadConfig();
+			const second = getDatasetPaths().map((p) => p.name);
+
+			expect(first).toEqual(["alpha", "mid", "zeta"]);
+			expect(second).toEqual(first);
+		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
 	});
 });

@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from "fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "fs";
 import { resolve, dirname, basename } from "path";
 import { homedir } from "os";
 
@@ -155,26 +155,23 @@ function loadConfig(): void {
 		? (parsed["ohlcvGapOutputDir"] as string[])
 		: [String(parsed["ohlcvGapOutputDir"])];
 
+	const expanded: { name: string; path: string }[] = [];
+	for (const dir of rawDirs) {
+		expanded.push(...expandDatasetEntry(root, dir));
+	}
+
+	// Dedupe by base name across the concatenated expansion results.
 	const seenNames = new Set<string>();
 	const validatedPaths: { name: string; path: string }[] = [];
-
-	for (const dir of rawDirs) {
-		const resolvedPath = resolve(root, dir);
-		if (!existsSync(resolvedPath)) {
+	for (const ds of expanded) {
+		if (seenNames.has(ds.name)) {
 			console.warn(
-				`Config path "ohlcvGapOutputDir" entry "${dir}" resolved to "${resolvedPath}" — not found. Will skip this dataset.`,
+				`Duplicate dataset name "${ds.name}" from path "${ds.path}" — skipping.`,
 			);
 			continue;
 		}
-		const name = basename(resolvedPath);
-		if (seenNames.has(name)) {
-			console.warn(
-				`Duplicate dataset name "${name}" from path "${dir}" — skipping.`,
-			);
-			continue;
-		}
-		seenNames.add(name);
-		validatedPaths.push({ name, path: resolvedPath });
+		seenNames.add(ds.name);
+		validatedPaths.push(ds);
 	}
 
 	_datasetPaths = validatedPaths;
@@ -214,6 +211,66 @@ function ensureLoaded(): void {
 	if (!_config) {
 		loadConfig();
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Dataset discovery
+// ---------------------------------------------------------------------------
+
+/**
+ * Expands a single `ohlcvGapOutputDir` config entry into dataset directories.
+ *
+ * Auto-detect: if the entry itself directly contains `offset_*` subdirectories
+ * it is a scan directory and becomes a single dataset (existing behavior).
+ * Otherwise it is treated as a parent directory: each immediate subdirectory
+ * that directly contains an `offset_*` subdirectory becomes a dataset (one
+ * level only, no deeper nesting), sorted by name for deterministic ordering.
+ *
+ * Entries that do not exist on disk, or resolve to a regular file, are skipped
+ * with a warning. The isDirectory guard prevents a `readdir` ENOTDIR crash
+ * when a config typo points at a file instead of a directory.
+ */
+function expandDatasetEntry(
+	root: string,
+	entry: string,
+): { name: string; path: string }[] {
+	const resolvedPath = resolve(root, entry);
+	if (!existsSync(resolvedPath) || !statSync(resolvedPath).isDirectory()) {
+		console.warn(
+			`Config path "ohlcvGapOutputDir" entry "${entry}" resolved to "${resolvedPath}" — not found on disk, or is a file. Will skip this dataset.`,
+		);
+		return [];
+	}
+
+	if (containsOffsetDir(resolvedPath)) {
+		// Scan directory — existing single-dataset behavior.
+		return [{ name: basename(resolvedPath), path: resolvedPath }];
+	}
+
+	// Parent directory — discover valid dataset children exactly one level deep.
+	const result: { name: string; path: string }[] = [];
+	for (const child of readdirSync(resolvedPath, { withFileTypes: true })) {
+		if (!child.isDirectory()) continue;
+		const childPath = resolve(resolvedPath, child.name);
+		if (containsOffsetDir(childPath)) {
+			result.push({ name: child.name, path: childPath });
+		}
+	}
+	result.sort((a, b) => a.name.localeCompare(b.name));
+	return result;
+}
+
+/**
+ * Returns true if `dir` directly contains at least one subdirectory whose
+ * name starts with "offset_".
+ */
+function containsOffsetDir(dir: string): boolean {
+	for (const child of readdirSync(dir, { withFileTypes: true })) {
+		if (child.isDirectory() && child.name.startsWith("offset_")) {
+			return true;
+		}
+	}
+	return false;
 }
 
 // ---------------------------------------------------------------------------
@@ -265,7 +322,11 @@ export function prePath(pre: string, table: string): string {
 	const dir =
 		_datasetPaths.length > 0
 			? _datasetPaths[0].path
-			: resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
+			: // Pre-existing fallback quirk (kept): with an array config where no
+			  // dataset validated, String(array) yields "path1,path2" which
+			  // resolves to a nonexistent path. Harmless in practice — callers
+			  // treat missing parquet files as empty data.
+			  resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
 	return resolve(dir, `offset_-${pre}`, `${table}.parquet`);
 }
 
@@ -278,7 +339,8 @@ export function postPath(post: string, table: string): string {
 	const dir =
 		_datasetPaths.length > 0
 			? _datasetPaths[0].path
-			: resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
+			: // Pre-existing fallback quirk (kept): see prePath() above.
+			  resolve(_configBaseDir, String(_config!.ohlcvGapOutputDir));
 	return resolve(dir, `offset_${post}`, `${table}.parquet`);
 }
 
