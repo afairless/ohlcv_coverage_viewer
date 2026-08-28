@@ -13,8 +13,8 @@
  * Invoked before dev/build/test via package.json scripts.
  */
 
-import { readFileSync, readdirSync, existsSync, writeFileSync } from "fs";
-import { resolve, dirname } from "path";
+import { readFileSync, readdirSync, existsSync, writeFileSync, statSync } from "fs";
+import { resolve, dirname, basename } from "path";
 import { fileURLToPath } from "url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -94,7 +94,14 @@ function loadConfig(root) {
 	const configPath = getConfigPath(root);
 	const raw = readFileSync(configPath, "utf-8");
 	const cleaned = stripJsoncComments(raw);
-	return JSON.parse(cleaned);
+	try {
+		return JSON.parse(cleaned);
+	} catch (err) {
+		throw new Error(
+			`Failed to parse config file "${configPath}": ` +
+				(err instanceof Error ? err.message : String(err)),
+		);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -134,6 +141,61 @@ function scanWindows(outputDir) {
 	post.sort(sortByNum);
 
 	return { pre, post };
+}
+
+/**
+ * Returns true if `dir` directly contains at least one subdirectory whose
+ * name starts with "offset_". Mirrors config.ts's containsOffsetDir().
+ * @param {string} dir
+ */
+function containsOffsetDir(dir) {
+	for (const child of readdirSync(dir, { withFileTypes: true })) {
+		if (child.isDirectory() && child.name.startsWith("offset_")) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Expands one ohlcvGapOutputDir entry into the dataset directories it
+ * represents — mirrors expandDatasetEntry() in server/src/config.ts.
+ *
+ * Auto-detect: if the entry directly contains offset_* subdirectories it is
+ * a scan directory (single dataset). Otherwise it is a parent: each immediate
+ * subdirectory directly containing offset_* is a dataset (one level only).
+ * The union is then scanned for windows.
+ *
+ * Entries that don't exist on disk, or resolve to a regular file, are skipped
+ * with a warning (keeps a config typo from crashing readdir with ENOTDIR).
+ * @param {string} root
+ * @param {string} entry
+ * @returns {string[]} resolved dataset directory paths
+ */
+function expandDatasetEntry(root, entry) {
+	const resolved = resolve(root, entry);
+	if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
+		console.warn(
+			`Config path "ohlcvGapOutputDir" entry "${entry}" resolved to "${resolved}" — not found on disk, or is a file. Will skip.`,
+		);
+		return [];
+	}
+
+	if (containsOffsetDir(resolved)) {
+		return [resolved];
+	}
+
+	/** @type {string[]} */
+	const result = [];
+	for (const child of readdirSync(resolved, { withFileTypes: true })) {
+		if (!child.isDirectory()) continue;
+		const childPath = resolve(resolved, child.name);
+		if (containsOffsetDir(childPath)) {
+			result.push(childPath);
+		}
+	}
+	result.sort((a, b) => basename(a).localeCompare(basename(b)));
+	return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -197,13 +259,14 @@ function main() {
 		? config.ohlcvGapOutputDir
 		: [config.ohlcvGapOutputDir];
 
-	// Scan all real datasets and union their windows
+	// Expand each entry (scan dir vs parent) to dataset directories, then
+	// scan them all and union their windows.
 	/** @type {{ pre: string[], post: string[] }} */
 	let windows = { pre: [], post: [] };
 	for (const dir of realDirs) {
-		const resolved = resolve(root, dir);
-		const dirWindows = scanWindows(resolved);
-		windows = unionWindows(windows, dirWindows);
+		for (const datasetDir of expandDatasetEntry(root, dir)) {
+			windows = unionWindows(windows, scanWindows(datasetDir));
+		}
 	}
 
 	// Also scan demo data and union it in

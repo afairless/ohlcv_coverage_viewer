@@ -2,6 +2,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import path from "path";
 import fs from "fs";
 import os from "os";
+import { execFileSync } from "child_process";
 
 // ---------------------------------------------------------------------------
 // Parent-directory dataset discovery helpers
@@ -38,9 +39,10 @@ function createParentFixture(): {
 	return { tmpDir, parentDir, configPath };
 }
 
-function writeConfig(entries: string | string[], tmpDir: string): string {
+function writeConfig(entries: string | string[], tmpDir: string, demoDataDir?: string): string {
 	const config = {
 		ohlcvGapOutputDir: entries,
+		demoDataDir,
 		categoriesParquet: "server/tests/fixtures/tiny_24w_summary.parquet",
 		host: "127.0.0.1",
 		port: 3001,
@@ -686,6 +688,126 @@ describe("parent-directory dataset discovery", () => {
 			expect(first).toEqual(["alpha", "mid", "zeta"]);
 			expect(second).toEqual(first);
 		} finally {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("generate-window-types pinning", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+	});
+
+	const GENERATE_SCRIPT = path.resolve(
+		__dirname,
+		"../../scripts/generate-window-types.mjs",
+	);
+
+	function sortOffsets(a: string, b: string): number {
+		const numA = parseInt(a.match(/^\d+/)?.[0] ?? "0", 10);
+		const numB = parseInt(b.match(/^\d+/)?.[0] ?? "0", 10);
+		if (numA !== numB) return numA - numB;
+		return a.localeCompare(b);
+	}
+
+	/** Union of offset_* dirs across the config.ts-discovered datasets. */
+	function offsetsFromDatasets(
+		datasets: { name: string; path: string }[],
+	): { pre: string[]; post: string[] } {
+		const preSet = new Set<string>();
+		const postSet = new Set<string>();
+		for (const ds of datasets) {
+			for (const entry of fs.readdirSync(ds.path, { withFileTypes: true })) {
+				if (!entry.isDirectory()) continue;
+				if (entry.name.startsWith("offset_-")) {
+					preSet.add(entry.name.slice("offset_-".length));
+				} else if (entry.name.startsWith("offset_")) {
+					postSet.add(entry.name.slice("offset_".length));
+				}
+			}
+		}
+		return {
+			pre: [...preSet].sort(sortOffsets),
+			post: [...postSet].sort(sortOffsets),
+		};
+	}
+
+	function parseOffsetsFromGenerated(content: string): {
+		pre: string[];
+		post: string[];
+	} {
+		const preMatch = content.match(/PRE_OFFSETS = (\[.*?\])/s);
+		const postMatch = content.match(/POST_OFFSETS = (\[.*?\])/s);
+
+		function isStringArray(value: unknown): value is string[] {
+			return Array.isArray(value) && value.every((v) => typeof v === "string");
+		}
+
+		if (!preMatch || !postMatch) {
+			throw new Error(
+				"Could not parse PRE/POST_OFFSETS from generated windows file",
+			);
+		}
+		const rawPre: unknown = JSON.parse(preMatch[1]);
+		const rawPost: unknown = JSON.parse(postMatch[1]);
+		if (!isStringArray(rawPre) || !isStringArray(rawPost)) {
+			throw new Error(
+				"Invalid PRE/POST_OFFSETS in generated windows file",
+			);
+		}
+		return { pre: rawPre, post: rawPost };
+	}
+
+	it("pins the build script's parent expansion to config.ts discovery", () => {
+		const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cfg-pin-"));
+		const generatedPath = path.resolve(
+			getConfigBaseDir(),
+			"shared",
+			"windows.generated.ts",
+		);
+		const backup = fs.readFileSync(generatedPath, "utf-8");
+		try {
+			const parentDir = path.join(tmpDir, "parent");
+			fs.mkdirSync(parentDir, { recursive: true });
+			// Each child has a unique offset signature, so any dataset-list drift
+			// between the two expansions changes the emitted offset set.
+			makeDatasetDir(parentDir, "apple", ["offset_-1w", "offset_1d"]);
+			makeDatasetDir(parentDir, "banana", ["offset_-2w", "offset_2d"]);
+			makeDatasetDir(parentDir, "cherry", ["offset_-4w", "offset_4w"]);
+
+			// demoDataDir points at a nonexistent path so demo offsets stay out
+			// of the comparison.
+			process.env["CONFIG_PATH"] = writeConfig(
+				parentDir,
+				tmpDir,
+				path.join(tmpDir, "no-demo"),
+			);
+			reloadConfig();
+
+			// config.ts side: union of offsets across discovered datasets.
+			const expected = offsetsFromDatasets(getDatasetPaths());
+
+			// Build-script side: spawn the generator. Its findProjectRoot fixes
+			// output to the real shared/windows.generated.ts regardless of
+			// CONFIG_PATH, so back up + restore that file.
+			execFileSync(process.execPath, [GENERATE_SCRIPT], {
+				cwd: getConfigBaseDir(),
+				stdio: "pipe",
+			});
+
+			const actual = parseOffsetsFromGenerated(
+				fs.readFileSync(generatedPath, "utf-8"),
+			);
+
+			// Both sides must agree on the union AND the sort order.
+			expect(actual).toEqual({ pre: ["1w", "2w", "4w"], post: ["1d", "2d", "4w"] });
+			expect(actual).toEqual(expected);
+		} finally {
+			// Restore the tracked generated file and config state no matter what.
+			fs.writeFileSync(generatedPath, backup, "utf-8");
+			delete process.env["CONFIG_PATH"];
+			reloadConfig();
 			fs.rmSync(tmpDir, { recursive: true, force: true });
 		}
 	});
