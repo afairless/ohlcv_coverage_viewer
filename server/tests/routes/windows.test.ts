@@ -6,6 +6,11 @@ import { app } from "../../src/index";
 import { reloadConfig } from "../../src/config";
 import { reloadStartupSource } from "../../src/startupSource";
 import { clearWindowsCache } from "../../src/windows";
+import {
+	setupParentConfig,
+	setupFileEntryConfig,
+	teardownParentConfig,
+} from "../helpers/setupParentConfig";
 
 async function withWindowsFixture(fixtureDir: string, fn: () => Promise<void>) {
 	const tmpDir = mkdtempSync("/tmp/windows-route-");
@@ -145,6 +150,78 @@ describe("GET /api/windows", () => {
 			});
 		} finally {
 			rmSync(tmpDir, { recursive: true, force: true });
+		}
+	});
+});
+
+const categoriesParquet = resolve(
+	__dirname,
+	"../fixtures/tiny_24w_summary.parquet",
+);
+
+describe("GET /api/windows through parent config", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+		reloadStartupSource();
+		clearWindowsCache();
+	});
+
+	it("uses the default (first) child's windows when no dataset is given", async () => {
+		const { configPath, tmpDir } = setupParentConfig(categoriesParquet);
+		try {
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			reloadStartupSource();
+			clearWindowsCache();
+
+			const res = await request(app).get("/api/windows");
+			expect(res.status).toBe(200);
+			// No dataset param falls back to the active dir — the default,
+			// alphabetically-first child (dataset_a), pinning the default flip
+			// through a parent config.
+			expect(res.body.preOffsets).toEqual(["1w", "2w", "4w"]);
+			expect(res.body.postOffsets).toEqual(["1d"]);
+		} finally {
+			teardownParentConfig(tmpDir);
+		}
+	});
+
+	it("scopes windows to a requested child dataset", async () => {
+		const { configPath, tmpDir } = setupParentConfig(categoriesParquet);
+		try {
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			reloadStartupSource();
+			clearWindowsCache();
+
+			const res = await request(app)
+				.get("/api/windows")
+				.query({ dataset: "dataset_b" });
+			expect(res.status).toBe(200);
+			expect(res.body.preOffsets).toEqual(["2w", "4w", "8w"]);
+			expect(res.body.postOffsets).toEqual(["2d"]);
+		} finally {
+			teardownParentConfig(tmpDir);
+		}
+	});
+
+	it("returns empty windows for a file-entry config without crashing", async () => {
+		const { configPath, tmpDir } = setupFileEntryConfig(categoriesParquet);
+		try {
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			reloadStartupSource();
+			clearWindowsCache();
+
+			const res = await request(app).get("/api/windows");
+			expect(res.status).toBe(200);
+			expect(res.body.preOffsets).toEqual([]);
+			expect(res.body.postOffsets).toEqual([]);
+			expect(res.body.defaultPre).toBeNull();
+			expect(res.body.defaultPost).toBeNull();
+		} finally {
+			teardownParentConfig(tmpDir);
 		}
 	});
 });

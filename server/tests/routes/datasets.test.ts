@@ -1,6 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import request from "supertest";
+import { resolve } from "path";
 import { app } from "../../src/index";
+import { reloadConfig } from "../../src/config";
+import { reloadStartupSource } from "../../src/startupSource";
+import {
+	setupParentConfig,
+	setupFileEntryConfig,
+	teardownParentConfig,
+} from "../helpers/setupParentConfig";
 
 describe("GET /api/datasets", () => {
 	it("returns datasets array and a default", async () => {
@@ -36,6 +44,53 @@ describe("GET /api/datasets", () => {
 		}
 		if (res.body.default !== null) {
 			expect(typeof res.body.default).toBe("string");
+		}
+	});
+});
+
+const categoriesParquet = resolve(
+	__dirname,
+	"../fixtures/tiny_24w_summary.parquet",
+);
+
+describe("GET /api/datasets through parent config", () => {
+	afterEach(() => {
+		delete process.env["CONFIG_PATH"];
+		reloadConfig();
+		reloadStartupSource();
+	});
+
+	it("discovers parent children sorted and defaults to the first", async () => {
+		const { configPath, ds1, ds2, tmpDir } =
+			setupParentConfig(categoriesParquet);
+		try {
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			reloadStartupSource();
+
+			const res = await request(app).get("/api/datasets");
+			expect(res.status).toBe(200);
+			expect(res.body.datasets).toEqual(["dataset_a", "dataset_b"]);
+			expect(res.body.default).toBe(ds1.name);
+			expect(res.body.default).not.toBe(ds2.name);
+		} finally {
+			teardownParentConfig(tmpDir);
+		}
+	});
+
+	it("does not crash when an entry resolves to a regular file", async () => {
+		const { configPath, tmpDir } = setupFileEntryConfig(categoriesParquet);
+		try {
+			process.env["CONFIG_PATH"] = configPath;
+			reloadConfig();
+			reloadStartupSource();
+
+			const res = await request(app).get("/api/datasets");
+			expect(res.status).toBe(200);
+			expect(res.body.datasets).toEqual([]);
+			expect(res.body.default).toBeNull();
+		} finally {
+			teardownParentConfig(tmpDir);
 		}
 	});
 });
