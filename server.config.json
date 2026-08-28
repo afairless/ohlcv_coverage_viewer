@@ -1,14 +1,8 @@
 {
-  "ohlcvGapOutputDir": [
-    "../../trades_plots_data/OHLCV_gaps/scans_1781716464",
-    "../../trades_plots_data/OHLCV_gaps/scans_1781896705",
-    "../../trades_plots_data/OHLCV_gaps/earnings_1781717073",
-    "../../trades_plots_data/OHLCV_gaps/earnings_1781897307"
-  ],
+  "ohlcvGapOutputDir": "../../trades_plots_data/OHLCV_gaps/",
   "categoriesParquet": "../../2026-06-07_TI_scan_eda/output/symbol_industry_df.parquet",
   "host": "127.0.0.1",
   "port": 3001,
   "clientDistDir": "client/dist",
   "demoDataDir": "demo-data"
-  // "logDir": "/custom/path/to/logs"  // optional — defaults to $XDG_DATA_HOME/coverage-explorer/logs
 }

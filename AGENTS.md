@@ -96,13 +96,13 @@ See `docs/research/demo-data-plan.md` for the full specification. Key points:
 
 - **startupSource.ts** selects `"real"` / `"demo"` / `"none"` once at import time; iterates all configured datasets
 - **Both** `ohlcvGapOutputDir` and `categoriesParquet` paths are optional at startup — missing paths log warnings, don't crash
-- **ohlcvGapOutputDir** now accepts an array of directory paths for multi-dataset support; each becomes a named dataset by its base name
+- **ohlcvGapOutputDir** accepts a single path, an array, or a parent directory; each entry is auto-detected (scan dir vs one-level child discovery), and each dataset is identified by its base name
 - **25 demo symbols** (`f1`–`m7`), 5 offsets, 21 parquet files
 - **No runtime toggle** — data source is fixed for the server's lifetime
 
 ### Multi-dataset support
 
-- **Config:** `ohlcvGapOutputDir` accepts a single string or an array of strings. Each entry becomes a named dataset (base name = identifier).
+- **Config:** `ohlcvGapOutputDir` accepts a single path, an array, or a parent directory. Point at the shared parent (`../../trades_plots_data/OHLCV_gaps/`) and child directories directly containing `offset_*` become datasets automatically on startup; old single-path/array forms keep working.
 - **API:** `GET /api/datasets` returns available dataset names and default. All windowed endpoints accept `?dataset=` param.
 - **Frontend:** Dataset selector dropdown appears in the header when multiple datasets are configured. `selectedDataset` is stored in Zustand and persisted in the URL via `?dataset=`.
 - **Cache keys** include the dataset name (e.g., `symbol-summary:scans_2025:pre=24w&post=null`) to isolate data between datasets.
@@ -113,7 +113,7 @@ See `docs/research/demo-data-plan.md` for the full specification. Key points:
 | File | Purpose |
 |------|---------|
 | `server.config.json` | External config — data source paths, host, port, client dist dir |
-| `server/src/config.ts` | Config loader — marker-file root discovery, comment stripping, path validation |
+| `server/src/config.ts` | Config loader — marker-file root discovery, comment stripping, parent-directory dataset discovery |
 | `server/src/datasetUtils.ts` | `parseDataset()` — validates dataset query params against known datasets |
 | `server/src/startupSource.ts` | Data source selection (real/demo/none) at startup |
 | `server/src/windows.ts` | `discoverWindows()` — scans `offset_*` directories |

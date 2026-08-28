@@ -55,10 +55,7 @@ Full config with real data sources:
 
 ```json
 {
-  "ohlcvGapOutputDir": [
-    "../../trades_plots_data/OHLCV_gaps/scans_1781716464",
-    "../../trades_plots_data/OHLCV_gaps/earnings_1781717073"
-  ],
+  "ohlcvGapOutputDir": "../../trades_plots_data/OHLCV_gaps/",
   "categoriesParquet": "../../path/to/symbol_industry_df.parquet",
   "host": "127.0.0.1",
   "port": 3001,
@@ -79,9 +76,17 @@ CONFIG_PATH=/path/to/config.json npm run dev
 
 ### Dataset support
 
-`ohlcvGapOutputDir` accepts a single path or an array. Each entry becomes
-a named dataset (base name = identifier). When multiple datasets are
-configured, a dataset selector appears in the app header.
+`ohlcvGapOutputDir` accepts a single path, an array of paths, or a
+parent directory. Each entry is auto-detected: a directory directly
+containing `offset_*` subdirectories becomes one dataset (base name =
+identifier), while any other directory is treated as a parent whose
+immediate children directly containing `offset_*` each become a dataset
+(one level only, sorted by name). Point at the shared parent
+(`../../trades_plots_data/OHLCV_gaps/`) and new pipeline runs appear as
+new datasets on the next server restart — no config edits needed.
+The old explicit single-path and array forms keep working unchanged.
+When multiple datasets are configured, a dataset selector appears in
+the app header.
 
 ## UI overview
 

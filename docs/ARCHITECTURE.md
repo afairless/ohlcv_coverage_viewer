@@ -84,23 +84,22 @@ All parquet files are produced by an upstream data pipeline. The Express server 
 
 | Key | Purpose |
 |-----|---------|
-| `ohlcvGapOutputDir` | Directory path (or array of paths) for per-offset parquet tables |
+| `ohlcvGapOutputDir` | Directory path, array, or parent directory for per-offset parquet tables |
 | `categoriesParquet` | Path to the industry/sector classification parquet table |
 | `demoDataDir` | (Optional) Demo data directory; defaults to `"demo-data"` |
 | `host` | Express listen host (default `"127.0.0.1"`) |
 | `port` | Express listen port (default `3001`) |
 | `clientDistDir` | Production static build directory (default `"client/dist"`) |
 
-**Multi-dataset support:** `ohlcvGapOutputDir` now accepts either a single string (existing format, backward compatible) or an **array of strings** (new format). Each array entry points to a directory containing `offset_*` subdirectories. The directory base name becomes the dataset identifier, shown in a header dropdown on the frontend. Example:
+**Multi-dataset support / parent auto-discovery:** `ohlcvGapOutputDir` accepts a single path, an **array of paths**, or a **parent directory**. Each entry is auto-detected: a directory that directly contains `offset_*` subdirectories is a scan directory and becomes a single dataset (existing behavior); any other directory is treated as a parent whose immediate children that directly contain `offset_*` subdirectories each become a dataset (one level only, sorted by name for determinism). The directory base name becomes the dataset identifier, shown in a header dropdown on the frontend. Pointing at the shared parent means new pipeline runs appear as new datasets on the next server restart, with no config edits. Example (parent form — current `server.config.json`):
 
 ```json
 {
-  "ohlcvGapOutputDir": [
-    "../../trades_plots_data/OHLCV_gaps/scans_1781716464",
-    "../../trades_plots_data/OHLCV_gaps/earnings_1781717073"
-  ]
+  "ohlcvGapOutputDir": "../../trades_plots_data/OHLCV_gaps/"
 }
 ```
+
+Backward compatible: the old single-scan-dir and explicit array forms keep working unchanged (each entry auto-detects as one dataset).
 
 All paths in the config file are relative to the project root (`ohlcv_missing_viz/`). The `prePath()` and `postPath()` helpers in `server/src/db.ts` resolve against the active dataset's directory; `categoriesParquetPath` resolves against `categoriesParquet`. See `server/src/config.ts` for the loader implementation.
 

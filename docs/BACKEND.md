@@ -117,14 +117,14 @@ The config schema is:
 
 | Key | Example | Purpose |
 |-----|---------|--------|
-| `ohlcvGapOutputDir` | `"../../trades_plots_data/OHLCV_gaps/scans_..."` | Directory path (or array of paths) for offset parquet tables |
+| `ohlcvGapOutputDir` | `"../../trades_plots_data/OHLCV_gaps/"` | Parent directory (or single/array of scan dirs) for offset parquet tables — auto-discovers immediate children containing `offset_*` |
 | `categoriesParquet` | `"../../path/to/symbol_industry_df.parquet"` | Industry classification table |
 | `demoDataDir` | `"demo-data"` | (Optional) Demo data directory; defaults to `"demo-data"` |
 | `host` | `"127.0.0.1"` | Express listen host |
 | `port` | `3001` | Express listen port |
 | `clientDistDir` | `"client/dist"` | Production static build directory |
 
-**Multi-dataset support:** `ohlcvGapOutputDir` accepts either a single string (backward compatible) or an array of strings. Each entry becomes a named dataset (base name = dataset identifier).
+**Multi-dataset support / parent auto-discovery:** `ohlcvGapOutputDir` accepts a single path, an array of paths, or a parent directory. Each entry is auto-detected at startup: a directory directly containing `offset_*` subdirs becomes one dataset; otherwise the entry's immediate children that directly contain `offset_*` each become a dataset (one level only, sorted by name). Base names are the dataset identifiers. Pointing at the shared parent makes new pipeline runs appear on restart without config edits; the old single-path and array forms remain valid.
 
 **Auto-fallback:** All `ohlcvGapOutputDir` entries AND `categoriesParquet` paths are **optional at startup** — if they don't exist on disk, the server logs a warning and continues. At startup, `startupSource.ts` tries each configured dataset first, then falls back to demo data, then sets source to `"none"`. All query functions gracefully handle the `"none"` state by returning empty arrays.
 
